@@ -108,6 +108,8 @@
 #include "quickmenu.hpp"      // 2026-12-09 quickmenu: hold-LB quick menu + boosts
 #include "pad_menu.hpp"       // 2026-12-09 padmenu: the gamepad card (LB held: pages, d-pad / A / B)
 #include "hold_menu.hpp"
+#include "ride_phone.hpp"
+#include "ears.hpp"
 #include "trick_hud.hpp"      // 2026-12-08: Skate 3 trick display (notes/2026-12-08-trick-display.md)
 #include "waypoint.hpp"
 #include "perf.hpp"           // 0.8.0: FPS profile
@@ -145,7 +147,7 @@
 
 namespace {
 
-constexpr const char* kVersion = "0.15.1-chain30";  // 0.15.1 (2026-12-19): board deck collision on by default while skating (deck_coll_skating=1; toggle stays in the ini and controls). // 0.15.0 (2026-12-19): instant replay, free-flight park editing, ride tuning (PR #3, geneticd), keybind conflict fixes, Skate 3 park pieces generated at setup from your own Skate 3 copy (8 pieces). // 0.14.0 (2026-12-14): X jump boost without a grab, 30 s air-time backstop (no 5 s reset), boosts in the air and on rails (60 m/s cap), Speed / Jump boost rows in Settings, fall guard ignores falls with ground below, bridge sites (drawbridges always world collision, remembered pose), long bridge leaves keep the rider; needs bridges.tsv from the setup's world data. // 0.13.1 (2026-12-14): skate menu drawn only while LB is held and remembers its page, bowl coping edge fix, audio survives a pause. // 0.13.0 (2026-12-11): hybrid collision default (live map + world-cache tiles), props cover, forgiving falls, jump boost 25, new LB key list, bridge fixes. // 0.12.1 (2026-12-11): board deck collision off by default while skating. // 0.12.0 (2026-12-11): wipeout modes (normal / forgiving / off), floor pushes at once + 3 s throttle, phone blocked on LB, movers, VISE 0.4.0 hot-reload paths. // 0.11.0 (2026-12-10): gun mode, NPC body-part contact + rumble, collision rows, prop shape decoder fix. // 0.10.1 (2026-12-10): body collision auto, LB card latch, board back on the rack archetype, first stable release. // 0.10.0 (2026-12-09 overnight): vehicle-only ragdoll, hold-LB quick menu + boosts, anim-review bone-count fix + placement modes, rail editor (object rails), ramps, edges pass 2 (off), gameplay-cam sync (PORT.md sections 37-43). // 0.9.1 (2026-12-09): board-in-hand lifecycle start / put-away, bail remount fix, transition costs (PORT.md section 35). // 0.9.0 (2026-12-09): hit reactions (reactions.cpp) + bail handoff to Leonida ragdoll (PORT.md section 32). // 0.8.8 (2026-12-09): garment re-anchoring per limb, cloth diag, prop hide (PORT.md section 29). // 2026-12-09: phone blocked while skating + 2 s after (d-pad up). // 0.8.7 (2026-12-09): lip rails not carved under (bowl lip bumps; PORT.md 28b). // 0.8.6 (2026-12-08): hide park rails (rails editor; PORT.md section 28). // 0.8.5 (2026-12-08): bake cleanup, collision view rework + layer toggles (PORT.md section 27).  // 0.8.4 (2026-12-08): bake\prebake\ cells from the decoded .zbn collision (PORT.md section 26). // 0.8.2 (2026-12-08): rail clearance, radio bake rows, custom rails (PORT.md section 24)
+constexpr const char* kVersion = "0.15.1-chain31";  // 0.15.1 (2026-12-19): board deck collision on by default while skating (deck_coll_skating=1; toggle stays in the ini and controls). // 0.15.0 (2026-12-19): instant replay, free-flight park editing, ride tuning (PR #3, geneticd), keybind conflict fixes, Skate 3 park pieces generated at setup from your own Skate 3 copy (8 pieces). // 0.14.0 (2026-12-14): X jump boost without a grab, 30 s air-time backstop (no 5 s reset), boosts in the air and on rails (60 m/s cap), Speed / Jump boost rows in Settings, fall guard ignores falls with ground below, bridge sites (drawbridges always world collision, remembered pose), long bridge leaves keep the rider; needs bridges.tsv from the setup's world data. // 0.13.1 (2026-12-14): skate menu drawn only while LB is held and remembers its page, bowl coping edge fix, audio survives a pause. // 0.13.0 (2026-12-11): hybrid collision default (live map + world-cache tiles), props cover, forgiving falls, jump boost 25, new LB key list, bridge fixes. // 0.12.1 (2026-12-11): board deck collision off by default while skating. // 0.12.0 (2026-12-11): wipeout modes (normal / forgiving / off), floor pushes at once + 3 s throttle, phone blocked on LB, movers, VISE 0.4.0 hot-reload paths. // 0.11.0 (2026-12-10): gun mode, NPC body-part contact + rumble, collision rows, prop shape decoder fix. // 0.10.1 (2026-12-10): body collision auto, LB card latch, board back on the rack archetype, first stable release. // 0.10.0 (2026-12-09 overnight): vehicle-only ragdoll, hold-LB quick menu + boosts, anim-review bone-count fix + placement modes, rail editor (object rails), ramps, edges pass 2 (off), gameplay-cam sync (PORT.md sections 37-43). // 0.9.1 (2026-12-09): board-in-hand lifecycle start / put-away, bail remount fix, transition costs (PORT.md section 35). // 0.9.0 (2026-12-09): hit reactions (reactions.cpp) + bail handoff to Leonida ragdoll (PORT.md section 32). // 0.8.8 (2026-12-09): garment re-anchoring per limb, cloth diag, prop hide (PORT.md section 29). // 2026-12-09: phone blocked while skating + 2 s after (d-pad up). // 0.8.7 (2026-12-09): lip rails not carved under (bowl lip bumps; PORT.md 28b). // 0.8.6 (2026-12-08): hide park rails (rails editor; PORT.md section 28). // 0.8.5 (2026-12-08): bake cleanup, collision view rework + layer toggles (PORT.md section 27).  // 0.8.4 (2026-12-08): bake\prebake\ cells from the decoded .zbn collision (PORT.md section 26). // 0.8.2 (2026-12-08): rail clearance, radio bake rows, custom rails (PORT.md section 24)
 constexpr float kPi = 3.14159265358979f;
 constexpr float kDegToRad = kPi / 180.0f;
 constexpr float kRadToDeg = 180.0f / kPi;
@@ -909,6 +911,42 @@ bool ent_bool(uint64_t hash, const vise::NativeHandle& h, const char* what) {
     vise::NativeCall c;
     c.push_handle(h);
     return nat(hash, c, what) && c.return_bool(0);
+}
+
+// Headphones or ear plugs: 1 by the category of an item she wears, 2 by the tag the game's scripts take them off with, 0 nothing,
+// -1 not known. Both on a copy of her outfit in a collection of our own, given back at once.
+int over_her_ears() {
+    vise::NativeCall ask;
+    if (!nat(0xF3C87E2F9F2FF6B1ull, ask, "_REQUEST_OUTFIT_COLLECTION")) return -1;
+    const uint32_t id = ask.return_u32(0);
+    if (!id || (id & 0xFFFF) == 0xFFFF) return -1;
+    int worn = -1;
+    vise::NativeCall copy;
+    copy.push_handle(player_ped());
+    copy.push_u32(id);
+    if (nat(0xB50C7619AE6B8700ull, copy, "_COPY_PED_OUTFIT_TO_COLLECTION") && copy.return_bool(0)) {
+        uint32_t items[ears::kMostItems];
+        const int n = ears::items_of(board::game_image(), id, [](uintptr_t a, void* to, size_t size) {
+            SIZE_T got = 0;
+            return ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void*>(a), to, size, &got) && got == size;
+        }, items);
+        if (n >= 0) worn = 0;
+        for (int i = 0; i < n; ++i) {
+            vise::NativeCall c;
+            c.push_u32(items[i]);
+            if (nat(0xDD880D8F2B9452E2ull, c, "_GET_KIT_CATEGORY") && c.return_u32(0) == ears::kHeadphones) worn |= 1;
+        }
+        vise::NativeCall tag;
+        tag.push_u32(id);
+        tag.push_u32(ears::kHeadphones);
+        if (nat(0xE046A2B252AF148Full, tag, "_REMOVE_OUTFIT_COLLECTION_ITEMS_WITH_TAG")) worn = std::max(worn, 0) | (tag.return_bool(0) ? 2 : 0);
+        static int logged = 0;
+        if (logged < 3) ++logged, LOGI("ears: %d items in her outfit, answer %d", n, worn);
+    }
+    vise::NativeCall back;
+    back.push_u32(id);
+    nat(0x8D7FC24751107432ull, back, "_RELEASE_OUTFIT_COLLECTION");
+    return worn;
 }
 
 bool exists(const vise::NativeHandle& h) { return h.valid() && ent_bool(nh::DOES_ENTITY_EXIST, h, "DOES_ENTITY_EXIST"); }
@@ -2158,7 +2196,7 @@ void recover_runtime(const char* why) {
     LOGI("runtime recovery %u: new handle %p (loading; a start runs once it is READY)", r.recoveries, r.rt);
 }
 
-std::atomic<int> g_marker_pick{0};  // from the wheel's MODS tab: 1 place, 2 return
+std::atomic<int> g_marker_pick{0};  // from Leonida's wheel (MODS tab, or LB + D-pad while it is up): 1 place, 2 return
 void VISE_CALL on_wheel_pick(void*, vise_str_view_t, vise_str_view_t payload) {
     const std::string_view s(payload.data ? payload.data : "", payload.data ? payload.len : 0);
     if (s.find("skate_marker_place") != s.npos) g_marker_pick = 1;
@@ -7117,17 +7155,45 @@ void tick_body() {
             was_up = up;
             if (look_at && now >= look_at) look_at = 0, gates::note("1.2 s after D-pad up");
         }
-        if (dpadFree && (raw_pad.buttons & kXDpadUp)) up_at = now;
+        const bool can = p.skate == SkateState::active && controls::dpad_game() && !gun::aiming;
+        static ride_phone::Phone her;
+        ride_phone::In pi;
+        pi.can = can, pi.now = now;
+        {  // pressed on its own, not what is left of LB + up once LB is let go: the game does not get that one either
+            static bool was_down = false, fresh = false;
+            const bool down = raw_pad.buttons & kXDpadUp;
+            if (!down || !dpadFree) fresh = false;
+            else if (!was_down) fresh = true;
+            was_down = down;
+            pi.press = fresh;
+        }
+        if (pi.press) up_at = now;
+        const bool look = can && (pi.press || out || (up_at && now - up_at < 4000));
+        int state = -1;
+        if (look) {
+            pi.task = ent_bool(0x7D0DA88AD501AD08ull, player_ped(), "IS_PED_RUNNING_MOBILE_PHONE_TASK");
+            vise::NativeCall c;
+            c.push_handle(player_ped());
+            if (nat(0xA0567FFC02A30D36ull, c, "_GET_MOBILE_PHONE_STATE_FOR_PED")) state = c.return_i32(0);
+            pi.state = state > 0;
+            // how the phone comes up and what it does to the camera, change by change
+            static int seen = -9, told = 0;
+            const bool gta = camera::gameplay_rendering();
+            const int is = (state + 1) * 4 + (pi.task ? 2 : 0) + (gta ? 1 : 0);
+            if (is != seen && told < 60)
+                ++told, LOGI("phone while skating: %llu ms after D-pad up: task %d, state %d, GTA's camera %d", now - up_at, pi.task, state, gta);
+            seen = is;
+        }
         const bool was = out;
-        out = p.skate == SkateState::active && controls::dpad_game() && !gun::aiming && (was || (up_at && now - up_at < 3000)) &&
-              ent_bool(0x7D0DA88AD501AD08ull, player_ped(), "IS_PED_RUNNING_MOBILE_PHONE_TASK");
+        const ride_phone::Out po = her.tick(pi);
+        out = po.out;
+        camera::g_phone_camera.store(po.camera);
         if (out != was) {
             LOGI("phone while skating: %s", out ? "out, the pad is GTA's" : "away");
             camera::g_phone.store(out);
             controls::set_phone_passthrough(out);
             if (!gun::aiming) pose::set_spine_full(p.cfg.gun_spine_full), pose::set_upper_gta(out);
             wait_up = !out;
-            if (!out) up_at = 0;
         }
         wait_up = wait_up && p.skate == SkateState::active && (raw_pad.buttons || raw_pad.left_trigger > 30 || raw_pad.right_trigger > 30);
         if (out || wait_up) {
@@ -7153,7 +7219,13 @@ void tick_body() {
         hi.slow = hold_menu::slowed(p.last_frame_dt, p.last_wall_dt);
         hi.now = now;
         const hold_menu::Out ho = menu.tick(hi);
-        controls::set_hold_passthrough(ho.on, ho.lb && !ho.wheel, ho.list);
+        controls::set_hold_passthrough(ho.on, ho.lb, ho.list);
+        {  // the wheel is up: LB + D-pad up / down is still the marker's
+            static uint16_t was = 0;
+            const uint16_t hit = raw_pad.buttons & ~was;
+            if (ho.wheel && (hit & (kXDpadDown | kXDpadUp))) g_marker_pick = hit & kXDpadDown ? 1 : 2;
+            was = raw_pad.buttons;
+        }
         gta_list = ho.list;
         {  // The list's camera rows: the game leaves them out while Skate's camera is on screen, so they are ours (camera_rows.cpp).
            // Camera switches Skate's two cameras, First person Leonida's own view mode, unless something else already did.
@@ -7250,11 +7322,16 @@ void tick_body() {
         static bool prev_up = false;
         static rideclip::MarkerTap markerTap;
         static ULONGLONG place_until = 0;
-        const int pick = g_marker_pick.exchange(0);  // chosen in the MODS tab of Leonida's wheel: 1 place, 2 return
+        const int pick = g_marker_pick.exchange(0);  // with Leonida's wheel up (its MODS tab, or LB + D-pad): 1 place, 2 return
         const bool markerInput=!flight.on && p.skate==SkateState::active && !gameOwns && !rideclip::playing &&
             !forge::wants_pad() && !skate_ui::menu_open() && (!pm.active || pm.marker_page);
-        if (pick) LOGI("marker: '%s' picked in the wheel%s", pick == 1 ? "Place marker" : "Return to marker", markerInput ? "" : " (not now)");
+        if (pick) LOGI("marker: '%s' picked with the wheel%s", pick == 1 ? "Place marker" : "Return to marker", markerInput ? "" : " (not now)");
         if (pick == 1 && markerInput) place_until = now + 300;  // Skate's own LB + D-pad down, long enough for it to see
+        if (hold_menu::slowed(p.last_frame_dt, p.last_wall_dt)) {  // Skate counts the hold in the game's time, and the wheel slows that
+            const auto more = static_cast<ULONGLONG>(p.last_wall_dt * 1000.f);
+            if (synth_until) synth_until += more;
+            if (place_until) place_until += more;
+        }
         // while Leonida's wheel is open RB is its next tab, not the marker tap
         const bool shortcut=markerTap.tick(raw_pad.buttons,markerInput && !wheel_open && !gta_list,now) || pick==2;
         if(wheel_open) run_pad.buttons=static_cast<uint16_t>(run_pad.buttons & ~kXRShoulder);
@@ -7700,27 +7777,13 @@ void tick_body() {
         const SvOutput* loose = riding ? nullptr : walk::board_out();
         {  // ear plugs / headphones muffle the game's sounds, so Skate's too
             static ULONGLONG next = 0;
-            static int was = -1;
-            static bool ok = true;
-            if (ok && now >= next) {  // on foot too: the log then shows when they went in
-                next = now + 700;
-                int worn = 0;
-                int bit = 1;
-                // Headphones is the game's own category; where its ear plugs sit is not known, so likely names too, and the
-                // one with no known name beside Headphones is only logged.
-                for (const uint32_t category : {0xBCC9A791u, joaat("EARPLUGS"), joaat("EAR_PLUGS"), joaat("EARBUDS"), 0xF147DC34u}) {
-                    vise::NativeCall c;
-                    c.push_handle(player_ped());
-                    c.push_u32(category);
-                    if (!nat(0xEF6490AA6C162BBAull, c, "_IS_PED_WEARING_ITEM_IN_CATEGORY")) {
-                        ok = false;
-                        break;
-                    }
-                    if (c.return_bool(0)) worn |= bit;
-                    bit <<= 1;
-                }
-                if (ok && worn != was) LOGI("ears: Skate's sounds %s (worn: %d; 1 headphones, 2 4 ear plugs, 8 earbuds, 16 F147DC34)", worn & 15 ? "muffled" : "as they are", worn);
-                audio_out::set_muffled(ok && (worn & 15));
+            static int was = -9;
+            if ((riding || loose) && GetTickCount64() >= next) {
+                next = GetTickCount64() + 1500;
+                const int worn = over_her_ears();
+                if (worn != was) LOGI("ears: Skate's sounds %s (%s)", worn > 0 ? "muffled" : "as they are",
+                                      worn < 0 ? "her outfit could not be read" : worn & 1 ? "headphones or ear plugs on" : worn ? "headphones or ear plugs on, by tag" : "nothing over her ears");
+                audio_out::set_muffled(worn > 0);
                 was = worn;
             }
         }

@@ -49,6 +49,8 @@ inline std::atomic<unsigned long long> g_gta_cam_at{0};
 // First person: her phone is out while she rides (it is a first person view of its own: no change then), and how upright her
 // head is (1 up, -1 upside down).
 inline std::atomic<bool> g_phone{false};
+// ... and the screen is Leonida's camera's then, from the D-pad up press on (ride_phone.hpp).
+inline std::atomic<bool> g_phone_camera{false};
 inline std::atomic<float> g_head_up{1.0f};
 
 // Plugin entry (no natives): reads the ini camera* keys.

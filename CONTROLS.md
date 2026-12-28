@@ -96,10 +96,10 @@ Riding uses Skate 3's own controls; vise-skate passes your pad straight to Skate
 | **RB** | Grab the world (coping, hand plants) |
 | **B** | Brake. In the air: bail out of a trick |
 | **Y** | Step off / back on the board |
-| **D-pad** (without LB) | Leonida's own D-pad, as on foot: phone, player menu, talk / context, HUD and minimap. With her phone out she rolls on and the pad is the phone's |
+| **D-pad** (without LB) | Leonida's own D-pad, as on foot: phone, player menu, talk / context, HUD and minimap. The phone gets Leonida's own camera while it is out. She rolls on and the pad is the phone's; put it away and Skate's camera is back |
 | Hold a **D-pad** direction | Leonida's own hold menus (scanner, partner, quick navigation, player menu). While one is up Leonida has the buttons and the right stick, the left stick still steers, and Skate slows down with the game (ini `hold_menus`) |
 | Hold **D-pad down** | Leonida's list, with two rows of Skate's: **CAMERA 1/2** (**X** / Square, or **B** / Circle while a destination is set, because Leonida uses X to remove it) and **FIRST PERSON** (**Y** / Triangle). Markers is Leonida's own |
-| Hold **LB** | Leonida's wheel (inventory); Skate slows down with the game. Its MODS tab has **Place marker** and **Return to marker** (needs Mod Wheel 0.2.2). Once the wheel is up the D-pad is the wheel's |
+| Hold **LB** | Leonida's wheel (inventory); Skate slows down with the game. Its MODS tab has **Place marker** and **Return to marker** (needs Mod Wheel 0.2.2). **D-pad down** places the marker and **D-pad up** returns to it while the wheel is up too; left and right stay the wheel's (radio) |
 | Hold **L3 + R3 + LT + RT** | Bail on purpose |
 | **A** or **X** after a fall | Get back up |
 | Off the board, board in hand: **X** | Jump as in Skate 3; Leonida still vaults, climbs and grabs ledges |

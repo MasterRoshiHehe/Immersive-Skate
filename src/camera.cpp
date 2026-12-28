@@ -419,7 +419,7 @@ float eyes_fov(const Cfg& c) {
 void eyes_choose(const SvOutput& o, float dt) {
     State& s = S();
     if (!s.cfg.eyes) return;
-    if (!g_phone.load()) {
+    if (!g_phone.load() && !g_phone_camera.load()) {
         vise::NativeCall c;
         const bool gta = nat(nh::IS_IN_FULL_FIRST_PERSON_MODE, c, "_IS_IN_FULL_FIRST_PERSON_MODE") && c.return_bool(0);
         if (gta != s.fp_gta) s.fp_own = -1;
@@ -994,8 +994,10 @@ void update(const SvOutput& o) {
     // 2026-12-10 gun aim: GTA's gameplay camera while LT is held (aligned to ours first), ours again after. While
     // yielded the script camera keeps its pose updated (not rendered), so the ease back starts from where it is now.
     constexpr int kAimEaseMs = 200;
+    constexpr int kPhoneEaseMs = 100;  // over before the phone's own view wants to start
     static bool yielded = false;
-    const bool yield = g_yield.load();
+    const bool aim = g_yield.load(), phone = g_phone_camera.load() && !aim;
+    const bool yield = aim || phone;
     // 2026-12-10 (user: the first aim of a session snapped, later aims eased): on a session's first aim the gun task
     // 0x152 is already running and GTA's _IS_PED_AIMING takes 2 frames and flickers 1/0/1 (later aims: 0 -> 1 in one
     // frame; vise.log 2026-12-10 13:53 / 14:04 / 15:40 "gun state"). The hand-off ran on the aim's first tick, so the ease
@@ -1005,7 +1007,16 @@ void update(const SvOutput& o) {
     static ULONGLONG aim_t0 = 0;
     static int aim_ticks = 0, aim_syncs = 0;
     static ULONGLONG resync_until = 0;
-    if (yield && s.render_on) {
+    if (phone) {
+        aim_t0 = 0, resync_until = 0;
+        if (s.render_on) {
+            if (s.have_last) sync_gameplay(s.last, "phone");
+            render(false, true, kPhoneEaseMs);
+            s.render_on = false;
+            yielded = true;
+            CLOGI("phone: GTA's gameplay camera (RENDER_SCRIPT_CAMS(0, ease %d ms))", kPhoneEaseMs);
+        }
+    } else if (yield && s.render_on) {
         const ULONGLONG t = GetTickCount64();
         if (!aim_t0) aim_t0 = t, aim_ticks = 0, aim_syncs = 0;
         aim_ticks = g_gta_aiming.load() ? aim_ticks + 1 : 0;
@@ -1116,14 +1127,14 @@ void update(const SvOutput& o) {
     if (s.fp) p.yaw = s.look.yaw, p.pitch = s.look.pitch, p.fov = s.fp_v;  // the place comes in eyes(), once her body is posed
     else apply(p);
     const ULONGLONG now = GetTickCount64();
-    if (yielded && !yield && (!s.fp || s.eye.init)) {  // gun aim over: ease back to the (already posed) skate camera
+    if (yielded && !yield && (!s.fp || s.eye.init)) {  // gun aim or phone over: ease back to the (already posed) skate camera
         yielded = false;
         set_active(true);
         render(true, true, kAimEaseMs);
         s.render_on = true;
         // IS_CAM_RENDERING can read 0 mid-blend; a re-assert then would re-render without ease (the snap)
         s.next_check = now + kAimEaseMs + 300;
-        CLOGI("gun aim over: skate camera again (RENDER_SCRIPT_CAMS(1, ease %d ms)) at (%.2f, %.2f, %.2f) pitch %.1f "
+        CLOGI("gun aim or phone over: skate camera again (RENDER_SCRIPT_CAMS(1, ease %d ms)) at (%.2f, %.2f, %.2f) pitch %.1f "
               "yaw %.1f deg; re-assert held %d ms",
               kAimEaseMs, p.x, p.y, p.z, p.pitch / kDeg, p.yaw / kDeg, kAimEaseMs + 300);
     } else if (!s.render_on && !yield && !s.fp) {
@@ -1193,7 +1204,7 @@ void eyes(const float root[3], const float head[3], const float up[3]) {
     p.x = at[0], p.y = at[1], p.z = at[2], p.yaw = s.look.yaw, p.pitch = s.look.pitch, p.fov = s.fp_v;
     apply(p);
     s.last = p;
-    if (!s.render_on && !g_yield.load()) start_render();
+    if (!s.render_on && !g_yield.load() && !g_phone_camera.load()) start_render();
     const ULONGLONG now = GetTickCount64();
     if (now < s.fp_log) return;
     s.fp_log = now + 2000;

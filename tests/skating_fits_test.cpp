@@ -26,6 +26,20 @@ static Asked run(uint64_t ms, const std::function<void(uint64_t, stow::In&)>& f)
 }
 
 int main() {
+    {  // where she was: the way back out of a wall
+        fall::Trail t;
+        fall::Vel q{};
+        for (int i = 0; i < 40; ++i) t.add({i * .3f, 0, 1}, 1000 + i * 33ull);
+        const uint64_t now = 1000 + 39 * 33ull;
+        CK(t.back(0, now, 500, q) && q.x > 11.6f && t.back(15, now, 500, q) && !t.back(16, now, 500, q));
+        CK(!t.back(64, now, 99999, q));
+        t.add({500, 0, 1}, now + 33);  // a teleport: nothing from before it
+        CK(t.back(0, now + 33, 500, q) && q.x == 500 && !t.back(1, now + 33, 500, q));
+        t.add({500, 0, 1}, now + 900);  // so is a long pause
+        CK(!t.back(1, now + 900, 2000, q));
+        t.add({NAN, 0, 0}, now + 933);
+        CK(t.back(0, now + 933, 500, q) && q.x == 500);
+    }
     constexpr uint32_t pistol = 0x1111, rifle = 0x2222;
     Asked a = run(10000, [](uint64_t, stow::In&) {});
     CK(!a.weapon && !a.mission);

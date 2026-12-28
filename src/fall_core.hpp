@@ -235,6 +235,33 @@ public:
     explicit Uncalled(float from_) : from(from_) {}
 };
 
+// Where she was over the last second. Skate's body can be inside or behind a wall by the time Leonida takes over; back along
+// this is where she really was. A jump in it is a teleport: nothing from before one.
+struct Trail {
+    static constexpr int kN = 64;
+    Vel at[kN];
+    uint64_t t[kN] = {};
+    int n = 0;
+    void add(const Vel& p, uint64_t now) {
+        if (!std::isfinite(p.x + p.y + p.z)) return;
+        const int last = (n + kN - 1) % kN;
+        if (t[last]) {
+            const float s = static_cast<float>(now - t[last]) * 0.001f;
+            if (now < t[last] || now - t[last] > 250 || std::hypot(p.x - at[last].x, p.y - at[last].y) > 2.0f + 30.0f * s)
+                for (uint64_t& x : t) x = 0;
+        }
+        at[n] = p, t[n] = now, n = (n + 1) % kN;
+    }
+    // The k-th newest, 0 = the last one; false = no more, or older than `within` ms.
+    bool back(int k, uint64_t now, uint64_t within, Vel& out) const {
+        if (k >= kN) return false;
+        const int i = (n + 2 * kN - 1 - k) % kN;
+        if (!t[i] || now - t[i] > within) return false;
+        return out = at[i], true;
+    }
+};
+constexpr float kOffWall = 0.45f;  // m from the wall to her middle
+
 enum class Ahead { clear, low, wall };  // nothing at her chest or hips; a car's hood or a ledge at the hips; a wall
 struct Throw {
     Vel vel, spin;       // m/s; rad/s, world axes

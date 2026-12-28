@@ -53,6 +53,10 @@ void tick(bool skating, bool rt_live, const SvOutput* out, const Away& away);
 // Tick only: the pop of an ollie from the board, its crack `in_ms` from now (pop_core.hpp; ini kick_pop = level, 0 = off).
 void pop(uint32_t in_ms);
 
+// Any thread: she wears ear plugs or headphones, so Skate's sounds are muffled as the game's own are (muffle_core.hpp;
+// ini audio_muffle = the level then, 0 = never; audio_muffle_hz = above this is cut).
+void set_muffled(bool worn);
+
 // Menu toggle "Audio: Skate 3 sounds (on/off)": only sets an atomic; the tick logs the change.
 void VISE_CALL menu_toggle(void* user, int32_t enabled);
 bool enabled();

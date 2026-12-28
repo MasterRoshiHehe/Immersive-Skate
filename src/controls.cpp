@@ -79,6 +79,14 @@ constexpr uint32_t kAlsoOnY = 0x55B98C7Du;  // this one is on Y in some of the g
 constexpr uint32_t kBodyActions[] = {joaat("INPUT_MOVE_LR"), joaat("INPUT_MOVE_UD"), joaat("INPUT_SPRINT"), joaat("INPUT_JUMP"), joaat("INPUT_DUCK"),
                                      joaat("INPUT_COVER"), joaat("INPUT_ENTER"), joaat("INPUT_DIVE"), joaat("INPUT_ATTACK"), joaat("INPUT_RELOAD")};
 
+// Not Leonida's either while a hold menu is up: its buttons would also draw or aim a gun, or turn the hidden camera.
+constexpr uint32_t kCameraPad[] = {joaat("INPUT_NEXT_CAMERA"), joaat("INPUT_PREV_CAMERA"), joaat("INPUT_SWITCH_CAMERA"), joaat("INPUT_NEXT_CAMERA_ALT")};
+constexpr uint32_t kHoldShut[] = {joaat("INPUT_AIM"), joaat("INPUT_AIM_IN_AIR"), joaat("INPUT_DRAW_WEAPON"), joaat("INPUT_TOGGLE_HOLSTER"),
+                                  joaat("INPUT_NEXT_CAMERA"), joaat("INPUT_PREV_CAMERA"), joaat("INPUT_SWITCH_CAMERA"), joaat("INPUT_NEXT_CAMERA_ALT"),
+                                  joaat("INPUT_LOOK_BEHIND"), joaat("INPUT_SURRENDER"), joaat("INPUT_SHOVE"), joaat("INPUT_MAP"), joaat("INPUT_QUICK_THROW")};
+// LB + D-pad up / down is Skate's marker, also under Leonida's wheel.
+constexpr uint32_t kMarkerPad[] = {joaat("INPUT_PHONE"), 0x59E9DC49u, 0x360F061Bu, 0x548B5C3Fu, joaat("INPUT_SCRIPT_PAD_UP"), joaat("INPUT_SCRIPT_PAD_DOWN")};
+
 // The game's map button (View; touchpad click on a PlayStation pad).
 constexpr uint32_t kMapAction = 0xE31C6A41u;  // INPUT_MAP
 
@@ -114,6 +122,10 @@ struct State {
     bool dpad_game = true;               // ini dpad_game
     std::vector<bool> body_family;       // parallel to set: kBodyActions, the only ones blocked while her phone is out
     bool phone_passthrough = false;
+    std::vector<bool> hold_shut;         // parallel to set: kHoldShut
+    std::vector<bool> marker_pad;        // parallel to set: kMarkerPad and the HUD button
+    bool hold_passthrough = false, hold_lb = false, hold_list = false;
+    bool hold_menus = true;              // ini hold_menus
     bool hud_controls = true;            // ini hud_controls
     std::vector<bool> map_family;        // parallel to set: INPUT_MAP and the map's own menu
     bool map_passthrough = false;
@@ -220,6 +232,8 @@ void add(uint32_t h, const std::string& name) {
     s.hud_family.push_back(std::find(std::begin(kHudActions), std::end(kHudActions), h) != std::end(kHudActions));
     s.dpad_family.push_back(std::find(std::begin(kDpadActions), std::end(kDpadActions), h) != std::end(kDpadActions));
     s.body_family.push_back(name.rfind("INPUT_MELEE_", 0) == 0 || std::find(std::begin(kBodyActions), std::end(kBodyActions), h) != std::end(kBodyActions));
+    s.hold_shut.push_back(std::find(std::begin(kHoldShut), std::end(kHoldShut), h) != std::end(kHoldShut));
+    s.marker_pad.push_back(s.hud_family.back() || std::find(std::begin(kMarkerPad), std::end(kMarkerPad), h) != std::end(kMarkerPad));
     s.map_family.push_back(h == kMapAction || name.rfind("INPUT_MAP_", 0) == 0);
 }
 
@@ -255,6 +269,7 @@ void init(const vise_host_api_v1* host, const std::wstring& ini) {
     s.enabled = ini_str(ini, L"suppress_controls", L"1") != "0";
     s.hud_controls = ini_str(ini, L"hud_controls", L"1") != "0";
     s.dpad_game = ini_str(ini, L"dpad_game", L"1") != "0";
+    s.hold_menus = ini_str(ini, L"hold_menus", L"1") != "0";
     s.map_button = ini_str(ini, L"map_button", L"1") != "0";
     s.lb_wheel = ini_str(ini, L"lb_wheel", L"1") != "0";
     s.mode = ini_str(ini, L"controls_mode", L"all");
@@ -372,7 +387,7 @@ void suppress_wheel() {
     vise::Host h(s.host);
     uint32_t failed = 0;
     for (uint32_t a : s.wheel_set) {
-        if (s.wheel_passthrough && wheel_action(a)) continue;
+        if (s.hold_passthrough || (s.wheel_passthrough && wheel_action(a))) continue;
         vise::NativeCall c;
         c.push_i32(kPad0);
         c.push_u32(a);
@@ -385,6 +400,8 @@ void suppress_wheel() {
     }
 }
 
+static bool camera_pad(uint32_t a) { return std::find(std::begin(kCameraPad), std::end(kCameraPad), a) != std::end(kCameraPad); }
+
 void suppress() {
     State& s = S();
     if (!s.enabled || !s.host || s.set.empty()) return;
@@ -396,6 +413,7 @@ void suppress() {
     for (size_t i = 0; i < s.set.size(); ++i) {
         if (s.menu_passthrough && s.menu_family[i]) continue;  // skate list menu open: let it be driven
         if (s.phone_passthrough && !s.body_family[i]) continue;  // her phone is out: the buttons are Leonida's
+        if (s.hold_passthrough && !s.body_family[i] && (!s.hold_shut[i] || (s.hold_list && camera_pad(s.set[i]))) && !(s.hold_lb && s.marker_pad[i])) continue;
         if (s.look_passthrough && s.look_family[i]) continue;  // 2026-12-10 gun aim: right stick turns GTA's camera
         if (s.hud_passthrough && s.hud_family[i]) continue;    // riding: d-pad down shows Leonida's HUD / minimap
         if (s.map_passthrough && s.map_family[i]) continue;    // riding: the map button opens Leonida's map
@@ -454,6 +472,8 @@ void set_dpad_passthrough(bool on, bool y_down) {
 }
 bool dpad_game() { return S().dpad_game; }
 void set_phone_passthrough(bool on) { S().phone_passthrough = on; }
+void set_hold_passthrough(bool on, bool lb, bool list) { S().hold_passthrough = on, S().hold_lb = lb, S().hold_list = list; }
+bool hold_menus() { return S().hold_menus; }
 
 void set_map_passthrough(bool on) { S().map_passthrough = on && S().map_button; }
 
@@ -475,6 +495,17 @@ void log_pressed(const char* what) {
         if (c.return_bool(0) && line.size() < 800) line += ' ' + (a.name ? std::string(a.name) : hex(a.hash));
     }
     logf(VISE_LOG_INFO, "%s: the game reads:%s", what, line.empty() ? " nothing" : line.c_str());
+}
+
+void log_time_scale() {
+    constexpr uintptr_t kChannels = 0x6DD88F0, kLock = 0x98F8278;  // image offsets, 1.0.2.1
+    const uintptr_t base = board::game_image();
+    float ch[7] = {};
+    uint32_t lock = 0;
+    if (!base || !seh_copy(ch, reinterpret_cast<const void*>(base + kChannels), sizeof(ch)) ||
+        !seh_copy(&lock, reinterpret_cast<const void*>(base + kLock), sizeof(lock)))
+        return;
+    logf(VISE_LOG_INFO, "slow motion: channels %.2f %.2f %.2f %.2f %.2f %.2f %.2f, lock %u", ch[0], ch[1], ch[2], ch[3], ch[4], ch[5], ch[6], lock);
 }
 
 void set_menu_passthrough(bool on) {

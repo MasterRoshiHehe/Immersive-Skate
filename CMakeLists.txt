@@ -47,6 +47,7 @@ add_library(vise_skate_asi SHARED
     src/camera.cpp
     src/controls.cpp
     src/cardio.cpp          # skating counts as cardio (game training record)
+    src/gates.cpp           # the game's own checks for a player on the board (phone, wheel)
     src/waypoint.cpp        # the waypoint's route on the minimap while skating
     src/audio_out.cpp
     src/world_walls.cpp     # 0.4.0 (2026-12-08): wall quads for the host world
@@ -287,6 +288,12 @@ if(VISE_SKATE_TESTS)
     add_executable(phone_core_test tests/phone_core_test.cpp)
     target_compile_features(phone_core_test PRIVATE cxx_std_20)
     add_test(NAME phone_core_test COMMAND phone_core_test)
+    add_executable(muffle_test tests/muffle_test.cpp)
+    target_compile_features(muffle_test PRIVATE cxx_std_20)
+    add_test(NAME muffle_test COMMAND muffle_test)
+    add_executable(hold_menu_test tests/hold_menu_test.cpp)
+    target_compile_features(hold_menu_test PRIVATE cxx_std_20)
+    add_test(NAME hold_menu_test COMMAND hold_menu_test)
     # 2026-12-11 fall guard decision: boosted jumps, ceilings, real fall-throughs (fall_guard_core.hpp)
     add_executable(fall_guard_test tests/fall_guard_test.cpp)
     target_compile_features(fall_guard_test PRIVATE cxx_std_20)

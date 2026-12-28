@@ -45,6 +45,11 @@ void set_dpad_passthrough(bool on, bool y_down);
 bool dpad_game();
 // Her phone is out while she rides: its buttons and the camera stick are Leonida's.
 void set_phone_passthrough(bool on);
+// One of Leonida's hold menus is up over the ride (hold_menu.hpp): every action is Leonida's but what moves her body or draws a
+// weapon; with lb (the wheel, not up yet) D-pad up and down stay the marker's; with list (D-pad down) the camera's
+// buttons are Leonida's too. ini hold_menus.
+void set_hold_passthrough(bool on, bool lb, bool list);
+bool hold_menus();
 // While on, suppress() leaves the game's map button and the map's own menu alone (riding; not for a Create press, which is
 // Skate's replay but the same View button to the game).
 void set_map_passthrough(bool on);
@@ -53,6 +58,8 @@ void set_map_passthrough(bool on);
 bool set_wheel_passthrough(bool on);
 // Logs every game action that reads as pressed now. Call it before suppress(), which hides them.
 void log_pressed(const char* what);
+// Logs the game's seven slow-motion channels (the wheel and the hold menus write the third) and its lock.
+void log_time_scale();
 // Skate's pad buttons without the d-pad (XInput bits 0..3), so no emotes. The runtime's gesture slots stay filled: an
 // empty slot puts it in ERROR on a d-pad press. Call it only while LB is up: LB + d-pad is the marker.
 inline uint16_t without_gestures(uint16_t buttons, bool keep) {

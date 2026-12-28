@@ -11,6 +11,7 @@
 
 #include "audio_out.hpp"
 #include "carry_core.hpp"
+#include "muffle_core.hpp"
 #include "pop_core.hpp"
 #include "replay_audio.hpp"
 
@@ -79,6 +80,7 @@ struct Settings {
     bool pause_bytes = true;   // use the larp pause bytes besides the natives
     bool pause_faded = true;   // silence while the screen is faded out
     float fade_ms = 150.0f;
+    float muffle = 0.6f, muffle_hz = 900.0f;  // level and low-pass with ear plugs in; 0 = off
     float linger_s = 2.0f;     // keep playing tails after skating stops
 };
 
@@ -243,6 +245,8 @@ Settings load(const std::wstring& ini, const std::wstring& bin) {
     s.pause_faded = ini_f(ini, L"audio_pause_faded", 1, 0, 1) != 0.0f;
     s.fade_ms = ini_f(ini, L"audio_fade_ms", 150, 5, 2000);
     s.linger_s = ini_f(ini, L"audio_linger_s", 2.0, 0.0, 10.0);
+    s.muffle = ini_f(ini, L"audio_muffle", 0.6, 0.0, 1.0);
+    s.muffle_hz = ini_f(ini, L"audio_muffle_hz", 900, 100, 12000);
     s.kick_pop = ini_f(ini, L"kick_pop", 0.5, 0.0, 2.0);
     return s;
 }
@@ -281,6 +285,8 @@ struct Mixer {
 
 // Target fade (feeder): 1 = audible.
 std::atomic<bool> g_audible{false};
+std::atomic<bool> g_muffled{false};
+muffle::Filter g_muffle;  // feeder thread only
 
 void pull_emitters_info() {
     if (!rt_usable()) return;
@@ -439,6 +445,10 @@ void mix48(uint32_t n) {
         // Record only the game runtime's stereo skate bus, before user volume.
         replay_audio::deck.process(o,k,g_skating.load() && g_audible.load() && !g_mx.rt_paused);
         pop_mix(o, k);
+        if (g_set.muffle > 0) {
+            g_muffle.level = g_set.muffle, g_muffle.cutoff = g_set.muffle_hz;
+            g_muffle.run(o, k, g_muffled.load(std::memory_order_relaxed));
+        }
         // master: volume * fade, limiter
         const float target = g_audible.load() ? 1.0f : 0.0f;
         for (uint32_t j = 0; j < k; ++j) {
@@ -1022,6 +1032,8 @@ void start(const vise_host_api_v1* host, const std::wstring& ini_path, const std
     ALOGI("feeder thread %lu started (output API %s; the device opens when skating starts)", GetThreadId(g_thread),
           g_set.api.c_str());
 }
+
+void set_muffled(bool worn) { g_muffled = worn; }
 
 void tick(bool skating, bool rt_live, const SvOutput* out, const Away& away) {
     drain_log();

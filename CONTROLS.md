@@ -97,7 +97,9 @@ Riding uses Skate 3's own controls; vise-skate passes your pad straight to Skate
 | **B** | Brake. In the air: bail out of a trick |
 | **Y** | Step off / back on the board |
 | **D-pad** (without LB) | Leonida's own D-pad, as on foot: phone, player menu, talk / context, HUD and minimap. With her phone out she rolls on and the pad is the phone's |
-| Hold **LB** | Leonida's wheel (inventory), beside the two marker lines; Skate slows down with the game |
+| Hold a **D-pad** direction | Leonida's own hold menus (scanner, partner, quick navigation, player menu). While one is up Leonida has the buttons and the right stick, the left stick still steers, and Skate slows down with the game (ini `hold_menus`) |
+| Hold **D-pad down** | Leonida's camera list: **X** (Camera) switches Skate's two cameras, **Y** first person; cinematic and markers are Leonida's own |
+| Hold **LB** | Leonida's wheel (inventory); Skate slows down with the game. Its MODS tab has **Place marker** and **Return to marker** (needs Mod Wheel 0.2.2). Once the wheel is up the D-pad is the wheel's |
 | Hold **L3 + R3 + LT + RT** | Bail on purpose |
 | **A** or **X** after a fall | Get back up |
 | Off the board, board in hand: **X** | Jump as in Skate 3; Leonida still vaults, climbs and grabs ledges |
@@ -162,6 +164,8 @@ Pushing hard also makes her sweat, the game's own way. ini: `skate_stamina` and 
 Other ini keys of the board on foot: `jump_to_board=0` (no landing on it), `kick_up_ms` (when in the kick the board
 jumps up, default 420), `kick_pop` (how loud the ollie pop of the kick-up is, default 0.5, 0 = silent), `walk_lt_targets=0` (LT drops the board and pulls it back, as before), `walk_throw_lt_x=0` (**RT**
 alone throws).
+
+With ear plugs or headphones on, Skate's sounds are muffled too (ini `audio_muffle`, `audio_muffle_hz`).
 
 ### switch the fall mode
 

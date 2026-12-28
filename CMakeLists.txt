@@ -48,6 +48,7 @@ add_library(vise_skate_asi SHARED
     src/controls.cpp
     src/cardio.cpp          # skating counts as cardio (game training record)
     src/waypoint.cpp        # the waypoint's route on the minimap while skating
+    src/skate_ring.cpp      # Skate's LB actions around Leonida's wheel
     src/audio_out.cpp
     src/world_walls.cpp     # 0.4.0 (2026-12-08): wall quads for the host world
     src/world_fine.cpp      # 0.6.0 (2026-12-08): fine local heightfield (stairs, curbs, ramps)
@@ -107,7 +108,8 @@ set_target_properties(vise_skate_asi PROPERTIES
 target_compile_definitions(vise_skate_asi PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
 target_compile_features(vise_skate_asi PRIVATE cxx_std_20)
 if(MSVC)
-    target_compile_options(vise_skate_asi PRIVATE /W4 /permissive- /utf-8 /EHsc)
+    # /EHa: with /EHsc clang-cl drops the __try around a plain memory read, and a bad pointer ends the game
+    target_compile_options(vise_skate_asi PRIVATE /W4 /permissive- /utf-8 /EHa)
 endif()
 
 # 2026-12-09 rail-editor: standalone checks of object_rails_core.hpp (no VISE, no game): -DVISE_SKATE_TESTS=ON
@@ -220,6 +222,18 @@ if(VISE_SKATE_TESTS)
         target_compile_options(waypoint_test PRIVATE /EHsc /utf-8)
         target_link_libraries(waypoint_test PRIVATE user32)
         add_test(NAME waypoint_test COMMAND waypoint_test)
+        add_executable(guarded_read_test tests/guarded_read_test.cpp src/skeleton.cpp)
+        target_compile_features(guarded_read_test PRIVATE cxx_std_20)
+        target_include_directories(guarded_read_test PRIVATE "${VISE_SDK_DIR}" "${SK8V_INCLUDE_DIR}")
+        target_compile_definitions(guarded_read_test PRIVATE NOMINMAX)
+        target_compile_options(guarded_read_test PRIVATE /EHa /utf-8)
+        add_test(NAME guarded_read_test COMMAND guarded_read_test)
+        add_executable(skate_ring_test tests/skate_ring_test.cpp src/skate_ring.cpp)
+        target_compile_features(skate_ring_test PRIVATE cxx_std_20)
+        target_include_directories(skate_ring_test PRIVATE "${VISE_SDK_DIR}")
+        target_compile_definitions(skate_ring_test PRIVATE NOMINMAX)
+        target_compile_options(skate_ring_test PRIVATE /EHsc /utf-8)
+        add_test(NAME skate_ring_test COMMAND skate_ring_test)
     endif()
 
     # Stop from the board: dismount first

@@ -1,6 +1,7 @@
 // vise-skate: the small d-pad legend window. See hud_overlay.hpp and PORT.md section 17.
 
 #include "hud_overlay.hpp"
+#include "skate_ring.hpp"
 #include "editor_mouse.hpp"
 #include "trick_hud.hpp"
 #include "log_panel.hpp"  // 2026-12-08: log panel (PORT.md section 25)
@@ -2366,24 +2367,40 @@ bool legend_tick(const LegendIn& in) {
         // 2026-12-11 lb-menu: LB held in skate mode (board out, on foot or riding; the same list): the key bindings as
         // floating text at the bottom right, no card / icon. The row's arm is its button glyph; Row::dim = grey (not
         // available / not active), else white.
-        f.visible = true;
+        const bool ring = in.ring && lb;
+        f.visible = !ring;
         mode = kModeKeys;
+        skate_ring::Frame around;
         auto key_row = [&](Arm a, const char* text, bool dim) {
-            if (Row* r = set_row(f, a, text)) r->dim = dim;
+            if (ring) {
+                if (a == kTitle) return;
+                const bool ps = in.sonyKeys;
+                const char* button = a == kFaceA ? (ps ? "Cross" : "A") : a == kFaceB ? (ps ? "Circle" : "B")
+                    : a == kFaceX ? (ps ? "Square" : "X") : a == kFaceY ? (ps ? "Triangle" : "Y") : a == kStickL ? (ps ? "L3" : "LS")
+                    : a == kStickR ? (ps ? "R3" : "RS") : a == kUp ? "Up" : a == kDown ? "Down" : a == kLeft ? "Left" : "Right";
+                around.add(a == kUp || a == kDown || a == kLeft || a == kRight, button, text, dim);
+            } else if (Row* r = set_row(f, a, text)) r->dim = dim;
         };
         f.edSony=in.sonyKeys;
-        key_row(kTitle,in.sonyKeys?"HOLD L1":"HOLD LB",false);
-        for (int i = 0; i < in.quick_n && i < 5; ++i) {  // A X B L3 R3, from quickmenu.cpp (dim = grey)
-            const LegendIn::QuickRow& q = in.quick_rows[i];
-            key_row(glyph_arm(q.glyph), q.text, q.dim);
+        if (!in.ring || lb) {
+            key_row(kTitle,in.sonyKeys?"HOLD L1":"HOLD LB",false);
+            for (int i = 0; i < in.quick_n && i < 5; ++i) {  // A X B L3 R3, from quickmenu.cpp (dim = grey)
+                const LegendIn::QuickRow& q = in.quick_rows[i];
+                key_row(glyph_arm(q.glyph), q.text, q.dim);
+            }
+            key_row(kUp, "Return to marker", !in.riding);
         }
-        key_row(kUp, "Return to marker", !in.riding);
         key_row(kDown, flash ? (s.flash_bad ? "Marker refused?" : "Marker placed") : "Place marker", !in.riding);
-        key_row(arm_go, "Start / stop skating", !in.skate_on);
-        key_row(arm_next, "Skate menu", false);
-        key_row(kTitle,in.sonyKeys?"RELEASE L1":"RELEASE LB",false);
-        key_row(kReplayKey,"Replay editor",!in.replayReady);
-        key_row(kFlightKey,"Noclip",!in.flightReady);
+        if (!in.ring || lb) {
+            key_row(arm_go, ring && in.riding ? "Step off / stop" : "Start / stop skating", !in.skate_on);
+            key_row(arm_next, "Skate menu", false);
+        }
+        if (!in.ring) {
+            key_row(kTitle,in.sonyKeys?"RELEASE L1":"RELEASE LB",false);
+            key_row(kReplayKey,"Replay editor",!in.replayReady);
+            key_row(kFlightKey,"Noclip",!in.flightReady);
+        }
+        if (ring) skate_ring::show(around);
     }
     f.mode = static_cast<uint8_t>(mode);
     // 2026-12-09 cardstyle: while LB is what shows it, the window draws only after LB has been down legend_show_delay

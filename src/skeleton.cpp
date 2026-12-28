@@ -189,9 +189,13 @@ bool call_getter(uintptr_t fn, uintptr_t ped, uintptr_t* out) noexcept {
     }
 }
 
+// Reads go straight to the guarded copy: a VirtualQuery first cost about 1 ms each in the game, and the idle check on
+// foot makes about 14 of them every 2 s (a 13-20 ms stutter).
+bool pointer_ok(uintptr_t p, size_t n) noexcept { return p >= 0x10000 && n && p + n > p; }
+
 template <class T>
 bool rd(uintptr_t at, T& v) noexcept {
-    return region_ok(at, sizeof(T), false) && copy_guarded(&v, reinterpret_cast<const void*>(at), sizeof(T));
+    return pointer_ok(at, sizeof(T)) && copy_guarded(&v, reinterpret_cast<const void*>(at), sizeof(T));
 }
 
 // 0.8.0 range cache (defined with range_ok below the hook state); declared here for read_bones
@@ -257,8 +261,10 @@ bool resolve(uint64_t lo, uint64_t hi, Pose& p, std::string& why) {
     if (!p.ped) return why = "ped resolver returned null", false;
     uintptr_t vt = 0;
     if (!rd(p.ped, vt) || vt < g_base || vt >= g_base + kImageSize) return why = "ped vtable outside the image", false;
-    if (!rd(vt + kGetSkelSlot, p.getter) || !in_image_code(p.getter))
+    static uintptr_t known_getter = 0;  // tick thread only
+    if (!rd(vt + kGetSkelSlot, p.getter) || (p.getter != known_getter && !in_image_code(p.getter)))
         return why = "ped vtable +0xA8 is not image code", false;
+    known_getter = p.getter;
     // The default getter is signature-checked in ready(); an override is still the function the game itself calls
     // through the same slot (0x04BEA240), so it is allowed but reported by the caller.
     if (!call_getter(p.getter, p.ped, &p.skel)) return switch_off("skeleton getter faulted"), why = g_status.why, false;
@@ -269,7 +275,7 @@ bool resolve(uint64_t lo, uint64_t hi, Pose& p, std::string& why) {
 // 0.8.0: S's header -> counts, parts, buffer (shared by resolve and the sibling plans). p.skel set by the caller.
 bool parse_skel(Pose& p, std::string& why) {
     uint8_t s[0x1E0];
-    if (!region_ok(p.skel, sizeof(s), false) || !copy_guarded(s, reinterpret_cast<const void*>(p.skel), sizeof(s)))
+    if (!pointer_ok(p.skel, sizeof(s)) || !copy_guarded(s, reinterpret_cast<const void*>(p.skel), sizeof(s)))
         return why = "skeleton object unreadable", false;
     std::memcpy(&p.buf, s + 0x00, 8);
     std::memcpy(&p.ent, s + 0x08, 8);
@@ -300,13 +306,14 @@ bool parse_skel(Pose& p, std::string& why) {
         return why = b, false;
     }
     const size_t buf_len = (size_t(p.slots) * 2 + 1) * 0x30 + size_t(p.total) * 4;
-    if (!region_ok(p.buf, buf_len, false)) return why = "pose buffer unreadable", false;
-    if (!region_ok(p.ent, 0x40, false)) return why = "entity matrix unreadable", false;
+    uint8_t end = 0;
+    if (!rd(p.buf, end) || !rd(p.buf + buf_len - 1, end)) return why = "pose buffer unreadable", false;
+    if (!rd(p.ent, end) || !rd(p.ent + 0x3F, end)) return why = "entity matrix unreadable", false;
     return true;
 }
 
 bool read_bytes(uintptr_t at, void* dst, size_t n) {
-    return region_ok(at, n, false) && copy_guarded(dst, reinterpret_cast<const void*>(at), n);
+    return pointer_ok(at, n) && copy_guarded(dst, reinterpret_cast<const void*>(at), n);
 }
 
 bool read_rec(uintptr_t at, Rec& out) { return read_bytes(at, &out, sizeof(Rec)); }

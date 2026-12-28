@@ -4,6 +4,7 @@
 #include "pose.hpp"
 
 #include "skeleton.hpp"
+#include "start_blend.hpp"
 
 #ifndef WIN32_LEAN_AND_MEAN
 #  define WIN32_LEAN_AND_MEAN
@@ -172,6 +173,12 @@ struct State {
     void* char_rt = nullptr;
     bool char_kept = false;        // this ride reuses the character sent earlier (no sv_set_character)
     bool kept_resent = false;      // the fallback re-send ran this ride
+    blend::Start start;            // Leonida's pose at the ride's first frame, going over into Skate's
+    bool start_pending = false;
+    uint32_t start_ms = 350;       // ini pose_start_blend_ms (0 = off)
+    std::vector<int> start_parent;
+    std::vector<blend::Xf> start_pose;
+    std::vector<uint8_t> start_ok;
     uint32_t ride_ticks = 0;       // skate ticks this ride (for the fallback)
     std::vector<std::string> written;  // skeleton folders written this session
     // 2026-12-09 fix: a rebuild caught mid-stream (812 bones but 70 slots, while headphones came off) gave collapsed
@@ -1129,6 +1136,52 @@ void diag_periodic(const skel::Pose& p) {
     PLOG("pose: diag: rt local vs bind (deg): %s | roll corrections now (max this ride): %s", s.c_str(), rs.c_str());
 }
 
+// The ride's first frames: from Leonida's pose to Skate's (start_blend.hpp). Before the first publish the records still hold
+// the game's own animation.
+void start_blend(const skel::Pose& p, const skel::Entity& ent, ULONGLONG now) {
+    if (!g_s.start_pending && !g_s.start.on) return;
+    const float sc = (ent.scale[0] + ent.scale[1] + ent.scale[2]) / 3.0f;
+    if (rideclip::playing || rideclip::flight.on || !(sc > 0.1f && sc < 10.0f)) {
+        g_s.start_pending = g_s.start.on = false;
+        return;
+    }
+    blend::Xf at;
+    quat_from_axes(ent.r[0], ent.r[1], ent.r[2], at.q);
+    qnorm(at.q);
+    std::memcpy(at.t, ent.t_world, sizeof(at.t));
+    const size_t nb = g_s.total;
+    g_s.start_pose.assign(nb, {});
+    if (g_s.start_pending) {
+        g_s.start_pending = false;
+        g_s.start_parent.assign(nb, -1);
+        g_s.start_ok.assign(nb, 0);
+        uint32_t n = 0;
+        for (size_t i = 0; i < nb; ++i) {
+            g_s.start_parent[i] = g_s.bones[i].parent;
+            skel::Rec rec{};
+            if (!g_s.rok[i] || !skel::read_rec_tick(p.object_at(g_s.bones[i].slot), rec)) continue;
+            const float len = rec.q[0] * rec.q[0] + rec.q[1] * rec.q[1] + rec.q[2] * rec.q[2] + rec.q[3] * rec.q[3];
+            if (!(std::fabs(len - 1.0f) < 0.05f) || !std::isfinite(rec.t[0] + rec.t[1] + rec.t[2])) continue;
+            std::memcpy(g_s.start_pose[i].q, rec.q, sizeof(rec.q));
+            for (int k = 0; k < 3; ++k) g_s.start_pose[i].t[k] = rec.t[k] * sc;
+            g_s.start_ok[i] = 1, ++n;
+        }
+        g_s.start.begin(now, g_s.order, g_s.start_parent, g_s.start_pose, g_s.start_ok, at);
+        PLOG("pose: start: %u bones go from GTA's pose to Skate's in %u ms", n, g_s.start_ms);
+    }
+    for (size_t i = 0; i < nb; ++i) {
+        std::memcpy(g_s.start_pose[i].q, &g_s.rq[i * 4], 4 * sizeof(float));
+        for (int k = 0; k < 3; ++k) g_s.start_pose[i].t[k] = g_s.rtr[i * 3 + k] * sc;
+    }
+    g_s.start.apply(now, g_s.start_ms, g_s.order, g_s.start_pose, g_s.rok, at);
+    if (!g_s.start.on) return;
+    for (size_t i = 0; i < nb; ++i) {
+        if (!g_s.rok[i]) continue;
+        std::memcpy(&g_s.rq[i * 4], g_s.start_pose[i].q, 4 * sizeof(float));
+        for (int k = 0; k < 3; ++k) g_s.rtr[i * 3 + k] = g_s.start_pose[i].t[k] / sc;
+    }
+}
+
 void skate_tick(const TickIn& in, skel::Pose& p, bool have) {
     if (!(in.presentation_flags & 1)) {
         if (!g_s.flags_warned) {
@@ -1154,6 +1207,8 @@ void skate_tick(const TickIn& in, skel::Pose& p, bool have) {
         g_s.no_pose_logged = false;
         g_s.clothes_diag_pending = true;
         g_s.ride_ticks = 0;
+        g_s.start.on = false;
+        g_s.start_pending = g_s.start_ms > 0;
         g_s.kept_resent = false;
         g_s.char_kept = g_s.char_set;  // decided below (model / scale / runtime handle)
     }
@@ -1307,6 +1362,7 @@ void skate_tick(const TickIn& in, skel::Pose& p, bool have) {
         g_s.next_diag = now + static_cast<ULONGLONG>(g_s.diag_secs) * 1000;
         diag_periodic(p);
     }
+    start_blend(p, ent, now);
     skel::PoseFrame& f = skel::hook_back_frame();
     f.skel = p.skel;
     f.slots = p.slots;
@@ -2055,6 +2111,7 @@ void init(const std::wstring& ini_path, const std::wstring& skate_dir, LogFn log
     g_s.ovr_keep = ini_prefixes("ovr_bind_keep", "FB_,FACIAL_,Face,MH_");
     g_s.rolls_on = ini_int("pose_rolls", 1) != 0;
     g_s.diag_secs = std::clamp(ini_int("pose_diag_seconds", 0), 0, 600);
+    g_s.start_ms = static_cast<uint32_t>(std::clamp(ini_int("pose_start_blend_ms", 350), 0, 2000));
     g_s.diag_start_on = ini_int("pose_diag_start", 0) != 0;  // 2026-12-09 lifecycle
     g_s.log_verbose = ini_int("log_verbose", 0) != 0;        // 2026-12-10 review S10: "pose hook: last 1 s" lines
     g_s.scale_skeleton = ini_int("pose_scale_skeleton", 1) != 0;

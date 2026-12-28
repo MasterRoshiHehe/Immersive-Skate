@@ -99,7 +99,7 @@ Riding uses Skate 3's own controls; vise-skate passes your pad straight to Skate
 | **D-pad** (without LB) | Leonida's own D-pad, as on foot: phone, player menu, talk / context, HUD and minimap. The phone gets Leonida's own camera while it is out. She rolls on and the pad is the phone's; put it away and Skate's camera is back |
 | Hold a **D-pad** direction | Leonida's own hold menus (scanner, partner, quick navigation, player menu). While one is up Leonida has the buttons and the right stick, the left stick still steers, and Skate slows down with the game (ini `hold_menus`) |
 | Hold **D-pad down** | Leonida's list, with two rows of Skate's: **CAMERA 1/2** (**X** / Square, or **B** / Circle while a destination is set, because Leonida uses X to remove it) and **FIRST PERSON** (**Y** / Triangle). Markers is Leonida's own |
-| Hold **LB** | Leonida's wheel (inventory); Skate slows down with the game. Its MODS tab has **Place marker** and **Return to marker** (needs Mod Wheel 0.2.2). **D-pad down** places the marker and **D-pad up** returns to it while the wheel is up too; left and right stay the wheel's (radio) |
+| Hold **LB** | Leonida's wheel (inventory); Skate slows down with the game. Its MODS tab has **Place marker** and **Return to marker** (needs Mod Wheel 0.2.2). **D-pad down** places the marker and **D-pad up** returns to it while the wheel is up too; left and right stay the wheel's (radio). The same on foot with the board in her hand; it is one marker, the newest counts |
 | Hold **L3 + R3 + LT + RT** | Bail on purpose |
 | **A** or **X** after a fall | Get back up |
 | Off the board, board in hand: **X** | Jump as in Skate 3; Leonida still vaults, climbs and grabs ledges |
@@ -155,7 +155,7 @@ Skate's run-out to the end (1.4 to 2.6 seconds), then she is Leonida's; `gta_fal
 ### pushing, stamina and sweat
 
 Pushing uses Leonida's stamina: a calm push costs about 1 %, hammering the button twice that, a trick about 1 % (manuals,
-powerslides and reverts are free). On the board it comes back only while she rolls: 4 seconds after her last push and 2
+powerslides and reverts are free). On the board it comes back only while she rolls: 2 seconds after her last push and 1
 after her last trick, about 5 % a second. Off the board Leonida fills it up as usual. Below a quarter of it the pushes come
 slower. It never goes below a tenth, so she can still run.
 Pushing hard also makes her sweat, the game's own way. ini: `skate_stamina` and `skate_sweat`, 1 = normal, 0 = off,

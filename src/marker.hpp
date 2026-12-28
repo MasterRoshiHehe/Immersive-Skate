@@ -58,6 +58,8 @@ void on_inactive();
 uint32_t append(std::vector<SvHostTri>& out, const Current& cur);
 
 bool has_tile();
+// Our best guess of the marker placed on the board. False: none this session.
+bool where(SvVec3& at);
 
 // 0.7.0 (legend): place chords seen so far, whether the last one looked doubtful (airborne / bailing), and the 2D
 // distance from `p` to our marker guess (-1 = no marker this session).

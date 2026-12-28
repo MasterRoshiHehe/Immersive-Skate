@@ -229,6 +229,10 @@ uint32_t append(std::vector<SvHostTri>& out, const Current& cur) {
 bool has_tile() { return S().has && !S().tile_floor.empty(); }
 
 uint32_t place_count() { return S().places; }
+bool where(SvVec3& at) {
+    at = S().pos;
+    return S().has;
+}
 bool last_place_doubtful() { return S().last_doubtful; }
 float distance_from(const SvVec3& p) {
     const State& s = S();

@@ -53,10 +53,10 @@ int main() {
             }
         };
         go(0.2f, 0);
-        go(20, 2);
+        go(18.2f, 2);
         CK(have < 0.90f && have > 0.86f);  // ten pushes, none of it given back in between
         const float low = have;
-        go(1.6f, 0);
+        go(1.4f, 0);
         CK(std::fabs(have - low) < 0.01f);
         go(3, 0, false);
         CK(std::fabs(have - low) < 0.01f);  // in the air it stays too

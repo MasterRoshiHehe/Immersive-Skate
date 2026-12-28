@@ -34,6 +34,7 @@ void on_stop();
 // Menu (atomics only)
 void VISE_CALL menu_matrix_place_toggle(void*, int32_t on);
 bool matrix_place_on();
+void set_phone_hold(bool on);  // the same while her phone is out on the board: the teleport natives end the phone task too
 void set_aim_hold(bool on);  // 2026-12-10: matrix placement (no teleport natives) while the gun aims; logs a per-aim summary
 
 }  // namespace ainj

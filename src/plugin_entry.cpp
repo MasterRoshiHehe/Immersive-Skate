@@ -147,7 +147,7 @@
 
 namespace {
 
-constexpr const char* kVersion = "0.15.1-chain31";  // 0.15.1 (2026-12-19): board deck collision on by default while skating (deck_coll_skating=1; toggle stays in the ini and controls). // 0.15.0 (2026-12-19): instant replay, free-flight park editing, ride tuning (PR #3, geneticd), keybind conflict fixes, Skate 3 park pieces generated at setup from your own Skate 3 copy (8 pieces). // 0.14.0 (2026-12-14): X jump boost without a grab, 30 s air-time backstop (no 5 s reset), boosts in the air and on rails (60 m/s cap), Speed / Jump boost rows in Settings, fall guard ignores falls with ground below, bridge sites (drawbridges always world collision, remembered pose), long bridge leaves keep the rider; needs bridges.tsv from the setup's world data. // 0.13.1 (2026-12-14): skate menu drawn only while LB is held and remembers its page, bowl coping edge fix, audio survives a pause. // 0.13.0 (2026-12-11): hybrid collision default (live map + world-cache tiles), props cover, forgiving falls, jump boost 25, new LB key list, bridge fixes. // 0.12.1 (2026-12-11): board deck collision off by default while skating. // 0.12.0 (2026-12-11): wipeout modes (normal / forgiving / off), floor pushes at once + 3 s throttle, phone blocked on LB, movers, VISE 0.4.0 hot-reload paths. // 0.11.0 (2026-12-10): gun mode, NPC body-part contact + rumble, collision rows, prop shape decoder fix. // 0.10.1 (2026-12-10): body collision auto, LB card latch, board back on the rack archetype, first stable release. // 0.10.0 (2026-12-09 overnight): vehicle-only ragdoll, hold-LB quick menu + boosts, anim-review bone-count fix + placement modes, rail editor (object rails), ramps, edges pass 2 (off), gameplay-cam sync (PORT.md sections 37-43). // 0.9.1 (2026-12-09): board-in-hand lifecycle start / put-away, bail remount fix, transition costs (PORT.md section 35). // 0.9.0 (2026-12-09): hit reactions (reactions.cpp) + bail handoff to Leonida ragdoll (PORT.md section 32). // 0.8.8 (2026-12-09): garment re-anchoring per limb, cloth diag, prop hide (PORT.md section 29). // 2026-12-09: phone blocked while skating + 2 s after (d-pad up). // 0.8.7 (2026-12-09): lip rails not carved under (bowl lip bumps; PORT.md 28b). // 0.8.6 (2026-12-08): hide park rails (rails editor; PORT.md section 28). // 0.8.5 (2026-12-08): bake cleanup, collision view rework + layer toggles (PORT.md section 27).  // 0.8.4 (2026-12-08): bake\prebake\ cells from the decoded .zbn collision (PORT.md section 26). // 0.8.2 (2026-12-08): rail clearance, radio bake rows, custom rails (PORT.md section 24)
+constexpr const char* kVersion = "0.15.1-chain32";  // 0.15.1 (2026-12-19): board deck collision on by default while skating (deck_coll_skating=1; toggle stays in the ini and controls). // 0.15.0 (2026-12-19): instant replay, free-flight park editing, ride tuning (PR #3, geneticd), keybind conflict fixes, Skate 3 park pieces generated at setup from your own Skate 3 copy (8 pieces). // 0.14.0 (2026-12-14): X jump boost without a grab, 30 s air-time backstop (no 5 s reset), boosts in the air and on rails (60 m/s cap), Speed / Jump boost rows in Settings, fall guard ignores falls with ground below, bridge sites (drawbridges always world collision, remembered pose), long bridge leaves keep the rider; needs bridges.tsv from the setup's world data. // 0.13.1 (2026-12-14): skate menu drawn only while LB is held and remembers its page, bowl coping edge fix, audio survives a pause. // 0.13.0 (2026-12-11): hybrid collision default (live map + world-cache tiles), props cover, forgiving falls, jump boost 25, new LB key list, bridge fixes. // 0.12.1 (2026-12-11): board deck collision off by default while skating. // 0.12.0 (2026-12-11): wipeout modes (normal / forgiving / off), floor pushes at once + 3 s throttle, phone blocked on LB, movers, VISE 0.4.0 hot-reload paths. // 0.11.0 (2026-12-10): gun mode, NPC body-part contact + rumble, collision rows, prop shape decoder fix. // 0.10.1 (2026-12-10): body collision auto, LB card latch, board back on the rack archetype, first stable release. // 0.10.0 (2026-12-09 overnight): vehicle-only ragdoll, hold-LB quick menu + boosts, anim-review bone-count fix + placement modes, rail editor (object rails), ramps, edges pass 2 (off), gameplay-cam sync (PORT.md sections 37-43). // 0.9.1 (2026-12-09): board-in-hand lifecycle start / put-away, bail remount fix, transition costs (PORT.md section 35). // 0.9.0 (2026-12-09): hit reactions (reactions.cpp) + bail handoff to Leonida ragdoll (PORT.md section 32). // 0.8.8 (2026-12-09): garment re-anchoring per limb, cloth diag, prop hide (PORT.md section 29). // 2026-12-09: phone blocked while skating + 2 s after (d-pad up). // 0.8.7 (2026-12-09): lip rails not carved under (bowl lip bumps; PORT.md 28b). // 0.8.6 (2026-12-08): hide park rails (rails editor; PORT.md section 28). // 0.8.5 (2026-12-08): bake cleanup, collision view rework + layer toggles (PORT.md section 27).  // 0.8.4 (2026-12-08): bake\prebake\ cells from the decoded .zbn collision (PORT.md section 26). // 0.8.2 (2026-12-08): rail clearance, radio bake rows, custom rails (PORT.md section 24)
 constexpr float kPi = 3.14159265358979f;
 constexpr float kDegToRad = kPi / 180.0f;
 constexpr float kRadToDeg = 180.0f / kPi;
@@ -1017,7 +1017,9 @@ void place_ped(const vise::NativeHandle& h, const vise::Vec3& p) {
     vise::NativeCall c;
     c.push_handle(h);
     c.push_vec3(p);
-    c.push_bool(g->cfg.place_b[0]);
+    // The first bool off ends every task she has (0x1CAB031 runs CLEAR_PED_TASKS_IMMEDIATELY's 0x1C97B40), so her phone
+    // went away one frame after it came up. On while the phone is up or coming; ordinary riding is as before.
+    c.push_bool(g->cfg.place_b[0] || camera::g_phone_camera.load() || camera::g_phone.load());
     c.push_bool(g->cfg.place_b[1]);
     c.push_bool(g->cfg.place_b[2]);
     c.push_f32(-1.0f);  // the scripts pass -1.0
@@ -2196,6 +2198,7 @@ void recover_runtime(const char* why) {
     LOGI("runtime recovery %u: new handle %p (loading; a start runs once it is READY)", r.recoveries, r.rt);
 }
 
+bool g_foot_marker_trip = false;     // on foot back to a marker far away: a teleport that leaves the board in her hand
 std::atomic<int> g_marker_pick{0};  // from Leonida's wheel (MODS tab, or LB + D-pad while it is up): 1 place, 2 return
 void VISE_CALL on_wheel_pick(void*, vise_str_view_t, vise_str_view_t payload) {
     const std::string_view s(payload.data ? payload.data : "", payload.data ? payload.len : 0);
@@ -5816,6 +5819,8 @@ void jump_init(const std::wstring& ini, const std::wstring& data_root) {
          g_jump.s.speed_scalar, g_jump.s.from_skate ? "from Skate's data" : "Skate's data not read: built-in values");
 }
 bool carrying() { return S().where == Where::hand || S().where == Where::loose; }
+bool in_hand() { return S().where == Where::hand && S().want == Do::nothing && !S().pull_at && g->skate == SkateState::off; }
+bool jumping() { return S().jump.flying(); }
 const SvOutput* board_out() { return S().ghost && S().active && S().let_go ? &S().out : nullptr; }
 // Riding session, but the board is somewhere else (dropped on foot, or a fall that Skate plays itself).
 bool board_apart() {
@@ -6685,7 +6690,7 @@ void tick(const In& in, uint32_t& r, SvPad& run_pad, ULONGLONG now) {
     const char* why = blocked(ped);
     if (!why && !same(ped, s.ped)) why = "another character";
     if (!why && (r & (kRStop | kRPark | kRHold))) why = "stop";
-    if (!why && (forge::active() || skate_ui::park_busy())) why = "the park editor or a teleport";
+    if (!why && (forge::active() || (skate_ui::park_busy() && !g_foot_marker_trip))) why = "the park editor or a teleport";
     if (why) return r &= ~kRStop, put_away(why);
 
     want_clips(now);
@@ -6841,6 +6846,76 @@ void void_net_tick() {
     react::set_velocity(ped, {0, 0, 0});
     bail::landed_again();
 }
+
+// The marker on foot with the board in her hand, from Leonida's wheel: LB + D-pad down / up while it is up, or its MODS tab. It
+// is the ride's marker too: the newest one counts, wherever it was placed (forge::spot is also the way back on the board).
+namespace foot_marker {
+constexpr float kFar = 100.0f;  // m: from here on the place is loaded first, as for a saved teleport
+forge::Spot mine{}, to{};
+uint32_t rides = 0;             // markers placed on the board when mine was
+
+// A marker placed on the board since then takes over.
+void newest() {
+    if (!mine.valid || marker::place_count() == rides) return;
+    if (forge::spot.valid && forge::spot.x == mine.x && forge::spot.y == mine.y) forge::spot = {};
+    mine = {};
+}
+
+void put(const vise::NativeHandle& ped, const forge::Spot& s) {
+    place_ped(ped, {s.x, s.y, s.z + g->cfg.ped_z_offset});
+    set_heading(ped, s.yaw);
+    react::set_velocity(ped, {0, 0, 0});
+}
+
+void act(int pick) {
+    const vise::NativeHandle ped = player_ped();
+    const vise::Vec3 at = coords(ped);
+    if (!std::isfinite(at.x + at.y + at.z)) return;
+    if (pick == 1) {
+        float z = NAN;
+        if (walk::jumping() || !ground_probe(at.x, at.y, at.z + 0.5f, z, nullptr) || at.z - z > 1.5f)
+            return LOGI("marker: not placed: she is not on the ground");
+        mine = {true, at.x, at.y, at.z - g->cfg.ped_z_offset, heading_rad(ped)};
+        rides = marker::place_count();
+        forge::spot = mine;
+        return LOGI("marker: placed on foot at (%.2f, %.2f, %.2f), ground %.2f", at.x, at.y, at.z, z);
+    }
+    to = forge::spot;
+    if (SvVec3 m{}; !to.valid && marker::where(m)) to = {true, m.x, m.y, m.z, heading_rad(ped)};
+    if (!to.valid) return LOGI("marker: none placed yet");
+    const float far_off = std::hypot(at.x - to.x, at.y - to.y);
+    LOGI("marker: back on foot to (%.2f, %.2f, %.2f), %.1f m away", to.x, to.y, to.z, far_off);
+    if (far_off < kFar) return put(ped, to);
+    const float xyz[3] = {to.x, to.y, to.z};
+    g_foot_marker_trip = true;
+    skate_ui::park_begin(ped, g->cfg.ped_z_offset, xyz, to.yaw * kRadToDeg);
+}
+
+// `can`: the pad is the game's. `pick`: from the MODS tab.
+void tick(uint16_t buttons, bool can, int pick, ULONGLONG now) {
+    static uint16_t was = 0;
+    static ULONGLONG lb_at = 0;
+    static int slow = 0;
+    static bool wheel = false;
+    const uint16_t hit = buttons & ~was;
+    was = buttons;
+    newest();
+    if (!skate_ui::park_busy()) g_foot_marker_trip = false;
+    if (!can || !walk::in_hand() || skate_ui::park_busy()) return void(lb_at = 0);
+    if (!(buttons & kXLShoulder)) lb_at = 0, slow = 0, wheel = false;
+    else {
+        if (hit & kXLShoulder) lb_at = now;
+        slow = hold_menu::slowed(g->last_frame_dt, g->last_wall_dt) ? slow + 1 : 0;
+        // the wheel slows the game; held this long it is up in any case
+        wheel = wheel || (lb_at && (slow >= 2 || now - lb_at >= 400));
+        if (wheel && (hit & (kXDpadDown | kXDpadUp))) pick = hit & kXDpadDown ? 1 : 2;
+        if (wheel) controls::suppress_phone();
+    }
+    if (!pick) return;
+    LOGI("marker: '%s' picked with the wheel, on foot", pick == 1 ? "Place marker" : "Return to marker");
+    act(pick);
+}
+}  // namespace foot_marker
 
 void tick_body() {
     Plugin& p = *g;
@@ -7188,6 +7263,7 @@ void tick_body() {
         const ride_phone::Out po = her.tick(pi);
         out = po.out;
         camera::g_phone_camera.store(po.camera);
+        ainj::set_phone_hold(po.camera || po.out);
         if (out != was) {
             LOGI("phone while skating: %s", out ? "out, the pad is GTA's" : "away");
             camera::g_phone.store(out);
@@ -7322,9 +7398,11 @@ void tick_body() {
         static bool prev_up = false;
         static rideclip::MarkerTap markerTap;
         static ULONGLONG place_until = 0;
-        const int pick = g_marker_pick.exchange(0);  // with Leonida's wheel up (its MODS tab, or LB + D-pad): 1 place, 2 return
+        int pick = g_marker_pick.exchange(0);  // with Leonida's wheel up (its MODS tab, or LB + D-pad): 1 place, 2 return
         const bool markerInput=!flight.on && p.skate==SkateState::active && !gameOwns && !rideclip::playing &&
             !forge::wants_pad() && !skate_ui::menu_open() && (!pm.active || pm.marker_page);
+        foot_marker::tick(raw_pad.buttons, !gameOwns && !pm.active && !forge::wants_pad() && !skate_ui::menu_open() && !flight.on, walk::in_hand() ? pick : 0, now);
+        if (walk::in_hand()) pick = 0;
         if (pick) LOGI("marker: '%s' picked with the wheel%s", pick == 1 ? "Place marker" : "Return to marker", markerInput ? "" : " (not now)");
         if (pick == 1 && markerInput) place_until = now + 300;  // Skate's own LB + D-pad down, long enough for it to see
         if (hold_menu::slowed(p.last_frame_dt, p.last_wall_dt)) {  // Skate counts the hold in the game's time, and the wheel slows that
@@ -7413,11 +7491,11 @@ void tick_body() {
             if (out != told && p.host)
                 vise::Host(p.host).emit_event("skate.state", out ? "{\"on\":true}" : "{\"on\":false}", VISE_EVENT_EMIT_DEFERRED);
             told = out;
-            // The marker's two choices for the MODS tab of Leonida's wheel, while she rides. Sent again now and then: the
+            // The marker's two choices for the MODS tab of Leonida's wheel, while she rides or has the board in her hand. Sent again now and then: the
             // script may have been loaded again, and it forgets them when they stop coming.
             static int offered = 0;
             static ULONGLONG again = 0;
-            const int offer = qi.riding && !flight.on;
+            const int offer = (qi.riding && !flight.on) || walk::in_hand();
             if (p.host && (offer != offered || (offer && now >= again))) {
                 vise::Host(p.host).emit_event("mod_wheel.extra",
                     offer ? "{\"owner\":\"skate\",\"items\":[{\"id\":\"skate_marker_place\",\"label\":\"Place marker\",\"mod\":\"Skate\"},"
@@ -7575,7 +7653,8 @@ void tick_body() {
        // "when we teleport, i want to arrive in skate standing mode"); the park editor keeps the player on foot
         vise::Vec3 tp_ground{};
         if (skate_ui::park_tick(&tp_ground)) {
-            if (forge::active()) sample_begin("teleport");
+            if (std::exchange(g_foot_marker_trip, false)) foot_marker::put(player_ped(), foot_marker::to);  // not the roof above it
+            else if (forge::active()) sample_begin("teleport");
             else world_wait_begin(tp_ground, "teleport");
         }
     }

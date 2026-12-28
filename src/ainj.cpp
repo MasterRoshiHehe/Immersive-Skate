@@ -30,7 +30,7 @@ struct State {
     // ini
     uint32_t native_ms = 500;
     float mtx_max_m = 3.0f;
-    std::atomic<int> mtx_on{0}, aim_hold{0};  // aim_hold: 2026-12-10 gun aim, matrix placement with no timed resync
+    std::atomic<int> mtx_on{0}, aim_hold{0}, phone_hold{0};  // aim_hold: 2026-12-10 gun aim, matrix placement with no timed resync
     bool riding = false;
     // matrix placement
     bool mtx_dead = false, mtx_verified = false, verify_pending = false;
@@ -125,7 +125,7 @@ bool place(const vise::NativeHandle& ped, const vise::Vec3& target, float headin
     uintptr_t skel_ptr = 0, ent = 0;
     const bool have_ent = pose::player_matrix(skel_ptr, ent);
     if (s.verify_pending && have_ent) verify(ent);
-    const bool aim = s.aim_hold.load(std::memory_order_relaxed) != 0;
+    const bool aim = s.aim_hold.load(std::memory_order_relaxed) || s.phone_hold.load(std::memory_order_relaxed);
     const bool matrix = (aim || s.mtx_on.load(std::memory_order_relaxed)) && !s.mtx_dead && have_ent;
     if (matrix) {
         // 2026-12-10 review H2: while aiming no resync once the row formula is verified (on ordinary native ticks,
@@ -149,7 +149,7 @@ bool place(const vise::NativeHandle& ped, const vise::Vec3& target, float headin
                 // kAimRefuseTicks ticks (the gap would only grow) runs the natives once, which also re-sectors the ped
                 if (aim && ++s.aim_refusals < kAimRefuseTicks) placed = true;
                 else if (aim)
-                    logf(VISE_LOG_WARN, "gun aim: matrix write refused %u ticks in a row (%s): teleport natives once",
+                    logf(VISE_LOG_WARN, "gun aim / phone: matrix write refused %u ticks in a row (%s): teleport natives once",
                          s.aim_refusals, why.c_str());
             }
         }
@@ -178,6 +178,16 @@ void on_stop() {
 
 void VISE_CALL menu_matrix_place_toggle(void*, int32_t on) { S().mtx_on.store(on != 0 ? 1 : 0); }
 bool matrix_place_on() { return S().mtx_on.load() != 0; }
+void set_phone_hold(bool on) {
+    State& s = S();
+    static uint64_t m0 = 0, n0 = 0, r0 = 0;
+    const bool was = s.phone_hold.exchange(on ? 1 : 0) != 0;
+    if (on && !was) m0 = s.r_mtx, n0 = s.r_nat, r0 = s.r_ref;
+    if (!on && was)
+        logf(VISE_LOG_INFO, "phone: she was moved by %llu matrix writes, %llu teleport-native ticks, %llu refused",
+             static_cast<unsigned long long>(s.r_mtx - m0), static_cast<unsigned long long>(s.r_nat - n0),
+             static_cast<unsigned long long>(s.r_ref - r0));
+}
 void set_aim_hold(bool on) {
     State& s = S();
     static uint64_t m0 = 0, n0 = 0, r0 = 0;

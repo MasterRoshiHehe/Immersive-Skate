@@ -63,7 +63,7 @@ inline float trick(std::string_view id) {
 // The game fills her stamina up again within a second or two on the board, so a push was free. Here it comes back only
 // when she has rolled for a while without pushing or doing a trick, and not all at once.
 struct Refill {
-    static constexpr float kAfterPush = 4.0f, kAfterTrick = 2.0f, kPerS = 0.05f, kMeal = 0.25f;
+    static constexpr float kAfterPush = 2.0f, kAfterTrick = 1.0f, kPerS = 0.05f, kMeal = 0.25f;
     float had = -1, push = 9, trick = 9, stuck = 0;
     void spent(float share) { had = std::max(0.0f, had - share); }
     // `have` = her stamina now, 0..1. Returns what to add to it (mostly below zero: what the game gave back).

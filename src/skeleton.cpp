@@ -1233,6 +1233,7 @@ struct Hook {
     uintptr_t target = 0;
     uint8_t* stub = nullptr;
     uint64_t orig8 = 0;
+    uint64_t patch8 = 0;  // what hook_install wrote over them
     WriterFn tramp = nullptr;
     std::atomic<uintptr_t> skel{0};
     std::atomic<bool> off{false};
@@ -2084,6 +2085,30 @@ void put_abs_jmp(uint8_t* at, uintptr_t to) {  // FF 25 00000000 <abs64>
     std::memset(at + 2, 0, 4);
     std::memcpy(at + 6, &to, 8);
 }
+
+// Local change (hook chaining): another mod's jump may already stand at the pose writer (Modmee: FF 25 00000000 <abs64>,
+// padded to 19 bytes; VISE / VICBBE: E9 rel32). Returns where that jump leads, or 0 when the entry is anything else. The
+// code after the first 19 bytes (the writer's pushes and its sub rsp) must still be the game's, and the jump must lead to
+// executable memory outside the game's image.
+constexpr size_t kWriterHead = 19;
+uintptr_t foreign_jump(uintptr_t t, const uint8_t (&now)[sizeof(kWriterSig)]) {
+    if (std::memcmp(now + kWriterHead, kWriterSig + kWriterHead, sizeof(kWriterSig) - kWriterHead) != 0) return 0;
+    uintptr_t to = 0;
+    if (now[0] == 0xE9) {
+        int32_t rel = 0;
+        std::memcpy(&rel, now + 1, 4);
+        to = t + 5 + static_cast<intptr_t>(rel);
+    } else if (now[0] == 0xFF && now[1] == 0x25 && !now[2] && !now[3] && !now[4] && !now[5]) {
+        std::memcpy(&to, now + 6, 8);
+    }
+    MEMORY_BASIC_INFORMATION mi{}, img{};
+    if (to < 0x10000 || !VirtualQuery(reinterpret_cast<void*>(to), &mi, sizeof(mi)) || mi.State != MEM_COMMIT ||
+        (mi.Protect & (PAGE_GUARD | PAGE_NOACCESS)) ||
+        !(mi.Protect & (PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY)))
+        return 0;
+    if (!VirtualQuery(reinterpret_cast<void*>(t), &img, sizeof(img)) || mi.AllocationBase == img.AllocationBase) return 0;
+    return to;
+}
 }  // namespace
 
 bool hook_install(std::string& msg) {
@@ -2091,8 +2116,18 @@ bool hook_install(std::string& msg) {
     std::string why;
     if (!ready(why)) return msg = why, false;
     const uintptr_t t = g_base + kWriterRva;
-    if (!same_bytes(t, kWriterSig, sizeof(kWriterSig)))
-        return msg = "signature mismatch at the pose writer 0x04DA5740 (other build, or patched)", false;
+    uint8_t found[sizeof(kWriterSig)] = {};
+    if (!read_bytes(t, found, sizeof(found)))
+        return msg = "pose writer 0x04DA5740 unreadable", false;
+    uintptr_t next = 0;  // the other mod's code when its jump is already there; 0 = the game's own bytes
+    if (std::memcmp(found, kWriterSig, sizeof(found)) != 0 && !(next = foreign_jump(t, found))) {
+        char b[200];
+        std::snprintf(b, sizeof(b),
+                      "signature mismatch at the pose writer 0x04DA5740 (other build, or patched): "
+                      "%02X %02X %02X %02X %02X %02X %02X %02X",
+                      found[0], found[1], found[2], found[3], found[4], found[5], found[6], found[7]);
+        return msg = b, false;
+    }
     if (!same_bytes(g_base + kJobCallRva, kJobCallSig, sizeof(kJobCallSig)))
         return msg = "signature mismatch at the anim job's call 0x048AB436", false;
     if (t & 7) return msg = "pose writer entry not 8-aligned", false;
@@ -2101,20 +2136,32 @@ bool hook_install(std::string& msg) {
     if (!stub) return msg = "no free page within 2 GB of the image for the stub", false;
     g_h.stub = stub;
     // stub+0x00: jmp [abs] -> writer_detour; stub+0x20: trampoline = original 8 bytes, jmp [abs] -> entry+8
+    // (chained: jmp [abs] -> the other mod's code, which runs the game's writer itself)
     put_abs_jmp(stub, reinterpret_cast<uintptr_t>(&writer_detour));
-    std::memcpy(stub + 0x20, kWriterSig, 8);
-    put_abs_jmp(stub + 0x28, t + 8);
+    if (next) {
+        HMODULE keep = nullptr;  // fails for a stub page outside any module: those stay anyway
+        GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
+                           reinterpret_cast<LPCWSTR>(next), &keep);
+        put_abs_jmp(stub + 0x20, next);
+    } else {
+        std::memcpy(stub + 0x20, kWriterSig, 8);
+        put_abs_jmp(stub + 0x28, t + 8);
+    }
     FlushInstructionCache(GetCurrentProcess(), stub, 0x40);
     g_h.tramp = reinterpret_cast<WriterFn>(stub + 0x20);
-    std::memcpy(&g_h.orig8, kWriterSig, 8);
+    std::memcpy(&g_h.orig8, found, 8);
     const int64_t rel = static_cast<int64_t>(reinterpret_cast<uintptr_t>(stub)) - static_cast<int64_t>(t + 5);
     if (rel < INT32_MIN || rel > INT32_MAX) return msg = "stub out of rel32 range", false;
     uint8_t patch[8] = {0xE9, 0, 0, 0, 0, 0xCC, 0xCC, 0xCC};
     const int32_t r32 = static_cast<int32_t>(rel);
     std::memcpy(patch + 1, &r32, 4);
+    // chained: only the 5 jump bytes change hands. Bytes 6-7 are the start of an FF 25 jump's address, which a thread
+    // already past the old jump's fetch still reads, and the other mod compares the rest with what it wrote.
+    if (next) std::memcpy(patch + 5, found + 5, 3);
     uint64_t v = 0;
     std::memcpy(&v, patch, 8);
     g_h.target = t;
+    g_h.patch8 = v;
     if (!store8(t, v)) {
         switch_off("pose hook patch faulted");
         return msg = "patch write failed: " + g_status.why, false;
@@ -2125,11 +2172,16 @@ bool hook_install(std::string& msg) {
     std::snprintf(b, sizeof(b),
                   "detour at image+0x%08llX: %02X %02X %02X %02X %02X %02X %02X %02X -> %02X %02X %02X %02X %02X %02X "
                   "%02X %02X (jmp stub %p, trampoline %p -> image+0x%08llX); job call image+0x%08llX checked",
-                  static_cast<unsigned long long>(kWriterRva), kWriterSig[0], kWriterSig[1], kWriterSig[2],
-                  kWriterSig[3], kWriterSig[4], kWriterSig[5], kWriterSig[6], kWriterSig[7], now[0], now[1], now[2],
+                  static_cast<unsigned long long>(kWriterRva), found[0], found[1], found[2],
+                  found[3], found[4], found[5], found[6], found[7], now[0], now[1], now[2],
                   now[3], now[4], now[5], now[6], now[7], static_cast<void*>(stub), static_cast<void*>(stub + 0x20),
                   static_cast<unsigned long long>(kWriterRva + 8), static_cast<unsigned long long>(kJobCallRva));
     msg = b;
+    if (next) {
+        std::snprintf(b, sizeof(b), "; CHAINED in front of another mod's jump (its code at %p runs first)",
+                      reinterpret_cast<void*>(next));
+        msg += b;
+    }
     msg += g_h.decode_ok ? "; frame decode 0x04DA5A80 checked (pose_mode=output possible)"
                          : "; frame decode 0x04DA5A80 MISMATCH (pose_mode=output disabled)";
     g_h.installed = std::memcmp(now, patch, 8) == 0;
@@ -2140,7 +2192,15 @@ bool hook_install(std::string& msg) {
 void hook_uninstall() {
     if (!g_h.installed) return;
     g_h.skel.store(0);
-    store8(g_h.target, g_h.orig8);
+    uint8_t now[8] = {};
+    if (read_bytes(g_h.target, now, 8) && std::memcmp(now, &g_h.patch8, 8) == 0) {
+        store8(g_h.target, g_h.orig8);
+    } else {
+        // another mod changed the entry after us: its jump may lead to our stub, so the entry is left alone and the
+        // stub goes straight on to what the trampoline runs
+        const uint64_t on = reinterpret_cast<uint64_t>(g_h.stub + 0x20);
+        InterlockedExchange64(reinterpret_cast<volatile LONG64*>(g_h.stub + 6), static_cast<LONG64>(on));
+    }
     g_h.installed = false;  // the stub stays allocated: a worker may still be inside the trampoline
 }
 

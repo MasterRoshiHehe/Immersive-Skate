@@ -1,150 +1,106 @@
-# vise-skate
+# Immersive Skate
 
-Skate 3 skateboarding in **Leonida** story mode. You ride with Skate 3's feel (pushing, flick tricks, grinds, falls)
-on Leonida's streets, and the city is solid: roads, curbs, stairs, walls, cars and people.
+Skate 3 skateboarding in the story mode of **Leonida**. Immersive Skate is a changed version of
+[xdyujx/vise-skate](https://github.com/xdyujx/vise-skate) 0.15.1, with 48 rounds of additions on top.
 
-- Offline, single-player only. Nothing here touches online play.
-- No game files are included. You need your own copies of both games; setup builds everything from them on your PC.
-- Unofficial fan project, not connected to Rockstar Games, Take-Two Interactive or Electronic Arts.
+> **This is vibecoded.** Every change here was written by Claude (Anthropic's AI). MasterRoshiHehe decided what to build,
+> played it and said what was wrong. No human has reviewed the code line by line. Back up your files and your save.
 
-## 1. Quick start
+> **Not affiliated with the rightful copyright owners.** Unofficial, free fan project. The names and content of Leonida and
+> Skate 3 belong to their owners, who reserve all rights to them. No game files are included: you need your own copies of
+> both games. Offline story mode only.
 
-You need:
+## What Immersive Skate adds
 
-- Leonida (Xbox Series version **1.0.2.1**) running on PC through a runtime (larp, vodka, ...), with
-  [VISE](https://github.com/letilav0/VISE) installed
-- **Skate 3 for Xbox 360** as an ISO file (`Skate3.iso`, a copy of your own disc)
-- an Xbox-style controller (skating has no keyboard or mouse controls)
-- about 5 GB of free disk space
+**On foot**
+- She walks the game's own way with the board in her hand, and tucks it under her arm when she needs her hands.
+- Getting on fits how she moves: standing, walking, jogging, sprinting, or in the air.
+- Skate 3's own jump, drop and throw. Pull the board back from a distance, kick it up from the ground, or jump onto it.
 
-Install:
+**Riding**
+- The phone, the game's wheel, map, hold menus and minimap work on the board. First person and a cinematic camera too.
+- The settings are an app on the phone instead of a menu on the screen.
+- Pushing costs stamina and makes her sweat. Push in rhythm to go faster. Riding trains cardio, rough ground a little strength.
 
-1. Download the zip from the **[latest release](https://github.com/xdyujx/vise-skate/releases/latest)** and unzip it.
-2. Double-click **Setup.cmd**.
-3. Check the Leonida folder, the Skate 3 ISO and your **VISE folder**, then press **Next**. The VISE folder is the
-   folder of your runtime that holds `vise_core.dll` and `plugins\`. Setup finds it while the game runs (larp's also
-   when it is closed); otherwise press **Browse** and pick it. More: [docs/setup.md](docs/setup.md).
-4. Close the game. On the **Downloads** page, get what is listed, then press **Install**.
-5. Wait for "All set" (15-25 minutes the first time).
+**The world**
+- Grass, dirt, cobbles and sand slow the board, each with its own sound. Wet roads, wind and snow matter. Water ends the ride.
+- Litter is knocked away. Raised road reflectors no longer stop you.
+- Tighter collision with cars and people.
 
-First ride:
+**Falls**
+- Falls are the game's own ragdoll and keep your speed. The board stays where it lands, and slows down on its own.
 
-1. Start the game from your runtime and load your save. Use borderless or windowed mode.
-2. Stand somewhere flat, on foot.
-3. Hold **LB** and press **D-pad left**. You now hold the board.
-4. Press **Y** to step on the board.
-5. Press **A** a few times to push. Steer with the **left stick**.
-6. Pull the **right stick** down, then flick it up: an ollie.
-7. Press **B** to slow down.
-8. To finish, hold **LB** and press **D-pad left** again.
+What changed in each round: [CHANGELOG.md](CHANGELOG.md). Every button and setting: [CONTROLS.md](CONTROLS.md).
 
-## 2. Menus
+## You need
 
-Button names are the ones on an Xbox controller. **L3 / R3** means pressing a stick in.
-
-### The key list (hold LB)
-
-With the board out, hold **LB** and the buttons you can use are listed as plain text at the bottom right of the screen (no card). Let go and
-it hides. It is the same list on foot and riding: a line is white when it works right now, grey when it doesn't (for
-example **Speed** is grey on foot). Without the board out, LB shows the game's usual weapon wheel with a small skate slot, as before.
-
-| While holding LB | Does |
+| What | Version |
 |---|---|
-| **A** / **X** | Speed / jump boost |
-| **B** | Aim gun: gun mode on / off |
-| **L3** / **R3** | Camera high / low; stance regular / goofy |
-| **D-pad up** (tap) | Go to the marker |
-| **D-pad down** | Drop a marker where you ride |
-| **D-pad left** | Start or stop skating |
-| **D-pad right** | Open the skate menu (below) |
+| Leonida, Xbox Series version, running on PC through a runtime | **1.0.2.1** |
+| [VISE](https://github.com/letilav0/VISE) in that runtime | **1.0.0** is what this was played on. Newer ones are not tried |
+| [vise-skate](https://github.com/xdyujx/vise-skate/releases/tag/v0.15.1), installed with its own setup | **0.15.1** |
+| Skate 3 for Xbox 360, as an ISO of your own disc | for that setup |
+| [phone-kit](https://github.com/dazacode/phone-kit) | **0.3.0**, for the Skate app |
+| A controller | Xbox or PlayStation layout |
 
-### The skate menu (LB + D-pad right)
+Optional: Native First Person (riding in first person), Mod Wheel 0.2.2 (marker buttons in the wheel),
+[Dynamic Weather & Seasons](https://github.com/kGierek/dynamic-weather-seasons) (snow).
 
-**LB** + **D-pad right** opens the skate menu. It stays open after you let go of LB, on foot or riding. **D-pad up / down**
-moves, **A** chooses, **B** goes back (on the first list: closes it), **LB** + **D-pad right** again closes it. While it is
-open, the D-pad and face buttons go to the menu, not to the skater.
+## Install
 
-| List | What you do there |
-|---|---|
-| **Board** | Pick another board. It is remembered |
-| **Teleport** | Jump to a spot ("Skate park" first); **X** saves where you stand, **Y** deletes a saved spot |
-| **Settings** | Fall mode (normal, forgiving, off), Skate 3 sounds, world collision, hit reactions, hide hat / props, menu position |
-| **Park editor (free camera)** | Build a park, ramps included (experimental) |
-| **Debug** | Test tools you don't need for riding; also Free camera (World Labels, needs the `world_labels.luau` script) and the Rails editor |
+1. Install the original **vise-skate 0.15.1** with its own setup and check that you can ride.
+2. Close the game. Back up `plugins\vise-skate.asi` and `plugins\skate\SkateVRuntime.dll` in your VISE folder (the folder
+   with `vise_core.dll` in it).
+3. Download the zip from this page's **Releases** and copy its `plugins` and `scripts` folders into your VISE folder.
+   Say yes to replacing the two files. They belong together: never swap only one.
+4. The files keep their old names, and your `vise-skate.ini` can stay. New settings have built-in defaults.
 
-In exclusive fullscreen the menu can't draw; **LB** + **D-pad right** then opens the game's own small list menu instead
-(Board, Teleport: skate park, Ramps, Mark aimed object, Start skating).
+To go back, put the two backups in place and delete `scripts\phone_kit\apps\skate`.
 
-### VISE Menu
+## First ride
 
-VISE Menu is VISE's own menu. Open it with **F4** or **Insert**, or **RB** + **D-pad left** on the controller.
-**D-pad** moves, **A** chooses, **B** goes back. vise-skate adds one small page, **Skate**, as a fallback: start / stop
-skating, open the skate menu, status (logged). Everything else is in the skate menu.
+1. Stand somewhere flat, on foot.
+2. Hold **LB** and press **D-pad left**: the board is in her hand.
+3. Press **Y** to get on, **A** to push, **left stick** to steer.
+4. Pull the **right stick** down and flick it up: an ollie.
+5. **B** brakes, **Y** gets off. **LB** + **D-pad left** puts the board away.
 
-## 3. Skate controls
+Everything else is in the phone's **Skate** app.
 
-Riding uses Skate 3's own controller layout.
+## State
 
-| Press | Does |
-|---|---|
-| **LB** + **D-pad left** | Start / stop skating |
-| **LB** + **D-pad right** | Open / close the skate menu |
-| **Y** | Step on / off the board |
-| **A** / **X** | Push (right foot / left foot) |
-| **Left stick** | Steer. All the way to the side: powerslide |
-| **Right stick** | Tricks: pull down and flick up for an ollie, other flicks for flips; also manuals |
-| **LT / RT** | Crouch; in the air, grab the board |
-| **RB** | Grab the edge of a ramp or bowl |
-| **B** | Brake. In the air: bail out |
-| **D-pad** (without LB) | Skate 3 gestures |
-| **A** or **X** after a fall | Get back up |
+Most of this has been played, but not every round was checked on its own. Known gaps:
 
-You can also hold on to the back of a moving car, as in Skate 3.
+- The loose board that slows down (round 48) passed its tests outside the game. Nobody has reported on it from play.
+- Board tracks in snow do not look right. They also need a changed build of Dynamic Weather & Seasons that is not here.
+- Grind lines that follow a car's body need extra data made from your own game files. The tool for that is not in here yet,
+  so cars keep the simple lines of the original.
+- phone-kit 0.3.0 can leave buttons dead when a car knocks the phone out of her hand. The fix for its
+  `phone_kit_runtime.luau` is [phone/phone-kit-0.3.0-dead-buttons.patch](phone/phone-kit-0.3.0-dead-buttons.patch) (Apache-2.0,
+  as phone-kit).
+- Force pull plays a sound only if you add your own `plugins\skate\sounds\force_pull.wav`.
 
-**Experimental** (built, not fully tested in game yet; they may misbehave): speed and jump boosts (**LB** + **A** /
-**X**), gun mode (**LB** + **B**), camera height and stance (**LB** + **L3** / **R3**), placing ramps and the park editor, and Skate 3's trick names on screen.
+## Build it yourself
 
-Every button, the park editor and the settings worth changing: **[CONTROLS.md](CONTROLS.md)**.
+As the original: [docs/building.md](docs/building.md) and [docs/setup.md](docs/setup.md). `install.ps1` does not copy the phone
+app: put `phone\skate` in `scripts\phone_kit\apps\skate` yourself.
 
-## 4. Known issues
+## Credits
 
-| What you see | What to do |
-|---|---|
-| The key list or the skate menu never shows | The game is in exclusive fullscreen. Switch to borderless or windowed (Alt+Enter on larp) |
-| **LB** + **D-pad left** does nothing | Get out of the car, let the cutscene finish, and try when you can walk freely |
-| Clothes, hair or hats stay in the standing pose while the body skates | Not fixed yet. Skate menu (**LB** + **D-pad right**) > Settings > "Hide hat / props" may help with hats |
-| After you stop skating you are frozen, or walk through things | Start skating and stop again (**LB** + **D-pad left** twice) |
-| You fall through the ground | Rare. You are put back on the last safe spot by yourself |
-| The phone won't open | It is blocked while **LB** is held, while the card is up, and for 2 seconds after you stop skating. Let go of LB and of **D-pad up**, wait, try again |
-| Pushing or braking doesn't work | You are holding **LB** (with it, face buttons are boosts and gun mode), or the skate menu is open. Let go of LB / close the menu |
-| Can't find Boards / Teleport | They are in the skate menu: **LB** + **D-pad right** |
-| Some boards in the Jokes and Weapons groups don't appear | Pick one from the Boards group |
-| Some rails and ledges can't be grinded | No fix yet |
-| On the drawbridge the board may dip near the middle gap | No fix yet |
-| Gun mode: the first time you aim, the camera may swing behind you | Gun mode is experimental; no fix confirmed yet |
-| You changed a setting and nothing happened | Settings are read when the game starts. Restart the game. A reinstall keeps your `vise-skate.ini`: to get a new version's keys and defaults, delete it or run `install.ps1 -All` ([docs/configuration.md](docs/configuration.md)) |
-| Setup stops with an error | Run Setup.cmd again: finished steps are kept, and the message names what is missing |
+- **[xdyujx](https://github.com/xdyujx/vise-skate)**: vise-skate, the mod all of this stands on.
+- **[becaring](https://github.com/becaring/SK8V)**: SK8V, the Skate runtime.
+- **chasmlol**: the Skate engine, from the [2010 Rust Rewrite Mashup](https://github.com/chasmlol/2010-rust-rewrite-mashup), and
+  the HUD modules and Skate 3 data tools from [skate-3-rust-engine](https://github.com/SK8-ENGINE/skate-3-rust-engine).
+- **vladtrc**: IW4L, which that engine was forked from.
+- **letilav0**: [VISE](https://github.com/letilav0/VISE), and the training record code in its menu plugin, which came from
+  **ACDevkit**'s Kerosene.
+- **dazacode**: [phone-kit](https://github.com/dazacode/phone-kit).
+- **MasterRoshiHehe**: ideas, decisions and playtesting for Immersive Skate. **Claude**: its code and text.
 
-More fixes: [CONTROLS.md, "Traps and fixes"](CONTROLS.md#traps-and-fixes).
-
-## 5. Technical docs
-
-| Doc | What is in it |
-|---|---|
-| [CONTROLS.md](CONTROLS.md) | The full player guide: every button, park editor, world label editor, settings |
-| [docs/setup.md](docs/setup.md) | Requirements, the setup wizard, what it downloads, setup by hand, world and Skate 3 data |
-| [docs/building.md](docs/building.md) | Building from source: the Skate runtime, the generators, tests, release builds, repository layout |
-| [docs/configuration.md](docs/configuration.md) | Settings file, collision switches, logs |
-| [docs/port-overview.md](docs/port-overview.md) | How it works inside |
-| [docs/testing.md](docs/testing.md) | Automated in-game tests (developers) |
+Full list with licences: [NOTICE](NOTICE).
 
 ## Licence
 
-MIT, see [LICENSE](LICENSE), **except `runtime/` and `tools/skate3/`**: Apache License 2.0
-([runtime/LICENSE](runtime/LICENSE), [runtime/NOTICE](runtime/NOTICE)).
-
-Credits: the Skate runtime is [becaring/SK8V](https://github.com/becaring/SK8V)'s (Apache-2.0); the Skate engine is
-chasmlol's, from the [2010 Rust Rewrite Mashup](https://github.com/chasmlol/2010-rust-rewrite-mashup) (a fork of
-vladtrc's IW4L, Apache-2.0); the HUD modules and the Skate 3 asset pipeline are chasmlol's
-[SK8-ENGINE/skate-3-rust-engine](https://github.com/SK8-ENGINE/skate-3-rust-engine) at `cb79689`, used under his
-Apache-2.0 grant; VISE (MIT) by letilav0. Details: [NOTICE](NOTICE).
+MIT, see [LICENSE](LICENSE), **except `runtime/` and `tools/skate3/`**, which are Apache License 2.0
+([runtime/LICENSE](runtime/LICENSE), changes listed in [runtime/NOTICE](runtime/NOTICE)). The licences cover the code here,
+not the games.

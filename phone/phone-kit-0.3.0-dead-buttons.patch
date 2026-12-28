@@ -1,0 +1,52 @@
+Fix for dazacode/phone-kit 0.3.0 (Apache-2.0), changed by MasterRoshiHehe, 2026-12-25:
+the player gets every button back by time alone, and the wait for the handset's own screen ends after 3 seconds.
+
+--- a/scripts/phone_kit_runtime.luau
++++ b/scripts/phone_kit_runtime.luau
+@@ -28,6 +28,8 @@
+ -- after an app closes so the button that closed it does not also reach the phone.
+ local SETTLE = 0.5
+ local BLOCK_AFTER = 0.3
++-- A phone knocked out of the hand (a car, a fall) may never report its own screen back: wait this long, no longer.
++local GIVE_UP = 3
+ 
+ -- Controls the phone's own screens and the player react to, taken from the game while an app
+ -- is open (the list Palmshift found).
+@@ -59,6 +61,7 @@
+ local open_app: string? = nil -- the app on screen
+ local opened_at = 0
+ local closing = false
++local closed_at = 0
+ local block_until = 0
+ local frames = {} -- loaded frames, oldest first: {key, name, seq}
+ local unreleased = {} -- picture keys VISE refused to release yet
+@@ -205,6 +208,7 @@
+ 	to_host({ t = "close" })
+ 	open_app = nil
+ 	closing = true
++	closed_at = vise.time.clock()
+ 	block_until = vise.time.clock() + BLOCK_AFTER
+ 	for id, c in calls do calls[id] = nil end
+ 	queued = {}
+@@ -373,11 +377,19 @@
+ 		local n = phone.app_poll(tile) -- always read, so a press while closing is not kept for later
+ 		if type(n) == "number" and n > 0 then polled[id] = true end
+ 	end
+-	if closing or vise.time.clock() < block_until then
++	-- By the clock alone: whatever happens to the handset, the player gets every button back.
++	if vise.time.clock() < block_until then
+ 		for _, c in BLOCK do call("PAD::DISABLE_CONTROL_ACTION", "i32,u32,b->", 0, c, false) end
+ 	end
+ 	if closing then
+-		if give_back() then
++		local ok, done = pcall(give_back)
++		if not (ok and done) and vise.time.clock() - closed_at > GIVE_UP then
++			log("the phone did not report its own screen back: " .. (if ok then "left as it is" else tostring(done)))
++			-- Its render target is not freed: the handset may still be drawing it.
++			rt = { id = nil, entity = nil, original = nil, attached = false, confirmed = false, draws = 0, restoring = false }
++			ok, done = true, true
++		end
++		if ok and done then
+ 			closing = false
+ 			drop_frames() -- only now: the game may have been drawing the last one until the screen went back
+ 		end

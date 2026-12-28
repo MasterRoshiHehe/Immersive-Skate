@@ -36,13 +36,13 @@ Modified by xdyujx for GTA VI (vise-skate), 2026-12-09:
     .../grind/runtime.rs (rail_direction); skatev-runtime/src/lib.rs, include/skatev_runtime.h (docs), boost_tests.rs.
   - 2026-12-14: velocity boost capped at a 60 m/s deck speed, a failed KnownAir -> PhysicsAir force passed up:
     .../bridge/boost.rs, .../physics/frame.rs; boost_tests.rs.
-  - 2026-12-26 (vise-skate chain38): live triangles take the surface number of the tile triangle they replace:
+  - 2026-12-26 (MasterRoshiHehe, vise-skate chain38): live triangles take the surface number of the tile triangle they replace:
     skatev-runtime/src/static_bounds.rs, world.rs (log line); soft / hard rolling recordings change with the wheels
     while the board rolls: skate-aems/src/live/grain_inputs.rs.
-  - 2026-12-26 (vise-skate chain41): wet ground and wind (sv_set_ride_weather): skate-core/src/riding/weather.rs (new),
+  - 2026-12-26 (MasterRoshiHehe, vise-skate chain41): wet ground and wind (sv_set_ride_weather): skate-core/src/riding/weather.rs (new),
     riding/mod.rs, slide_friction.rs, speed_model.rs, physics/board_world.rs; skatev-runtime/src/lib.rs,
     include/skatev_runtime.h.
-  - 2026-12-26 (vise-skate chain48): a board without its rider slows down (sv_set_loose_board): skate-core/src/riding/loose.rs (new),
+  - 2026-12-26 (MasterRoshiHehe, vise-skate chain48): a board without its rider slows down (sv_set_loose_board): skate-core/src/riding/loose.rs (new),
     riding/mod.rs, speed_model.rs; skate-host/src/physics/bridge/loose.rs (new), bridge.rs, bridge/boost.rs, frame.rs;
     skatev-runtime/src/lib.rs, include/skatev_runtime.h.
   - vendoring: skate/ holds the Skate engine already patched (the mashup's skate/ at ab43b8a + patches/skate

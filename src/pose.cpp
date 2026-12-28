@@ -176,6 +176,9 @@ struct State {
     blend::Start start;            // Leonida's pose at the ride's first frame, going over into Skate's
     bool start_pending = false;
     uint32_t start_ms = 350;       // ini pose_start_blend_ms (0 = off)
+    uint32_t end_ms = 250;         // ini pose_end_blend_ms: Skate's last pose over into Leonida's after she steps off
+    bool end_soft = false;         // the next stop is such a stepping off
+    ULONGLONG end_until = 0;
     std::vector<int> start_parent;
     std::vector<blend::Xf> start_pose;
     std::vector<uint8_t> start_ok;
@@ -915,6 +918,13 @@ bool send_character(void* rt, uint64_t model, float scale, const std::string& li
     return true;
 }
 
+void end_blend_done() {
+    g_s.end_until = 0;
+    skel::hook_set_target(0);
+    skel::hook_clear();
+    skel::hook_fade(0);
+}
+
 void stop_skating_pose(const char* why) {
     if (!g_s.skating_pose) return;
     g_s.skating_pose = false;
@@ -923,8 +933,13 @@ void stop_skating_pose(const char* why) {
     g_s.refuse_logged = false;
     g_s.cov_logged = false;
     g_s.refuse_wait = 0;
-    skel::hook_set_target(0);
-    skel::hook_clear();
+    if (std::exchange(g_s.end_soft, false) && g_s.end_ms && g_s.output_mode && g_s.pose_frames) {
+        skel::hook_fade(g_s.end_ms);
+        g_s.end_until = GetTickCount64() + g_s.end_ms;
+    } else {
+        skel::hook_set_target(0);
+        skel::hook_clear();
+    }
     PLOG("pose: skating pose off (%s): %u frames published, %u ticks without a full pose", why, g_s.pose_frames,
          g_s.pose_short);
     std::string rl;
@@ -2112,6 +2127,7 @@ void init(const std::wstring& ini_path, const std::wstring& skate_dir, LogFn log
     g_s.rolls_on = ini_int("pose_rolls", 1) != 0;
     g_s.diag_secs = std::clamp(ini_int("pose_diag_seconds", 0), 0, 600);
     g_s.start_ms = static_cast<uint32_t>(std::clamp(ini_int("pose_start_blend_ms", 350), 0, 2000));
+    g_s.end_ms = static_cast<uint32_t>(std::clamp(ini_int("pose_end_blend_ms", 250), 0, 1000));
     g_s.diag_start_on = ini_int("pose_diag_start", 0) != 0;  // 2026-12-09 lifecycle
     g_s.log_verbose = ini_int("log_verbose", 0) != 0;        // 2026-12-10 review S10: "pose hook: last 1 s" lines
     g_s.scale_skeleton = ini_int("pose_scale_skeleton", 1) != 0;
@@ -2197,6 +2213,7 @@ void tick(const TickIn& in) {
         PLOG("pose: skating pose %s (menu)", en ? "ON" : "OFF");
     }
     const bool want_test = g_s.test_req.exchange(false);
+    if (g_s.end_until && (want_test || in.skating || GetTickCount64() >= g_s.end_until)) end_blend_done();
     const bool need = want_test || g_s.test_on || (en && in.skating && in.rt) || g_s.skating_pose;
     if (need) {
         LARGE_INTEGER t0;
@@ -2220,6 +2237,7 @@ void tick(const TickIn& in) {
 
 void set_publish(bool on) { g_s.publish.store(on); }
 bool publish() { return g_s.publish.load(); }
+void end_softly() { g_s.end_soft = true; }
 
 void perf(Perf& o) {
     o.ticks = g_s.n_tick;

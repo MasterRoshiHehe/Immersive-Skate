@@ -134,7 +134,8 @@ Riding uses Skate 3's own controls; vise-skate passes your pad straight to Skate
 | **D-pad** (without LB) | Skate 3 gestures (one per direction) |
 | Hold **L3 + R3 + LT + RT** | Bail on purpose |
 | **A** or **X** after a fall | Get back up |
-| Off the board: **LT** / **RT** | Drop / throw the board |
+| Off the board: **LT** / **RT** | Drop the board beside you / throw it ahead; either again brings it back |
+| Off the board, next to a car: **Y** | Tap: on the board. Hold: into the car, the board goes away |
 
 If you fall through the map, vise-skate puts you back at the last safe spot you rode and restarts skating by itself.
 
@@ -385,6 +386,7 @@ worth changing:
 |---|---|---|
 | `wipeouts` | `forgiving` | Fall mode at start: `normal`, `forgiving` or `off` |
 | `wipeouts_forgiving` | `3,5,6,8,11,19` | Which fall reasons `forgiving` ignores |
+| `gta_walk` | `1` | `1`: off the board you walk as in Leonida, board in hand. `0`: Skate 3's own walking |
 | `lifecycle` | `1` | `1`: start on foot with the board in hand (press Y). `0`: start on the board |
 | `camera_type` | `high` | Start camera: `high` or `low` |
 | `presentation_flags` | `1` | Add `8` (so `9`) to start in goofy stance, for a character without a saved **Skater** setup |

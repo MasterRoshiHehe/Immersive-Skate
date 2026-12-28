@@ -1,0 +1,129 @@
+// Walking with the board (carry_core.hpp).
+#include "../src/carry_core.hpp"
+
+#include <cstdio>
+#include <vector>
+
+using namespace carry;
+static int fails = 0;
+#define CK(...) do { if (!(__VA_ARGS__)) std::printf("FAIL line %d: %s\n", __LINE__, #__VA_ARGS__), ++fails; } while (0)
+
+int main() {
+    // presses: list of (keys, ms), returns what came out in order
+    auto play = [](Where w, std::vector<std::pair<Keys, int>> in) {
+        Buttons b;
+        std::vector<Do> out;
+        uint64_t t = 1000;
+        for (auto& [k, ms] : in)
+            for (int i = 0; i < ms; i += 16, t += 16)
+                if (const Do d = b.tick(k, w, t); d != Do::nothing) out.push_back(d);
+        return out;
+    };
+    using V = std::vector<Do>;
+    Keys none, y, ycar, lt, rt, half, busy;
+    y.y = true, ycar.y = ycar.car = true, lt.lt = 255, rt.rt = 255, half.rt = 150, busy.y = busy.busy = true;
+    CK(play(Where::hand, {{none, 50}, {y, 1000}, {none, 50}}) == V{Do::ride});            // no car: at once, once
+    CK(play(Where::hand, {{none, 50}, {ycar, 200}, {none, 500}}) == V{Do::ride});         // car: tap
+    CK(play(Where::hand, {{none, 50}, {ycar, 2000}, {none, 500}}) == V{Do::car});         // car: hold
+    CK(play(Where::loose, {{none, 50}, {ycar, 2000}}) == V{Do::car});
+    CK(play(Where::hand, {{y, 1000}, {none, 50}}).empty());                               // down since before
+    CK(play(Where::hand, {{none, 50}, {busy, 200}, {y, 500}, {none, 50}}).empty());       // began in a menu
+    CK(play(Where::hand, {{none, 50}, {ycar, 100}, {busy, 100}, {ycar, 900}}).empty());
+    CK(play(Where::hand, {{none, 50}, {lt, 300}, {none, 50}, {rt, 300}}) == (V{Do::drop, Do::toss}));
+    CK(play(Where::loose, {{none, 50}, {lt, 300}, {none, 50}, {rt, 300}}) == (V{Do::fetch, Do::fetch}));
+    CK(play(Where::hand, {{none, 50}, {rt, 300}, {half, 300}, {rt, 300}}) == V{Do::toss});  // a wobble is one press
+    CK(play(Where::hand, {{none, 50}, {half, 300}}).empty());
+    for (Where w : {Where::off, Where::ride}) CK(play(w, {{none, 50}, {y, 300}, {none, 50}, {lt, 300}, {rt, 300}}).empty());
+    Keys far = y;
+    far.board_near = false;
+    CK(play(Where::left, {{none, 50}, {far, 300}}).empty() && play(Where::left, {{none, 50}, {y, 300}}) == V{Do::ride});
+
+    {  // mount: one press once she stands, done when she rides
+        Mount m;
+        m.begin(100);
+        int presses = 0;
+        bool down = false;
+        Mount::Do last = Mount::Do::nothing;
+        for (uint64_t t = 100; t < 6000 && m.on; t += 16) {
+            last = m.tick({t > 600, t > 200 && t <= 600, false}, t);
+            const bool d = last == Mount::Do::press;
+            presses += d && !down, down = d;
+        }
+        CK(presses == 1 && last == Mount::Do::done);
+        m.begin(100), presses = 0, down = false;  // Skate never takes it: tries again, then gives up
+        uint64_t end = 0;
+        for (uint64_t t = 100; t < 9000 && m.on; t += 16) {
+            last = m.tick({false, true, false}, end = t);
+            const bool d = last == Mount::Do::press;
+            presses += d && !down, down = d;
+        }
+        CK(presses == 4 && last == Mount::Do::failed && end >= 4100 && end < 4200);
+        CK(m.tick({}, 9999) == Mount::Do::nothing);
+    }
+    {  // dismount
+        auto run = [](std::vector<std::pair<Skate, int>> in, bool allowed = true) {
+            Dismount d;
+            uint64_t t = 1000;
+            for (auto& [s, ms] : in)
+                for (int i = 0; i < ms; i += 16, t += 16)
+                    if (const auto r = d.tick(s, allowed, t); r != Dismount::Do::nothing) return r;
+            return Dismount::Do::nothing;
+        };
+        const Skate ride{true, false, false}, stand{false, true, false}, apart{false, false, true}, neither{};
+        CK(run({{stand, 5000}}) == Dismount::Do::nothing);  // still has to get on
+        CK(run({{ride, 500}, {stand, 200}}) == Dismount::Do::hand);
+        CK(run({{ride, 500}, {stand, 60}, {ride, 500}}) == Dismount::Do::nothing);
+        CK(run({{ride, 500}, {neither, 800}, {apart, 600}}) == Dismount::Do::loose);
+        CK(run({{ride, 500}, {apart, 200}, {stand, 200}}) == Dismount::Do::hand);
+        CK(run({{ride, 500}, {stand, 900}}, false) == Dismount::Do::nothing);
+    }
+    {  // pulse: up first, a full press, up again; three tries
+        Pulse p;
+        p.begin(1000);
+        int edges = 0;
+        bool failed = false, down = false;
+        uint64_t t = 1000;
+        for (; t < 9000 && !failed; t += 16) {
+            const uint8_t v = p.tick(t, failed);
+            CK(v == 0 || v == 255);
+            CK(t > 1000 || v == 0);
+            edges += v && !down, down = v != 0;
+        }
+        CK(edges == 3 && failed && t < 4000);
+    }
+    {  // ease: starts in the hand, ends on Skate's path
+        const float hand[3] = {2, 0, 1}, path[3] = {0, 0, 0};
+        float o[3];
+        Ease e;
+        e.offset(5, o);
+        CK(o[0] == 0 && o[2] == 0);
+        e.begin(hand, path, 1000);
+        e.offset(1000, o);
+        CK(o[0] == 2 && o[2] == 1);
+        e.offset(1175, o);
+        CK(std::fabs(o[0] - 1) < 0.01f);
+        e.offset(1400, o);
+        CK(o[0] == 0);
+        const float gone[3] = {900, 0, 0};
+        e.begin(gone, path, 1000), e.offset(1000, o);
+        CK(e.at == 0 || o[0] == 900);
+        CK(e.at == 0);
+    }
+    {  // sound: camera at the origin looking north (heading 0): right = +x
+        const Heard near_ = heard(0, 1, 0, 0), right = heard(10, 0, 0, 0), left = heard(-10, 0, 0, 0), ahead = heard(0, 10, 0, 0);
+        CK(std::fabs(near_.left - near_.right) < 0.01f && near_.left > 0.95f);
+        CK(right.right > right.left * 5 && left.left > left.right * 5 && std::fabs(right.right - left.left) < 1e-3f);
+        CK(std::fabs(ahead.left - ahead.right) < 1e-3f && ahead.left < 0.35f && ahead.left > 0.25f);
+        const Heard turned = heard(10, 0, 0, -1.5707963f);  // looking east: straight ahead
+        CK(std::fabs(turned.left - turned.right) < 1e-3f);
+        float was = 9;
+        for (float d = 1; d < 80; d += 1) {
+            const Heard h = heard(0, d, 0, 0);
+            CK(h.left <= was + 1e-6f); was = h.left;
+        }
+        CK(was == 0 && heard(NAN, 0, 0, 0).left == 0 && heard(1, 1, 1, NAN).right == 0);
+    }
+    CK(fade_out(0, 250) == 1.0f && fade_out(250, 250) == 0.0f && fade_out(0, 0) == 0.0f && std::fabs(fade_out(125, 250) - 0.5f) < 1e-4f);
+    std::printf("failures %d\n", fails);
+    return fails;
+}

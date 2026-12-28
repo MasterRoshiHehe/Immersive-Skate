@@ -328,6 +328,18 @@ void suppress_phone() {
     }
 }
 
+void disable(const uint32_t* actions, size_t n) {
+    State& s = S();
+    if (!s.enabled || !s.host) return;
+    for (size_t i = 0; i < n; ++i) {
+        vise::NativeCall c;
+        c.push_i32(kPad0);
+        c.push_u32(actions[i]);
+        c.push_bool(true);
+        vise::Host(s.host).invoke_native(DISABLE_CONTROL_ACTION, c);
+    }
+}
+
 // 2026-12-09 cardstyle2: only the wheel actions (tick; while the board is out). Not tied to suppress_controls.
 void suppress_wheel() {
     State& s = S();

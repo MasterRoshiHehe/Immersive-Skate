@@ -177,6 +177,8 @@ bool hook_install(std::string& msg);  // build + signature checks, stub within 2
 void hook_uninstall();                // restores the 8 bytes (the stub stays allocated)
 bool hook_installed();
 void hook_set_target(uintptr_t skel); // 0 = pose nothing
+// Lets the last published frame go over into the game's own animation within ms (pose_mode=output only); 0 = off again.
+void hook_fade(uint32_t ms);
 uintptr_t hook_target();
 PoseFrame& hook_back_frame();         // tick only
 void hook_publish();                  // tick only

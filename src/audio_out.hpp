@@ -41,7 +41,14 @@ void start(const vise_host_api_v1* host, const std::wstring& ini_path, const std
 
 // Every tick. `skating`: skate state ACTIVE; `rt_live`: the runtime is created and has not faulted (false stops all
 // runtime calls from the feeder); `out`: the runtime output while skating (camera for the pan), else nullptr.
-void tick(bool skating, bool rt_live, const SvOutput* out);
+// `away`: she is not on the board, so it is heard from where it is (carry_core.hpp).
+struct Away {
+    bool on = false;
+    bool body = true;                    // her own sounds: false while Leonida walks her and Skate's skater only waits
+    bool cam = false;                    // the listener below; false = the runtime's camera
+    float x = 0, y = 0, z = 0, yaw = 0;  // yaw radians, Leonida heading
+};
+void tick(bool skating, bool rt_live, const SvOutput* out, const Away& away);
 
 // Menu toggle "Audio: Skate 3 sounds (on/off)": only sets an atomic; the tick logs the change.
 void VISE_CALL menu_toggle(void* user, int32_t enabled);

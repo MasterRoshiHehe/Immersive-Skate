@@ -95,6 +95,7 @@ bool player_pose(skel::Pose& out);
 // no target) and the per-second pose tick timing (consumed by perf()).
 void set_publish(bool on);  // menu (atomic only)
 bool publish();
+void end_softly();  // the next stop goes over from Skate's last pose into Leonida's (she stepped off the board)
 struct Perf {
     uint64_t ticks = 0, skate_ticks = 0, resolves = 0, cached = 0, entries = 0;
     double tick_us = 0, tick_max_us = 0, getpose_us = 0, resolve_us = 0;  // sums (max: max)

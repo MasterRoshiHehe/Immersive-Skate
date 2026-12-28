@@ -8,6 +8,8 @@
 //   0x04FB4F10  bone position (GET_WORLD_POSITION_OF_ENTITY_BONE): S[0] pose buffer, S+0x1D8 slots, S[1] entity mtx
 //   0x05026220  bone matrix (GET_PED_BONE_COORDS); 0x04DA5AE0 bone from bind (slot -1); 0x04DA4E20 object from local
 #include "skeleton.hpp"
+#include "carry_core.hpp"
+#include "start_blend.hpp"
 
 #ifndef WIN32_LEAN_AND_MEAN
 #  define WIN32_LEAN_AND_MEAN
@@ -1788,8 +1790,11 @@ void refresh_table(uintptr_t idx, uint32_t total) {
 // limit_bytes (2026-12-09 cloth job, garments result 13): the frame's real size; 0 = unchecked (the writer's own src).
 // With a limit, the whole injection is refused when the table addresses floats past the frame, and every track write
 // is checked against it again (clipped counts the refused channels). Returns false when nothing was attempted.
+// weight < 1 (getting off the board): only that much of ours, the rest is the game's own.
+std::atomic<uint64_t> g_fade_at{0};
+std::atomic<uint32_t> g_fade_ms{0};
 bool inject(uintptr_t S, uintptr_t src, uintptr_t idx, const PoseFrame& f, uint32_t limit_bytes = 0,
-            uint32_t* clipped = nullptr) {
+            uint32_t* clipped = nullptr, float weight = 1.0f) {
     uint32_t total = 0;
     std::memcpy(&total, reinterpret_cast<const void*>(S + 0x1D4), 4);
     if (total != f.total) {
@@ -1846,7 +1851,8 @@ bool inject(uintptr_t S, uintptr_t src, uintptr_t idx, const PoseFrame& f, uint3
             else if (!bind && (qq < 0.8f || qq > 1.2f)) ++cat[kInjValue];
             else {
                 if (bind) ++cat[kInjBind];  // counted, and written
-                for (int k = 0; k < 4; ++k) tq[k] = e.lq[k];
+                if (weight < 1.0f && !bind) blend::nlerp(tq, e.lq, weight, tq);
+                else for (int k = 0; k < 4; ++k) tq[k] = e.lq[k];
                 ++cat[kInjOk];
                 ++done;
             }
@@ -1861,7 +1867,7 @@ bool inject(uintptr_t S, uintptr_t src, uintptr_t idx, const PoseFrame& f, uint3
             else if (!bind && tl > 2500.0f) ++cat[kInjValue];
             else {
                 if (bind) ++cat[kInjBind];
-                for (int k = 0; k < 3; ++k) tt[k] = e.lt[k];
+                for (int k = 0; k < 3; ++k) tt[k] = weight < 1.0f && !bind ? tt[k] + (e.lt[k] - tt[k]) * weight : e.lt[k];
                 ++cat[kInjOk];
                 ++done;
             }
@@ -1908,7 +1914,9 @@ void pre_writer(uintptr_t S, uintptr_t src, uintptr_t idx, uintptr_t ret) noexce
         }
         const PoseFrame& f = g_h.frames[g_h.front];
         g_inj_valid = false;
-        if (f.skel == S && f.n != 0 && GetTickCount64() - f.made_ms <= kStaleMs) {
+        const uint64_t fade = g_fade_at.load(std::memory_order_relaxed), now = GetTickCount64();
+        const float weight = fade ? carry::fade_out(now > fade ? now - fade : 0, g_fade_ms.load(std::memory_order_relaxed)) : 1.0f;
+        if (f.skel == S && f.n != 0 && weight > 0.0f && (fade || now - f.made_ms <= kStaleMs)) {
             if (g_ra.load(std::memory_order_relaxed)) {  // 0.8.0b: the game's anchor-relative garment transforms
                 uint32_t total = 0;
                 std::memcpy(&total, reinterpret_cast<const void*>(S + 0x1D4), 4);
@@ -1917,7 +1925,7 @@ void pre_writer(uintptr_t S, uintptr_t src, uintptr_t idx, uintptr_t ret) noexce
             } else {
                 g_rel_ok = false;
             }
-            if (out) inject(S, src, idx, f);
+            if (out) inject(S, src, idx, f, 0, nullptr, weight);
         }
         g_h.reading.store(0, std::memory_order_release);
     } __except (hook_filter(GetExceptionInformation())) {
@@ -1936,6 +1944,8 @@ void post_writer(uintptr_t S) noexcept {
         const PoseFrame& f = g_h.frames[g_h.front];
         if (f.skel != S || f.n == 0) {
             g_h.empty.fetch_add(1, std::memory_order_relaxed);
+        } else if (g_fade_at.load(std::memory_order_relaxed)) {  // the writer composed the blend; clothes follow it
+            if (g_inj_valid) reanchor_apply(S);
         } else if (GetTickCount64() - f.made_ms > kStaleMs) {
             g_h.stale.fetch_add(1, std::memory_order_relaxed);
         } else if (apply_frame(S, f, g_inj_valid && g_inj_made == f.made_ms && g_h.output.load() ? g_inj_full : nullptr)) {
@@ -2213,6 +2223,10 @@ void hook_uninstall() {
 
 bool hook_installed() { return g_h.installed; }
 void hook_set_target(uintptr_t skel) { g_h.skel.store(skel); }
+void hook_fade(uint32_t ms) {
+    g_fade_ms.store(ms);
+    g_fade_at.store(ms ? GetTickCount64() : 0);
+}
 uintptr_t hook_target() { return g_h.skel.load(); }
 
 PoseFrame& hook_back_frame() { return g_h.frames[g_h.back]; }

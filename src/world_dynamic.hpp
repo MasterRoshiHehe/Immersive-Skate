@@ -104,6 +104,8 @@ void set_skater_velocity(const SvVec3& v);
 void vehicle_contacts(ULONGLONG since, std::vector<VehContact>& out);
 // A vehicle within `radius` m of the player's origin going at least `min_speed` m/s. Asks the game: also works on foot.
 bool moving_vehicle_near(const vise::NativeHandle& player, float radius, float min_speed);
+// The closest vehicle within `radius` m going at most `max_speed` m/s; not valid() when there is none.
+vise::NativeHandle vehicle_beside(const vise::NativeHandle& player, float radius, float max_speed);
 // Nearest tracked vehicle to `p` (origin distance) for the bail log: false when none is tracked.
 bool nearest_vehicle(const SvVec3& p, float& dist, float& speed, uint32_t& id);
 

@@ -5,6 +5,7 @@
 // (extracted/_analysis/decomp/story000); [guess] = not seen working in game yet.
 
 #include "board.hpp"
+#include "reactions.hpp"
 
 #include "pose.hpp"
 
@@ -267,7 +268,7 @@ struct Cfg {
 enum class St { none, refresh, model, submit, wait, live, failed };
 // ride = follows the runtime; test = menu spawn in front of the player; idle = left where skating stopped. test and
 // idle boards lie flat on the ground (re-checked every second).
-enum class Mode { off, ride, test, idle };
+enum class Mode { off, ride, test, idle, carry };
 
 struct Spawned {
     vise::NativeHandle h{};
@@ -357,6 +358,14 @@ struct State {
     // 2026-12-09 boardhand: what the board does now (logged on change with the model and the Skate possession)
     const char* action = nullptr;
     bool life_ok = false;   // in_hand() read the runtime's lifecycle state this tick (phase / possession current)
+    float offset[3] = {};         // the drawn board against Skate's (ride mode only)
+    ULONGLONG fly_t0 = 0;         // carry: flying to the hand since
+    vise::Vec3 fly_from{};
+    // carry: how the board sits in the hand, measured once while she stands still (her arm hangs down then) and kept
+    bool grip_known = false;
+    float grip[3][3] = {};
+    ULONGLONG still_since = 0;
+    ULONGLONG hand_check = 0;     // carry: next look whether it still is attached
     bool far_stay = false;  // possession 3 with board_hidden_stay: the entity is left where Skate hid the board
     // 2026-12-09 boardload: vise-vfs state of the skateboard override, read incrementally from vise.log
     std::wstring log_path;          // <bin>/vise.log (the ini is <bin>/plugins/vise-skate.ini)
@@ -844,7 +853,9 @@ void place() {
     if (!s.have_target) return;
     vise::NativeCall c;
     c.push_handle(s.ent);
-    c.push_vec3(s.target);
+    const bool ride = s.want == Mode::ride;
+    c.push_vec3({s.target.x + (ride ? s.offset[0] : 0.0f), s.target.y + (ride ? s.offset[1] : 0.0f),
+                 s.target.z + (ride ? s.offset[2] : 0.0f)});
     c.push_bool(false);
     c.push_bool(false);
     c.push_bool(false);
@@ -1001,7 +1012,7 @@ void delete_all() {
 }
 
 const char* mode_name(Mode m) {
-    return m == Mode::ride ? "ride" : m == Mode::test ? "test" : m == Mode::idle ? "idle" : "off";
+    return m == Mode::ride ? "ride" : m == Mode::test ? "test" : m == Mode::idle ? "idle" : m == Mode::carry ? "carry" : "off";
 }
 
 void begin(Mode m);
@@ -1921,6 +1932,17 @@ void hand_attach(const SvOutput* out) {
         rel = mul(mul(transpose(h), want), fx);
         how = "measured hand frame";
     }
+    if (s.want == Mode::carry) {
+        const M3 side = hf.ok ? mul(rel, transpose(fx)) : kStaticCarryInHand;
+        if (!s.grip_known && hf.ok && s.still_since) {
+            s.grip_known = true;
+            std::memcpy(s.grip, side.m, sizeof(s.grip));
+        }
+        M3 kept = kStaticCarryInHand;
+        if (s.grip_known) std::memcpy(kept.m, s.grip, sizeof(s.grip));
+        rel = mul(kept, fx);
+        how = s.grip_known ? "the grip measured while she stood still" : "static guess until she stands still";
+    }
     vise::Vec3 rot_rad = euler_yxz(rel);
     float grip[3];
     grip_model(grip);
@@ -2058,6 +2080,7 @@ const char* carry_tick(const SvOutput* out) {
     const bool first = s.carry == State::Carry::none;
     if (first) {
         ++s.carries;
+        if (s.attached) hand_detach("Skate has her now");
         s.carry_ticks = 0, s.carry_bad = 0, s.carry_good = 0, s.carry_measured = false;
     }
     ++s.carry_ticks;
@@ -2121,9 +2144,81 @@ const char* carry_tick(const SvOutput* out) {
     return "in hand (attach)";
 }
 
+void set_offset(float x, float y, float z) {
+    State& s = S();
+    s.offset[0] = x, s.offset[1] = y, s.offset[2] = z;
+}
+
+bool where(vise::Vec3& at) {
+    State& s = S();
+    if (s.st != St::live || s.hidden || !exists(s.ent)) return false;
+    at = ent_coords(s.ent);
+    return finite(at);
+}
+
+void carry(bool fly) {
+    State& s = S();
+    if (!s.cfg.enabled) return;
+    if (s.st == St::failed) s.st = St::none;
+    s.action = nullptr;
+    s.far_stay = false;
+    set_offset(0, 0, 0);
+    s.carry = State::Carry::none;
+    s.hand_check = 0;
+    s.fly_t0 = 0;
+    if (fly && !s.attached && where(s.fly_from)) s.fly_t0 = GetTickCount64();
+    begin(Mode::carry);
+    BLOGI("carry: board '%s' %s", kModels[s.sel].id, s.fly_t0 ? "comes back to her hand" : "in her hand (GTA's own walking)");
+}
+
+// Mode::carry, every tick: attached to the right hand, which Leonida's animation moves.
+const char* carry_hand_tick(ULONGLONG now) {
+    State& s = S();
+    const vise::NativeHandle ped = player_ped();
+    if (s.fly_t0) {
+        constexpr float kFlyMs = 300.0f;
+        const float t = static_cast<float>(now - s.fly_t0) / kFlyMs;
+        const vise::Vec3 to = bone_coords(ped, kPalmBone, {0, 0, 0});
+        if (t < 1.0f && finite(to) && s.have_target) {
+            const float w = t * t * (3.0f - 2.0f * t);
+            s.target = {s.fly_from.x + (to.x - s.fly_from.x) * w, s.fly_from.y + (to.y - s.fly_from.y) * w,
+                        s.fly_from.z + (to.z - s.fly_from.z) * w};
+            place();
+            return "coming back";
+        }
+        s.fly_t0 = 0;
+    }
+    if (s.cfg.in_hand_mode == 0) {  // no usable hand bone, or switched off in the ini
+        if (!s.hidden) set_visible(s.ent, false);
+        s.hidden = true;
+        return "carried, hidden";
+    }
+    if (s.attached && now >= s.hand_check) {
+        s.hand_check = now + 1000;
+        if (s.attach_check <= 0 && !attached_to(s.ent, ped)) s.attached = false;  // the game let go of it: again
+    }
+    if (!s.grip_known) {
+        if (!(react::speed(ped) < 0.3f) || react::is_ragdoll(ped) || react::getting_up(ped)) s.still_since = 0;
+        else if (!s.still_since) s.still_since = now;
+        const bool settled = s.still_since && now - s.still_since > 700;
+        if (!settled) {  // not measured yet: hand_attach must not take this pose for the grip
+            const ULONGLONG since = std::exchange(s.still_since, 0);
+            if (!s.attached) hand_attach(nullptr);
+            s.still_since = since;
+        } else if (s.attached) {
+            hand_detach("measuring the grip");
+        }
+    }
+    if (!s.attached) hand_attach(nullptr);
+    hand_readback(nullptr);
+    return "carried";
+}
+
 void on_start() {
     State& s = S();
     if (!s.cfg.enabled) return;
+    s.fly_t0 = 0;
+    set_offset(0, 0, 0);
     if (s.st == St::live && s.want == Mode::test) BLOGI("test board becomes the ride board");
     if (s.st == St::failed) s.st = St::none;  // try again on every start
     s.action = nullptr;  // 2026-12-09 boardhand: log the first state of this ride
@@ -2260,7 +2355,7 @@ void tick(const SvOutput* out, HMODULE rt_mod, const void* rt) {
             s.carry = State::Carry::none;
             s.st = St::none;
             set_label("Board: none");
-            if (s.want == Mode::ride && out) begin(Mode::ride);
+            if ((s.want == Mode::ride && out) || s.want == Mode::carry) begin(s.want);
         } else {
             const ULONGLONG now = GetTickCount64();
             const char* mode = "ride";
@@ -2323,6 +2418,8 @@ void tick(const SvOutput* out, HMODULE rt_mod, const void* rt) {
                     }
                     place();
                 }
+            } else if (s.want == Mode::carry) {
+                mode = carry_hand_tick(now);
             } else if (s.want == Mode::test || s.want == Mode::idle) {
                 // Lying on the ground: placed when grounded, the ground re-probed every second (collision streams).
                 mode = s.want == Mode::test ? "test" : "idle";

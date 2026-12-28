@@ -41,6 +41,12 @@ void on_stop(const char* why);
 // requested every 2 s while no board entity exists.
 void on_put_away(const char* why);
 void prewarm();
+// Leonida's own walking with the board in her hand (carry_core.hpp). carry: into the hand now, or flying there from where it is.
+// While carried, tick() gets no `out`; the first `out` (Skate has the board) takes it from the hand. set_offset moves
+// the drawn board off Skate's path (Leonida space). Tick only.
+void carry(bool fly);
+void set_offset(float x, float y, float z);
+bool where(vise::Vec3& at);  // the board entity's place; false: none, or put away
 
 // Every tick. `out`: the runtime's output while skating is ACTIVE, else nullptr. `rt_mod` / `rt`: the runtime DLL and
 // its sv_create handle (nullptr when not loaded or not live), for sv_lifecycle_get_state (board in hand: placed at the

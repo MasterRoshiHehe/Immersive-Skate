@@ -10,6 +10,7 @@
 // Every runtime call on the feeder is SEH-guarded; a fault switches runtime audio off for the session.
 
 #include "audio_out.hpp"
+#include "carry_core.hpp"
 #include "replay_audio.hpp"
 
 #include "board.hpp"  // board::game_image(): build-checked image base for the pause bytes
@@ -101,6 +102,8 @@ std::atomic<uint32_t> g_pause_bits{0};
 struct Cam {
     bool valid = false;
     float x = 0, y = 0, z = 0, yaw = 0;  // yaw radians, GTA heading (looks along -sin, cos)
+    bool away = false, body = true;      // off the board: the board is heard from `board`
+    float board[3] = {};
 };
 std::mutex g_cam_lock;
 Cam g_cam;
@@ -296,14 +299,21 @@ void pan_for(int i, float& pl, float& pr, float& shown) {
     pl = pr = 1.0f;
     shown = 0.0f;
     const EmState& s = g_mx.em[i];
-    if (i == SV_AUDIO_EMITTER_SPEED || (s.info.flags & SV_AUDIO_EMITTER_LISTENER) || !s.have || s.info.frame == 0 ||
-        g_set.pan <= 0.0f)
-        return;
     Cam c;
     {
         std::lock_guard<std::mutex> lk(g_cam_lock);
         c = g_cam;
     }
+    if (c.away && (i != SV_AUDIO_EMITTER_BODY || !c.body)) {
+        carry::Heard h;
+        if (i != SV_AUDIO_EMITTER_BODY && c.valid) h = carry::heard(c.board[0] - c.x, c.board[1] - c.y, c.board[2] - c.z, c.yaw);
+        pl = h.left, pr = h.right;
+        shown = h.left + h.right > 1e-4f ? (h.right - h.left) / (h.right + h.left) : 0.0f;
+        return;
+    }
+    if (i == SV_AUDIO_EMITTER_SPEED || (s.info.flags & SV_AUDIO_EMITTER_LISTENER) || !s.have || s.info.frame == 0 ||
+        g_set.pan <= 0.0f)
+        return;
     if (!c.valid) return;
     const float dx = s.info.position.x - c.x, dy = s.info.position.y - c.y;
     if (!std::isfinite(dx + dy)) return;
@@ -359,7 +369,7 @@ void mix48(uint32_t n) {
                 const float m = g_mx.mono[j] * g;
                 const float am = std::fabs(m);
                 if (am > s.peak && std::isfinite(am)) s.peak = am;
-                if (wide) {
+                if (wide && !(pl != 1.0f || pr != 1.0f)) {
                     const float y = -a * m + s.ap_x1 + a * s.ap_y1;
                     s.ap_x1 = m;
                     s.ap_y1 = y;
@@ -960,7 +970,7 @@ void start(const vise_host_api_v1* host, const std::wstring& ini_path, const std
           g_set.api.c_str());
 }
 
-void tick(bool skating, bool rt_live, const SvOutput* out) {
+void tick(bool skating, bool rt_live, const SvOutput* out, const Away& away) {
     drain_log();
     if (!g_started) return;
     const ULONGLONG now = GetTickCount64();
@@ -983,6 +993,11 @@ void tick(bool skating, bool rt_live, const SvOutput* out) {
             c.y = out->camera_position.y;
             c.z = out->camera_position.z;
             c.yaw = out->camera_rotation.z * (kPi / 180.0f);  // degrees (pitch, roll, yaw), as camera.cpp reads it
+        }
+        if (away.on && out) {
+            c.away = true, c.body = away.body;
+            c.board[0] = out->board_position.x, c.board[1] = out->board_position.y, c.board[2] = out->board_position.z;
+            if (away.cam) c.valid = true, c.x = away.x, c.y = away.y, c.z = away.z, c.yaw = away.yaw;
         }
         std::lock_guard<std::mutex> lk(g_cam_lock);
         g_cam = c;

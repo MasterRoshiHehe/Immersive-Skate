@@ -131,11 +131,13 @@ Riding uses Skate 3's own controls; vise-skate passes your pad straight to Skate
 | **RB** | Grab the world (coping, hand plants) |
 | **B** | Brake. In the air: bail out of a trick |
 | **Y** | Step off / back on the board |
-| **D-pad** (without LB) | Skate 3 gestures (one per direction) |
+| **D-pad** (without LB) | Leonida's own D-pad, as on foot: phone, player menu, talk / context, HUD and minimap. With her phone out she rolls on and the pad is the phone's |
+| Hold **LB** | Leonida's wheel (inventory), beside the skate key list; Skate slows down with the game |
 | Hold **L3 + R3 + LT + RT** | Bail on purpose |
 | **A** or **X** after a fall | Get back up |
 | Off the board, board in hand: **X** | Jump as in Skate 3; Leonida still vaults, climbs and grabs ledges |
 | Off the board: **LT** / **RT** | Drop the board beside you / throw it ahead; either again brings it back |
+| In the air with the board in hand: **Y** | Straight onto the board, keeping her speed |
 | Off the board: **Y** | Tap: on the board. Hold: the board goes away and Y is for the car, door or whatever you stand at |
 
 If you fall through the map, vise-skate puts you back at the last safe spot you rode and restarts skating by itself.
@@ -366,7 +368,7 @@ for camera keys). The pad chords are fixed.
 | Problem | Fix |
 |---|---|
 | Stuck frozen, or walking through things, after you stop skating | Start skating and stop again (**LB** + **D-pad left** twice) |
-| The phone won't open | It is blocked while **LB** is held, while the key list is up, and for 2 seconds after you stop skating. Let go of LB and of **D-pad up**, wait, try again |
+| The phone won't open | It is blocked while **LB** is held, while the key list is up, and for a moment after you stop skating. Let go of LB and of **D-pad up**, wait, try again |
 | Can't find the Boards / Teleport lists | They are in the skate menu: **LB** + **D-pad right** |
 | The LB key list or the skate menu doesn't show | Switch the game to borderless or windowed (exclusive fullscreen hides them) |
 | LB + D-pad left does nothing | Get out of the car, finish the cutscene, or wait until you can move freely |
@@ -391,6 +393,8 @@ worth changing:
 | `skate_throw` | `1` | Walking: dropping and throwing the board plays Skate 3's own move on the upper body, Leonida keeps the legs. `0`: the older clips |
 | `skate_jump` | `1` | Jumping with the board in hand takes off as high and fast as Skate 3's jump; vaults, climbs and ledges stay Leonida's. `0`: Leonida's jump |
 | `skate_jump_height` | `0` | Height of that jump in metres; `0`: Skate 3's own |
+| `skate_jump_stretch` | `1` | Leonida's jump animation is slowed to last as long as that jump. `0`: at its own speed |
+| `dpad_game` | `1` | On the board the D-pad (without LB) is Leonida's. `0`: only down (HUD) |
 | `gta_walk` | `1` | `1`: off the board you walk as in Leonida, board in hand. `0`: Skate 3's own walking |
 | `lifecycle` | `1` | `1`: start on foot with the board in hand (press Y). `0`: start on the board |
 | `camera_type` | `high` | Start camera: `high` or `low` |

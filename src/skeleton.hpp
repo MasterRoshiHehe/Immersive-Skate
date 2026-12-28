@@ -181,6 +181,11 @@ bool hook_installed();
 void hook_set_target(uintptr_t skel); // 0 = pose nothing
 // Lets the last published frame go over into the game's own animation within ms (pose_mode=output only); 0 = off again.
 void hook_fade(uint32_t ms);
+// Plays the game's own animation slower from `from` (ms, tick count) on: rate 0.5 = half speed. Needs published frames and
+// pose_mode=output. slow_end goes back to the animation as it is now within ms.
+void slow_begin(uint64_t from, float rate);
+void slow_end(uint32_t ms);
+bool slow_on();
 uintptr_t hook_target();
 PoseFrame& hook_back_frame();         // tick only
 void hook_publish();                  // tick only

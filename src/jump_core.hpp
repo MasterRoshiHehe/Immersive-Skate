@@ -1,5 +1,5 @@
 // Skate 3's on-foot jump while Leonida walks her with the board in hand. Leonida keeps its own jump task: it alone decides between
-// a jump, a vault and a climb, and it still grabs ledges in the air. Only the take-off is Skate's: BipedAir's launch
+// a jump, a vault and a climb, and it still grabs ledges in the air. Only her way through the air is Skate's: BipedAir's launch
 // (runtime air_launch/jump.rs) leaves the ground at sqrt(19.6 * JumpHeight) with JumpSpeedScalar of the running speed.
 // Pure part, tested in tests/jump_test.cpp.
 #pragma once
@@ -114,55 +114,79 @@ struct Vec {
 
 struct In {
     bool jumping = false;   // Leonida's jump task
-    bool climbing = false;  // vaulting, climbing, on a ledge or ladder: hands off
+    bool climbing = false;  // vaulting, climbing, on a ledge or ladder, a ragdoll: hands off
     Vec v{};                // her velocity
     float z = 0;
+    float dt = 0.033f;
 };
 
+// The whole way through the air is one parabola from Skate's take-off. Leonida pulls her down much harder than that during its
+// jump (about 31 m/s2), so her velocity is given every tick, with what the game takes away in between added to it.
 class Jump {
 public:
-    static constexpr float kG = 9.8f, kLeaves = 1.0f;  // m/s2; upwards speed at which she has left the ground
-    static constexpr uint64_t kDriveMs = 200, kWaitMs = 900;
-    enum class Phase { ground, crouch, drive, air };
+    static constexpr float kG = 9.8f, kGtaG = 31.0f, kLeaves = 1.0f;  // m/s2; upwards speed at which she has left the ground
+    static constexpr uint64_t kWaitMs = 900;
+    enum class Phase { ground, crouch, fly, gta };  // gta: the rest of this jump is the game's
+    enum class Over { none, landed, below, wall, ceiling, climb, late };
 
     // True: give her `out` as her velocity this tick.
     bool tick(const In& in, const Settings& s, uint64_t now, Vec& out) {
         const float flat = std::hypot(in.v.x, in.v.y);
-        if (!in.jumping || in.climbing || !std::isfinite(flat + in.v.z)) {
-            ended = std::exchange(ours, false), climbed = ended && in.climbing;
+        ended = false;
+        if (!std::isfinite(flat + in.v.z + in.z)) return stop(Over::late);
+        if (in.climbing) return stop(Over::climb);
+        if (phase == Phase::fly) return fly(in, flat, now, out);
+        if (!in.jumping) {
             // Leonida may slow her for the take-off before it says so: the fastest of the last moments counts
-            run = in.jumping || in.climbing || !std::isfinite(flat) ? 0.0f : std::max(flat, run - 0.4f);
-            phase = in.jumping ? Phase::air : Phase::ground;  // a jump that became a climb stays Leonida's
+            run = std::max(flat, phase == Phase::ground ? run - 0.4f : 0.0f);
+            phase = Phase::ground;
             return false;
         }
-        ended = climbed = false;
-        top = std::max(top, in.z);
-        if (phase == Phase::ground) phase = Phase::crouch, since = now, top = in.z;
-        if (phase == Phase::crouch) {
-            if (now - since > kWaitMs) return phase = Phase::air, false;
-            if (in.v.z < kLeaves) return false;
-            left = now, from_z = in.z, gta = in.v;
-            up = std::max(in.v.z, std::sqrt(2.0f * kG * s.height));
-            const float want = std::max(flat, run * s.speed_scalar), k = flat > 0.3f ? want / flat : 1.0f;
-            set = {in.v.x * k, in.v.y * k, up};
-            phase = Phase::drive, ours = true;
-            out = set;
-            return true;
-        }
-        if (phase != Phase::drive) return false;
-        const float t = static_cast<float>(now - left) * 0.001f, vz = up - kG * t;
-        const float want = std::hypot(set.x, set.y);
-        // a wall or a ceiling stopped her, or it is done
-        if (now - left >= kDriveMs || (want > 1.0f && flat < want * 0.4f) || in.v.z < 0.3f) return phase = Phase::air, false;
-        out = {set.x, set.y, std::max(vz, in.v.z)};
+        if (phase == Phase::ground) phase = Phase::crouch, since = now;
+        if (phase != Phase::crouch) return false;
+        if (now - since > kWaitMs) return phase = Phase::gta, false;
+        if (in.v.z < kLeaves) return false;
+        phase = Phase::fly, over = Over::none;
+        left = now, from_z = top = in.z, gta = in.v;
+        up = std::max(in.v.z, std::sqrt(2.0f * kG * s.height));
+        const float want = std::max(flat, run * s.speed_scalar), k = flat > 0.3f ? want / flat : 1.0f;
+        set = {in.v.x * k, in.v.y * k, up};
+        lost = kGtaG * in.dt;
+        out = last = {set.x, set.y, up + 0.5f * lost};
         return true;
     }
+    float air_s() const { return 2.0f * up / kG; }  // from the take-off back to the same height
+    bool flying() const { return phase == Phase::fly; }
 
     Phase phase = Phase::ground;
+    Over over = Over::none;
     uint64_t since = 0, left = 0;
-    float run = 0, up = 0, from_z = 0, top = 0;
-    Vec gta{}, set{};
-    bool ours = false;                    // she left the ground our way and is still in that jump
-    bool ended = false, climbed = false;  // this tick: a jump of ours is over
+    float run = 0, up = 0, from_z = 0, top = 0, lost = 0;
+    Vec gta{}, set{}, last{};
+    bool ended = false;  // this tick: a jump of ours is over, `over` says how
+
+private:
+    bool stop(Over why) {
+        if (phase == Phase::fly) ended = true, over = why;
+        phase = Phase::gta, run = 0;
+        return false;
+    }
+    bool fly(const In& in, float flat, uint64_t now, Vec& out) {
+        const float t = static_cast<float>(now - left) * 0.001f, vz = up - kG * t, z = from_z + up * t - 0.5f * kG * t * t;
+        const float want = std::hypot(set.x, set.y);
+        top = std::max(top, in.z);
+        if (vz > 1.0f && (in.v.z < 0.2f * vz - lost || in.z < z - 0.35f)) return stop(Over::ceiling);
+        if (vz < 0.0f && ((in.v.z > -0.3f && last.z < -1.2f) || in.z > z + 0.25f)) return stop(Over::landed);
+        if (want > 1.0f && flat < want * 0.4f) return stop(Over::wall);
+        if (vz < 0.0f && in.z < from_z - 0.1f) return stop(Over::below);
+        if (t > air_s() + 0.3f) return stop(Over::late);
+        lost += 0.5f * (std::clamp(last.z - in.v.z, 0.0f, 3.0f) - lost);
+        out = last = {set.x, set.y, vz - 0.5f * kG * in.dt + 0.5f * lost + std::clamp(4.0f * (z - in.z), -1.0f, 1.0f)};
+        return true;
+    }
 };
+inline const char* over_name(Jump::Over o) {
+    constexpr const char* n[] = {"", "landed", "lower ground", "a wall", "something above her", "GTA climbs", "no landing seen"};
+    return n[static_cast<int>(o)];
+}
 }  // namespace jump

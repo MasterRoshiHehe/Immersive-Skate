@@ -39,6 +39,22 @@ constexpr const char* kDefaultKeep =
 // frontend / pause variant, so it stays enabled.
 constexpr size_t kOnFootEnd = 154;
 
+constexpr uint32_t joaat(const char* p) noexcept {
+    uint32_t h = 0;
+    for (; *p; ++p) {
+        char c = *p;
+        if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+        h += static_cast<uint8_t>(c);
+        h += h << 10;
+        h ^= h >> 6;
+    }
+    h += h << 3;
+    h ^= h >> 11;
+    h += h << 15;
+    return h;
+}
+static_assert(joaat("INPUT_ENTER") == 0xCEFD9220u, "control hashes are joaat of INPUT_* names");
+
 // Leonida's d-pad down: shows the HUD and the minimap (Minimap setting "Dynamic"). Riding, Skate only has an emote on it (ini dpad_gestures).
 constexpr uint32_t kHudActions[] = {
     0xE8342FF2u,  // INPUT_MULTIPLAYER_INFO
@@ -50,6 +66,19 @@ constexpr uint32_t kHudActions[] = {
     0x51AA7A35u,  // INPUT_REGULAR_RADAR (not named in the table)
 };
 
+// Leonida's other D-pad actions, from the game's own button map; free while she rides without LB. Skate only has emotes there.
+constexpr uint32_t kDpadActions[] = {
+    joaat("INPUT_PLAYER_MENU"), joaat("INPUT_CONTEXT_SECONDARY"), 0x3A87B2D8u,                 // left
+    0xF72F6DE8u, 0x9E9C0EE4u, joaat("INPUT_TALK"), joaat("INPUT_CONTEXT"), 0x55B98C7Du,        // right
+    joaat("INPUT_PHONE"), 0x59E9DC49u, 0x360F061Bu,                                            // up
+    0x548B5C3Fu,                                                                               // down
+};
+constexpr uint32_t kAlsoOnY = 0x55B98C7Du;  // this one is on Y in some of the game's contexts, and Y is Skate's
+
+// What moves her body. The phone's own buttons have no names in the table, so with her phone out only these stay blocked.
+constexpr uint32_t kBodyActions[] = {joaat("INPUT_MOVE_LR"), joaat("INPUT_MOVE_UD"), joaat("INPUT_SPRINT"), joaat("INPUT_JUMP"), joaat("INPUT_DUCK"),
+                                     joaat("INPUT_COVER"), joaat("INPUT_ENTER"), joaat("INPUT_DIVE"), joaat("INPUT_ATTACK"), joaat("INPUT_RELOAD")};
+
 // The game's map button (View; touchpad click on a PlayStation pad).
 constexpr uint32_t kMapAction = 0xE31C6A41u;  // INPUT_MAP
 
@@ -57,6 +86,7 @@ constexpr uint32_t kMapAction = 0xE31C6A41u;  // INPUT_MAP
 // LB + A / X / B are Skate's boosts and gun mode.
 constexpr uint32_t kWheelActions[] = {
     0xAC4BD4F1u,  // INPUT_OPEN_WHEEL_MENU
+    0x16B3B441u,  // LB itself, beside OPEN_WHEEL_MENU in every on-foot context of the game's button map (not named)
     0x1F6D95E5u,  // INPUT_SELECT_ITEM_WHEEL
     0x77E56FB3u,  // INPUT_SELECT_NEXT_WHEEL
     0xBA60039Fu,  // INPUT_RADIAL_MENU_NAV_UD
@@ -79,6 +109,11 @@ struct State {
     bool look_passthrough = false;
     std::vector<bool> hud_family;        // parallel to set: the game's HUD / minimap button (kHudActions)
     bool hud_passthrough = false;
+    std::vector<bool> dpad_family;       // parallel to set: kDpadActions
+    bool dpad_passthrough = false, y_down = false;
+    bool dpad_game = true;               // ini dpad_game
+    std::vector<bool> body_family;       // parallel to set: kBodyActions, the only ones blocked while her phone is out
+    bool phone_passthrough = false;
     bool hud_controls = true;            // ini hud_controls
     std::vector<bool> map_family;        // parallel to set: INPUT_MAP and the map's own menu
     bool map_passthrough = false;
@@ -112,22 +147,6 @@ void logf(vise_log_level_t lvl, const char* fmt, ...) {
     va_end(ap);
     vise::Host(s.host).log(lvl, std::string("[skate] controls: ") + buf);
 }
-
-constexpr uint32_t joaat(const char* p) noexcept {
-    uint32_t h = 0;
-    for (; *p; ++p) {
-        char c = *p;
-        if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
-        h += static_cast<uint8_t>(c);
-        h += h << 10;
-        h ^= h >> 6;
-    }
-    h += h << 3;
-    h ^= h >> 11;
-    h += h << 15;
-    return h;
-}
-static_assert(joaat("INPUT_ENTER") == 0xCEFD9220u, "control hashes are joaat of INPUT_* names");
 
 std::string ini_str(const std::wstring& ini, const wchar_t* key, const wchar_t* def) {
     wchar_t buf[4096] = {};
@@ -199,6 +218,8 @@ void add(uint32_t h, const std::string& name) {
     s.look_family.push_back(name.rfind("INPUT_LOOK_", 0) == 0 || name == "INPUT_AIM" ||
                             name == "INPUT_AIM_IN_AIR");  // 2026-12-10 GTA reticle (forced aim)
     s.hud_family.push_back(std::find(std::begin(kHudActions), std::end(kHudActions), h) != std::end(kHudActions));
+    s.dpad_family.push_back(std::find(std::begin(kDpadActions), std::end(kDpadActions), h) != std::end(kDpadActions));
+    s.body_family.push_back(name.rfind("INPUT_MELEE_", 0) == 0 || std::find(std::begin(kBodyActions), std::end(kBodyActions), h) != std::end(kBodyActions));
     s.map_family.push_back(h == kMapAction || name.rfind("INPUT_MAP_", 0) == 0);
 }
 
@@ -233,6 +254,7 @@ void init(const vise_host_api_v1* host, const std::wstring& ini) {
     QueryPerformanceFrequency(&s.freq);
     s.enabled = ini_str(ini, L"suppress_controls", L"1") != "0";
     s.hud_controls = ini_str(ini, L"hud_controls", L"1") != "0";
+    s.dpad_game = ini_str(ini, L"dpad_game", L"1") != "0";
     s.map_button = ini_str(ini, L"map_button", L"1") != "0";
     s.lb_wheel = ini_str(ini, L"lb_wheel", L"1") != "0";
     s.mode = ini_str(ini, L"controls_mode", L"all");
@@ -373,10 +395,12 @@ void suppress() {
     vise_status_t last = VISE_OK;
     for (size_t i = 0; i < s.set.size(); ++i) {
         if (s.menu_passthrough && s.menu_family[i]) continue;  // skate list menu open: let it be driven
+        if (s.phone_passthrough && !s.body_family[i]) continue;  // her phone is out: the buttons are Leonida's
         if (s.look_passthrough && s.look_family[i]) continue;  // 2026-12-10 gun aim: right stick turns GTA's camera
         if (s.hud_passthrough && s.hud_family[i]) continue;    // riding: d-pad down shows Leonida's HUD / minimap
         if (s.map_passthrough && s.map_family[i]) continue;    // riding: the map button opens Leonida's map
         const uint32_t a = s.set[i];
+        if (s.dpad_passthrough && s.dpad_family[i] && !(s.y_down && a == kAlsoOnY)) continue;
         if (s.wheel_passthrough && wheel_action(a)) continue;  // riding: LB opens Leonida's wheel beside the key list
         vise::NativeCall c;
         c.push_i32(kPad0);
@@ -422,6 +446,14 @@ void set_hud_passthrough(bool on) {
     logf(VISE_LOG_INFO, "HUD passthrough on: %zu of %zu HUD / minimap actions reach the game while riding without LB "
                         "(ini hud_controls)", n, std::size(kHudActions));
 }
+
+void set_dpad_passthrough(bool on, bool y_down) {
+    State& s = S();
+    s.y_down = y_down;
+    s.dpad_passthrough = on && s.dpad_game;
+}
+bool dpad_game() { return S().dpad_game; }
+void set_phone_passthrough(bool on) { S().phone_passthrough = on; }
 
 void set_map_passthrough(bool on) { S().map_passthrough = on && S().map_button; }
 

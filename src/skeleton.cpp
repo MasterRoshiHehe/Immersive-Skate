@@ -1890,6 +1890,83 @@ bool inject(uintptr_t S, uintptr_t src, uintptr_t idx, const PoseFrame& f, uint3
     return true;
 }
 
+// The game's jump animation is made for its own short jump; Skate's lasts about twice as long. The locals of every
+// frame since the take-off are kept and shown later than they came, so the movement fills the whole time in the air.
+struct Slow {
+    static constexpr uint32_t kSnaps = 64;
+    std::atomic<uint64_t> from{0}, end_at{0};
+    std::atomic<uint32_t> end_ms{0};
+    std::atomic<float> rate{1.0f};
+    // the hook's own, under g_h.reading
+    uint64_t run = 0;
+    uint32_t n = 0, total = 0;
+    uint64_t at[kSnaps] = {};
+    std::vector<float> v;  // kSnaps x total x (rotation, translation), 8 floats a bone; q[3] = 2, t[3] = 0: not there
+} g_slow;
+
+void slow_pass(uintptr_t S, uintptr_t src, uintptr_t idx, uint64_t now) {
+    Slow& s = g_slow;
+    const uint64_t from = s.from.load(std::memory_order_acquire);
+    if (!from || now < from) return;
+    const uint64_t end = s.end_at.load(std::memory_order_relaxed);
+    const float live = end ? 1.0f - carry::fade_out(now > end ? now - end : 0, s.end_ms.load(std::memory_order_relaxed)) : 0.0f;
+    if (live >= 1.0f) return;
+    uint32_t total = 0;
+    std::memcpy(&total, reinterpret_cast<const void*>(S + 0x1D4), 4);
+    if (!g_h.decode_ok || total < 2 || total > kMaxBones) return;
+    refresh_table(idx, total);
+    if (!g_h.tab_ok || (src & 15) != 0 || !range_ok(g_rc_src, src, size_t(g_h.tab_floats) * 4, true)) return;
+    if (s.run != from || s.total != total) s.run = from, s.total = total, s.n = 0;
+    if (s.v.size() != size_t(Slow::kSnaps) * total * 8) s.v.resize(size_t(Slow::kSnaps) * total * 8);
+    auto rot = [&](uint32_t b) -> float* {
+        uint16_t x[2];
+        std::memcpy(x, reinterpret_cast<const void*>(idx + uintptr_t(b) * 12), 4);
+        return (g_chan[b] & 15) == kInjOk ? reinterpret_cast<float*>(src + uintptr_t(x[1] & 0x7FFFu) * 4) : nullptr;
+    };
+    auto tr = [&](uint32_t b) -> float* {
+        uint16_t x[2];
+        std::memcpy(x, reinterpret_cast<const void*>(idx + uintptr_t(b) * 12), 4);
+        return (g_chan[b] >> 4) == kInjOk ? reinterpret_cast<float*>(src + uintptr_t(x[0] & 0x7FFFu) * 4) : nullptr;
+    };
+    auto fine_q = [](const float* q) {
+        const float l = q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3];
+        return l > 0.8f && l < 1.2f;
+    };
+    auto fine_t = [](const float* t) { return t[0] * t[0] + t[1] * t[1] + t[2] * t[2] < 2500.0f; };
+    // a second call within one frame would see what we wrote ourselves
+    if (s.n < Slow::kSnaps && (s.n == 0 || now >= s.at[s.n - 1] + 5)) {
+        float* o = &s.v[size_t(s.n) * total * 8];
+        for (uint32_t b = 1; b < total; ++b) {  // not the root: that one is where she is
+            float* e = o + size_t(b) * 8;
+            const float *q = rot(b), *t = tr(b);
+            e[3] = 2.0f, e[7] = 0.0f;
+            if (q && fine_q(q)) std::memcpy(e, q, 16);
+            if (t && fine_t(t)) std::memcpy(e + 4, t, 12), e[7] = 1.0f;
+        }
+        s.at[s.n++] = now;
+    }
+    const float want = static_cast<float>(now - from) * s.rate.load(std::memory_order_relaxed);
+    uint32_t i = 0;
+    while (i + 1 < s.n && static_cast<float>(s.at[i + 1] - from) <= want) ++i;
+    const uint32_t j = std::min(i + 1, s.n - 1);
+    const float a0 = static_cast<float>(s.at[i] - from), a1 = static_cast<float>(s.at[j] - from);
+    const float k = j > i ? std::clamp((want - a0) / (a1 - a0), 0.0f, 1.0f) : 0.0f;
+    const float *A = &s.v[size_t(i) * total * 8], *B = &s.v[size_t(j) * total * 8];
+    for (uint32_t b = 1; b < total; ++b) {
+        const float *x = A + size_t(b) * 8, *y = B + size_t(b) * 8;
+        if (float* q = rot(b); q && x[3] < 1.5f && y[3] < 1.5f && fine_q(q)) {
+            float m[4];
+            blend::nlerp(x, y, k, m);
+            blend::nlerp(m, q, live, q);
+        }
+        if (float* t = tr(b); t && x[7] > 0.0f && y[7] > 0.0f && fine_t(t))
+            for (int c = 0; c < 3; ++c) {
+                const float m = x[4 + c] + (y[4 + c] - x[4 + c]) * k;
+                t[c] = m + (t[c] - m) * live;
+            }
+    }
+}
+
 // Before the original writer, player's S only: the rewrite check's second half, the table check while a diag runs,
 // and (pose_mode=output) the injection into the anim output.
 void pre_writer(uintptr_t S, uintptr_t src, uintptr_t idx, uintptr_t ret) noexcept {
@@ -1928,7 +2005,7 @@ void pre_writer(uintptr_t S, uintptr_t src, uintptr_t idx, uintptr_t ret) noexce
             } else {
                 g_rel_ok = false;
             }
-            if (out) inject(S, src, idx, f, 0, nullptr, weight);
+            if (out) slow_pass(S, src, idx, now), inject(S, src, idx, f, 0, nullptr, weight);
         }
         g_h.reading.store(0, std::memory_order_release);
     } __except (hook_filter(GetExceptionInformation())) {
@@ -2230,6 +2307,17 @@ void hook_fade(uint32_t ms) {
     g_fade_ms.store(ms);
     g_fade_at.store(ms ? GetTickCount64() : 0);
 }
+void slow_begin(uint64_t from, float rate) {
+    g_slow.end_at.store(0);
+    g_slow.rate.store(rate);
+    g_slow.from.store(from, std::memory_order_release);
+}
+void slow_end(uint32_t ms) {
+    if (!g_slow.from.load() || g_slow.end_at.load()) return;
+    g_slow.end_ms.store(ms);
+    g_slow.end_at.store(GetTickCount64());
+}
+bool slow_on() { return g_slow.from.load() && !g_slow.end_at.load(); }
 uintptr_t hook_target() { return g_h.skel.load(); }
 
 PoseFrame& hook_back_frame() {

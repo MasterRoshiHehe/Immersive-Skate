@@ -227,6 +227,12 @@ if(VISE_SKATE_TESTS)
         target_compile_definitions(guarded_read_test PRIVATE NOMINMAX)
         target_compile_options(guarded_read_test PRIVATE /EHa /utf-8)
         add_test(NAME guarded_read_test COMMAND guarded_read_test)
+        add_executable(slow_test tests/slow_test.cpp)
+        target_compile_features(slow_test PRIVATE cxx_std_20)
+        target_include_directories(slow_test PRIVATE "${VISE_SDK_DIR}" "${SK8V_INCLUDE_DIR}")
+        target_compile_definitions(slow_test PRIVATE NOMINMAX)
+        target_compile_options(slow_test PRIVATE /EHa /utf-8)
+        add_test(NAME slow_test COMMAND slow_test)
     endif()
 
     # Stop from the board: dismount first

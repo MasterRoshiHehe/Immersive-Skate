@@ -40,6 +40,11 @@ std::size_t count();
 void set_menu_passthrough(bool on);
 // While on, suppress() leaves the game's HUD / minimap button alone (riding, LB up, no skate menu / editor / replay).
 void set_hud_passthrough(bool on);
+// Riding without LB: the D-pad does what it does on foot (phone, player menu, talk, context). ini dpad_game.
+void set_dpad_passthrough(bool on, bool y_down);
+bool dpad_game();
+// Her phone is out while she rides: its buttons and the camera stick are Leonida's.
+void set_phone_passthrough(bool on);
 // While on, suppress() leaves the game's map button and the map's own menu alone (riding; not for a Create press, which is
 // Skate's replay but the same View button to the game).
 void set_map_passthrough(bool on);

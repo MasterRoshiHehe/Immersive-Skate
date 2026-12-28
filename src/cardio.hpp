@@ -19,4 +19,6 @@ void pushed(ground::Kind kind, float speed);
 int playing(const vise_host_api_v1* host);
 // The cardio record of whoever is played (level 0..3); false until it is found.
 bool record(int& who, int& level, int& workouts);
+// The strength record of the same character; false until it is found.
+bool strength_record(int& level, int& workouts);
 }  // namespace cardio

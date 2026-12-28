@@ -249,9 +249,10 @@ impl SkaterAnimation {
             tick: action_output.tick,
             action: action_output,
         });
+        let stride = skate_core::riding::stride::time(dt);
         self.motion.animation_phase = self.state.phase;
         self.motion_controller
-            .update(&graphs.motion.runtime.program, dt, &mut self.motion);
+            .update(&graphs.motion.runtime.program, stride, &mut self.motion);
         self.state.phase = self.motion.animation_phase;
         if !self.motion.errors.is_empty() {
             return Err(self.motion.errors.join("\n"));
@@ -270,7 +271,7 @@ impl SkaterAnimation {
         }
 
         self.motion.animation.apply_parameters()?;
-        self.motion.animation.advance(dt, self.state.phase);
+        self.motion.animation.advance(stride, self.state.phase);
         //Collect before pose evaluation consumes clip history;82B98980 then
         //uses those exact records for board/mirror/switch event publication.
         self.motion.animation.refresh_tree_attributes()?;

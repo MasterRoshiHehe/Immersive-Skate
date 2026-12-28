@@ -305,6 +305,7 @@ pub(crate) fn advance(
         physical_28_byte75: physical.state.category_12 == 500,
         time_since_teleport: skater.animation.motion.riding.time_since_teleport,
     };
+    skate_core::riding::stride::tell(&observations.foot_frame);
     // Fill825999F0/8259C260 publishes discrete off-board inputs before the
     // stock ActionGraph. DerivedControllerInput has already advanced once.
     let mut action_intents = controls.action_intents.clone();

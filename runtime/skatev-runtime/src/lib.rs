@@ -2212,3 +2212,22 @@ pub extern "C" fn sv_set_ride_tuning(gravity:u32,flip:u32)->u32 {
 pub extern "C" fn sv_set_ride_weather(grip: f32, acceleration: f32) -> u32 {
     skate_core::riding::weather::set(grip, acceleration) as u32
 }
+
+/// Her stride goes `pace` (1..=2) times as fast for the next quarter second; said anew each frame while she pushes in rhythm.
+/// Returns 1 when taken.
+#[unsafe(no_mangle)]
+pub extern "C" fn sv_set_push_pace(pace: f32) -> u32 {
+    skate_core::riding::stride::set_pace(pace) as u32
+}
+
+/// Her feet against the deck at the last physics step: left along the deck's z and y, right the same, metres.
+/// Returns the number of steps so far; 0 = nothing yet or a bad pointer.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sv_get_push_feet(out: *mut f32) -> u32 {
+    if out.is_null() {
+        return 0;
+    }
+    let (feet, steps) = skate_core::riding::stride::feet();
+    unsafe { ptr::copy_nonoverlapping(feet.as_ptr(), out, 4) };
+    steps
+}

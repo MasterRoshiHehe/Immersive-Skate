@@ -195,6 +195,12 @@ Pushing uses Leonida's stamina: a calm push costs about 1 %, hammering the butto
 powerslides and reverts are free). On the board it comes back only while she rolls: 2 seconds after her last push and 1
 after her last trick, about 5 % a second. Off the board Leonida fills it up as usual. Below a quarter of it the pushes come
 slower. It never goes below a tenth, so she can still run.
+Push in rhythm to go faster than holding the button does: tap **A** (or **X**) as her pushing foot comes down. Each tap in
+time takes her a step faster and quickens her stride, so the next tap comes sooner; a landing without one is a step back. It
+only gives: holding or tapping anyhow is what it always was, and a tap in time costs a calm push. It ends when she lets go
+of it, and on rough ground, in the air and below a quarter of her stamina. Top: about 21 mph untrained (holding: 19), 23 with
+the best cardio, 25 with that and at least half the strength. ini: `push_rhythm`, 1 = on, 0 = off. Log: "push rhythm:".
+
 Pushing hard also makes her sweat, the game's own way. ini: `skate_stamina` and `skate_sweat`, 1 = normal, 0 = off,
 0.5 = half as much.
 

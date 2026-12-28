@@ -33,8 +33,8 @@ struct State {
     Rules rules;
     Progress progress;
     tr::ArenaScanner scanner;
-    bool ready = false, seen = false;
-    tr::SkillValue last{};
+    bool ready = false, seen = false, muscle_seen = false;
+    tr::SkillValue last{}, muscle{};
     double clock = 0.0, next_poll = 0.0, next_record = 0.0;
     int who = -1;  // 0 Jason, 1 Lucia
     int day = -1;
@@ -207,6 +207,13 @@ bool record(int& who, int& level, int& workouts) {
     return true;
 }
 
+bool strength_record(int& level, int& workouts) {
+    const State& s = S();
+    if (!s.enabled || !s.ready || !s.muscle_seen || s.who < 0) return false;
+    level = s.muscle.level, workouts = s.muscle.sessions;
+    return true;
+}
+
 void init(const vise_host_api_v1* host, const std::wstring& ini) {
     State& s = S();
     s.host = host;
@@ -229,7 +236,7 @@ void tick(bool playable, bool on_board, float speed, float dt) {
     if (s.clock >= s.next_poll) {
         s.next_poll = s.clock + 1.0;
         const int who = playing(s.host);
-        if (who != s.who) s.who = who, s.ready = s.seen = false, s.next_record = s.clock;
+        if (who != s.who) s.who = who, s.ready = s.seen = s.muscle_seen = false, s.next_record = s.clock;
         s.day = who == kLucia ? game_day() : -1;
     }
     if (s.who < 0) return;
@@ -248,6 +255,7 @@ void tick(bool playable, bool on_board, float speed, float dt) {
                      on_board ? "on the board" : "off the board");
             s.seen = true;
             s.last = now;
+            s.muscle_seen = s.scanner.read_skill(s.who, tr::Skill::Strength, s.muscle, ops());
         } else {
             s.ready = false;
         }

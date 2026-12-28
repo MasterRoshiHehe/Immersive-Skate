@@ -28,8 +28,9 @@ struct Pusher {
 
     float haste() const { return std::clamp((heat - kCalm) / (kFull - kCalm), 0.0f, 1.0f); }
 
-    // `have` = her stamina now, 0..1; `can` = on the board with the wheels down
-    Out tick(bool button, bool can, float have, float dt) {
+    // `have` = her stamina now, 0..1; `can` = on the board with the wheels down; `calm` = she pushes in rhythm, which costs what calm
+    // pushes do however fast it gets
+    Out tick(bool button, bool can, float have, float dt, bool calm = false) {
         Out o;
         dt = std::clamp(dt, 0.0f, 0.25f);
         heat = std::max(0.0f, heat - kLeak * dt);
@@ -42,8 +43,8 @@ struct Pusher {
         const float gap = std::max(was ? kHeldS : kMinGapS, weak * kSlowestS);
         if ((!was || !letting || since >= kHeldS) && since >= gap) {
             o.pushed = true, letting = true, since = 0;
-            heat = std::min(kFull, heat + 1.0f);
-            o.cost = kEasy + (kHard - kEasy) * haste();
+            if (!calm) heat = std::min(kFull, heat + 1.0f);
+            o.cost = calm ? kEasy : kEasy + (kHard - kEasy) * haste();
         }
         // out of breath: the button reaches Skate for the push itself, not for the wait after it
         if (weak > 0 && (!letting || since > 0.3f)) o.block = true;

@@ -387,6 +387,7 @@ worth changing:
 | `wipeouts` | `forgiving` | Fall mode at start: `normal`, `forgiving` or `off` |
 | `wipeouts_forgiving` | `3,5,6,8,11,19` | Which fall reasons `forgiving` ignores |
 | `carry_arm_out_deg` | `14` | Walking with the board under the arm (left for regular, right for goofy): how far that arm stays off the side |
+| `skate_throw` | `1` | Walking: dropping and throwing the board plays Skate 3's own move on the upper body, Leonida keeps the legs. `0`: the older clips |
 | `gta_walk` | `1` | `1`: off the board you walk as in Leonida, board in hand. `0`: Skate 3's own walking |
 | `lifecycle` | `1` | `1`: start on foot with the board in hand (press Y). `0`: start on the board |
 | `camera_type` | `high` | Start camera: `high` or `low` |

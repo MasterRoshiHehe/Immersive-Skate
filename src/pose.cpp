@@ -18,6 +18,7 @@
 #include <skatev_runtime.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <cstdarg>
@@ -2217,6 +2218,14 @@ struct Held {
     int bone[2][3] = {}, tip[2][12] = {}, clav[2] = {};
     float clav_q[2][4] = {}, to_right[3] = {};
     bool ok = false;
+    // Skate's upper body: spine from the hips up, then the two arms
+    struct Up {
+        int bone, parent, other, other_parent;  // other = the same bone of the other side
+    };
+    std::vector<Up> up;
+    std::vector<blend::Xf> bind;
+    float skate = 0, hips[4] = {};
+    int from_side = -1;  // Skate's hand with the board, -1 = not looked at yet
 } g_hold;
 
 bool hold_plan() {
@@ -2224,7 +2233,9 @@ bool hold_plan() {
     if (h.rebuild == g_rebuilds + 1) return h.ok;
     h.rebuild = g_rebuilds + 1;
     h.ok = false;
-    std::vector<blend::Xf> bind(g_s.bones.size());
+    std::vector<blend::Xf>& bind = h.bind;
+    bind.assign(g_s.bones.size(), {});
+    h.up.clear();
     for (int i : g_s.order) {
         const skel::Bone& b = g_s.bones[i];
         blend::Xf l;
@@ -2252,7 +2263,74 @@ bool hold_plan() {
         std::memcpy(h.clav_q[s], bind[h.clav[s]].q, sizeof(h.clav_q[s]));
     }
     for (int k = 0; k < 3; ++k) h.to_right[k] = bind[h.bone[1][0]].t[k] - bind[h.bone[0][0]].t[k];
+    for (int k = -1; k < 10; ++k) {
+        char n[64];
+        std::snprintf(n, sizeof(n), k < 0 ? "SKEL_Spine_Root" : "SKEL_Spine%d", k);
+        const int i = find(n);
+        if (i < 0) break;
+        h.up.push_back({i, g_s.bones[i].parent, i, g_s.bones[i].parent});
+    }
+    for (int s = 0; s < 2 && !h.up.empty(); ++s) {
+        const int chain[2][4] = {{h.clav[0], h.bone[0][0], h.bone[0][1], h.bone[0][2]}, {h.clav[1], h.bone[1][0], h.bone[1][1], h.bone[1][2]}};
+        for (int k = 0; k < 4; ++k) h.up.push_back({chain[s][k], g_s.bones[chain[s][k]].parent, chain[1 - s][k], g_s.bones[chain[1 - s][k]].parent});
+    }
+    for (const Held::Up& u : h.up)
+        if (u.parent < 0 || u.other_parent < 0) return h.up.clear(), h.ok = true;
     return h.ok = true;
+}
+
+bool can_play_skate() {
+    static const bool on = ini_int("skate_throw", 1) != 0;
+    return on && g_s.enabled.load() && g_s.output_mode && g_s.char_set && !g_s.runtime_faulted && !g_s.char_failed && g_s.get_pose && g_hold.ok &&
+           !g_hold.up.empty();
+}
+
+// The rotations of Skate's spine and arms under their parents, for h.up. false = Skate has no full pose now.
+bool skate_upper(const TickIn& in, std::vector<std::array<float, 4>>& out) {
+    Held& h = g_hold;
+    if (!in.rt || !can_play_skate()) return false;
+    g_s.mats.resize(size_t(g_s.total) * 16);
+    bool fault = false;
+    const uint32_t n = call_get_pose(g_s.get_pose, in.rt, g_s.mats.data(), g_s.total, fault);
+    if (fault) return g_s.runtime_faulted = true, PWARN("pose: sv_get_character_pose faulted: no Skate throw"), false;
+    if (n != g_s.total) return false;
+    auto turn = [&](int bone, float* q) {
+        const float* m = &g_s.mats[size_t(bone) * 16];
+        float ax[3][3];
+        for (int a = 0; a < 3; ++a) {
+            for (int k = 0; k < 3; ++k) ax[a][k] = m[a * 4 + k];
+            if (!std::isfinite(ax[a][0] + ax[a][1] + ax[a][2]) || !hold::unit(ax[a])) return false;
+        }
+        quat_from_axes(ax[0], ax[1], ax[2], q);
+        qnorm(q);
+        return true;
+    };
+    if (h.from_side < 0) {  // the first frame: she stands with the board
+        float d[2];
+        for (int s = 0; s < 2; ++s) {
+            const float* m = &g_s.mats[size_t(h.bone[s][2]) * 16];
+            d[s] = std::hypot(m[12] - h.want.board[0], m[13] - h.want.board[1], m[14] - h.want.board[2]);
+        }
+        if (!std::isfinite(d[0] + d[1]) || !turn(h.up[0].parent, h.hips)) return false;
+        h.from_side = d[1] < d[0];
+        PLOG("pose: Skate's own move on her upper body: its board is in the %s hand (%.2f / %.2f m), hers in the %s%s", h.from_side ? "right" : "left",
+             d[0], d[1], h.want.skate_side == hold::right ? "right" : "left", h.from_side != h.want.skate_side ? ": mirrored" : "");
+    }
+    const bool mirror = h.want.skate_side >= 0 ? h.from_side != h.want.skate_side : false;
+    out.resize(h.up.size());
+    for (size_t i = 0; i < h.up.size(); ++i) {
+        const Held::Up& u = h.up[i];
+        const int bone = mirror ? u.other : u.bone, parent = mirror ? u.other_parent : u.parent;
+        float p[4], b[4], l[4];
+        // the lowest one against the hips as they were at first: hers keep walking, Skate's bend is the spine's
+        if (!turn(bone, b)) return false;
+        if (i == 0) std::memcpy(p, h.hips, sizeof(p));
+        else if (!turn(parent, p)) return false;
+        blend::conj(p, l), blend::mul(l, b, l);
+        if (mirror) hold::mirrored(l, h.bind[parent].q, h.bind[bone].q, h.bind[u.parent].q, h.bind[u.bone].q, l);
+        std::memcpy(out[i].data(), l, sizeof(l));
+    }
+    return true;
 }
 
 void hold_tick(const TickIn& in) {
@@ -2264,11 +2342,19 @@ void hold_tick(const TickIn& in) {
     const bool same = h.side >= 0 && h.want.side == h.side;  // the other hand: this one lets go first
     h.arm = hold::toward(h.arm, same ? h.want.arm : 0.0f, step);
     h.fingers = hold::toward(h.fingers, same ? h.want.fingers : 0.0f, step);
+    if (!h.want.skate && h.skate <= 0.0f) h.from_side = -1;
+    static std::vector<std::array<float, 4>> upper;
+    static ULONGLONG upper_at = 0;
+    // while it fades out the last one stays: Skate may be gone by then
+    if (h.want.skate && skate_upper(in, upper)) upper_at = now;
+    h.skate = hold::toward(h.skate, h.want.skate && upper_at == now ? 1.0f : 0.0f, step);
+    if (upper.size() != h.up.size()) h.skate = 0.0f;
     skel::Pose p;
     hold::Arm a;
-    const bool any = h.side >= 0 && (h.arm > 0.0f || h.fingers > 0.0f);
+    const bool holds = h.side >= 0 && (h.arm > 0.0f || h.fingers > 0.0f);
+    const bool any = holds || h.skate > 0.0f;
     if (!any || !g_s.output_mode || !resolve(in, p) || !hold_plan() || !hook_ready() ||
-        !hold::arm(h.side, h.clav_q[h.side], h.to_right, g_s.arm_out, h.want.swing_deg, a)) {
+        (holds && !hold::arm(h.side, h.clav_q[h.side], h.to_right, g_s.arm_out, h.want.swing_deg, a))) {
         if (std::exchange(h.on, false)) skel::hook_set_target(0), skel::hook_clear();
         return;
     }
@@ -2284,16 +2370,31 @@ void hold_tick(const TickIn& in) {
         std::memcpy(e.lq, q, sizeof(e.lq));
     };
     const float* arm_q[3] = {a.upper, a.fore, a.hand};
-    for (int k = 0; k < 3; ++k) put(h.bone[h.side][k], arm_q[k], h.arm);
-    for (int k = 0; k < 12; ++k) {
+    auto held = [&](int bone) {
+        for (int k = 0; holds && k < 3; ++k)
+            if (h.bone[h.side][k] == bone) return arm_q[k];
+        return static_cast<const float*>(nullptr);
+    };
+    if (h.skate > 0.0f && upper.size() == h.up.size()) {
+        const float k = h.skate * h.skate * (3.0f - 2.0f * h.skate);
+        for (size_t i = 0; i < h.up.size(); ++i) {
+            const float* own = held(h.up[i].bone);
+            float q[4];
+            const float w = hold::layered(own ? own : upper[i].data(), own ? h.arm : 0.0f, upper[i].data(), k, q);
+            put(h.up[i].bone, q, w);
+        }
+    } else if (holds) {
+        for (int k = 0; k < 3; ++k) put(h.bone[h.side][k], arm_q[k], h.arm);
+    }
+    for (int k = 0; holds && k < 12; ++k) {
         if (h.tip[h.side][k] < 0) continue;
         float q[4];
-        hold::finger(k % 3, g_s.bones[h.tip[h.side][k]].bq, q);
+        hold::finger(k / 3, k % 3, g_s.bones[h.tip[h.side][k]].bq, q);
         put(h.tip[h.side][k], q, h.fingers);
     }
     skel::hook_set_target(p.skel);
     skel::hook_publish();
-    if (!std::exchange(h.on, true) && !std::exchange(h.told, true))
+    if (!std::exchange(h.on, true) && holds && !std::exchange(h.told, true))
         PLOG("pose: hold: the %s arm holds the board: %u bones, arm %.0f deg out", h.side ? "right" : "left", f.n, g_s.arm_out);
 }
 
@@ -2328,8 +2429,8 @@ void tick(const TickIn& in) {
     } else if (en && g_s.prewarm && in.model && in.rt && !in.skating && !transition::busy()) {
         prewarm_tick(in);  // 2026-12-09 transition: idle, no transition window open
     }
-    if (need) g_hold.arm = g_hold.fingers = 0, g_hold.on = false;  // the hook is Skate's
-    else if (!g_s.end_until && (g_hold.want.side >= 0 || g_hold.on)) hold_tick(in);
+    if (need) g_hold.arm = g_hold.fingers = g_hold.skate = 0, g_hold.from_side = -1, g_hold.on = false;  // the hook is Skate's
+    else if (!g_s.end_until && (g_hold.want.side >= 0 || g_hold.want.skate || g_hold.on)) hold_tick(in);
     stats_tick();
 }
 

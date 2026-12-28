@@ -12,8 +12,9 @@ enum Side : int { none = -1, left = 0, right = 1 };
 
 constexpr float kRad = 3.14159265358979f / 180.0f;
 constexpr float kOutDeg = 14.0f, kBackDeg = -6.0f, kElbowDeg = 14.0f;  // clear of the hip; the board's nose a little up
-constexpr float kCurlDeg[3] = {-72.0f, -78.0f, -45.0f};                 // knuckle, middle, tip
-constexpr float kEdgeInHand = 0.0765f, kPalmSkin = 0.022f;              // where the edge lies, before the ped's scale / m
+// knuckle, middle, tip of finger 1..4: each goes round the edge about 9.5 mm from the deck (half a finger's thickness)
+constexpr float kCurlDeg[4][3] = {{-76, -86, -34}, {-80, -90, -28}, {-56, -94, -34}, {-60, -74, -40}};
+constexpr float kEdgeInHand = 0.066f, kPalmSkin = 0.022f, kDeckThick = 0.012f;              // where the edge lies, before the ped's scale / m
 
 inline void cross(const float* a, const float* b, float* o) {
     const float r[3] = {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]};
@@ -72,12 +73,27 @@ inline bool arm(int side, const float* clav, const float* to_right, float out_de
     a.hand[0] = a.hand[1] = a.hand[2] = 0, a.hand[3] = 1;
     return true;
 }
-// A finger bone's local with the joint (0..2) closed to the grip.
-inline void finger(int joint, const float* bind, float* q) {
+// A finger bone's local with the joint (0..2) of finger 0..3 closed to the grip.
+inline void finger(int which, int joint, const float* bind, float* q) {
     const float now_ = 2.0f * std::atan2(bind[2], bind[3]) / kRad;
     float d[4];
-    about_z(kCurlDeg[joint] - now_, d);
+    about_z(kCurlDeg[which][joint] - now_, d);
     blend::mul(bind, d, q);
+}
+
+// A bone's local seen in a mirror: Skate's left arm for her right one and the other way round. bp, bc = parent and bone in
+// the bind pose (skeleton space, x across), the _to ones those of the other side's bones.
+inline void mirrored(const float* l, const float* bp, const float* bc, const float* bp_to, const float* bc_to, float* o) {
+    float c[4], t[4];
+    blend::mul(bp, l, t), blend::conj(bc, c), blend::mul(t, c, t);
+    t[1] = -t[1], t[2] = -t[2];
+    blend::conj(bp_to, c), blend::mul(c, t, t), blend::mul(t, bc_to, o);
+}
+// Skate's share k over the holding arm's share a over Leonida's own: one rotation and its share.
+inline float layered(const float* hold_q, float a, const float* skate_q, float k, float* q) {
+    const float w = 1.0f - (1.0f - a) * (1.0f - k);
+    if (w > 0.0f) blend::nlerp(hold_q, skate_q, k / w, q);
+    return w;
 }
 
 // The board's axes in the hand (columns), and the hand's point the lower edge's underside lies on.

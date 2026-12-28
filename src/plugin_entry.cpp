@@ -140,7 +140,7 @@
 
 namespace {
 
-constexpr const char* kVersion = "0.15.1-chain17";  // 0.15.1 (2026-12-19): board deck collision on by default while skating (deck_coll_skating=1; toggle stays in the ini and controls). // 0.15.0 (2026-12-19): instant replay, free-flight park editing, ride tuning (PR #3, geneticd), keybind conflict fixes, Skate 3 park pieces generated at setup from your own Skate 3 copy (8 pieces). // 0.14.0 (2026-12-14): X jump boost without a grab, 30 s air-time backstop (no 5 s reset), boosts in the air and on rails (60 m/s cap), Speed / Jump boost rows in Settings, fall guard ignores falls with ground below, bridge sites (drawbridges always world collision, remembered pose), long bridge leaves keep the rider; needs bridges.tsv from the setup's world data. // 0.13.1 (2026-12-14): skate menu drawn only while LB is held and remembers its page, bowl coping edge fix, audio survives a pause. // 0.13.0 (2026-12-11): hybrid collision default (live map + world-cache tiles), props cover, forgiving falls, jump boost 25, new LB key list, bridge fixes. // 0.12.1 (2026-12-11): board deck collision off by default while skating. // 0.12.0 (2026-12-11): wipeout modes (normal / forgiving / off), floor pushes at once + 3 s throttle, phone blocked on LB, movers, VISE 0.4.0 hot-reload paths. // 0.11.0 (2026-12-10): gun mode, NPC body-part contact + rumble, collision rows, prop shape decoder fix. // 0.10.1 (2026-12-10): body collision auto, LB card latch, board back on the rack archetype, first stable release. // 0.10.0 (2026-12-09 overnight): vehicle-only ragdoll, hold-LB quick menu + boosts, anim-review bone-count fix + placement modes, rail editor (object rails), ramps, edges pass 2 (off), gameplay-cam sync (PORT.md sections 37-43). // 0.9.1 (2026-12-09): board-in-hand lifecycle start / put-away, bail remount fix, transition costs (PORT.md section 35). // 0.9.0 (2026-12-09): hit reactions (reactions.cpp) + bail handoff to Leonida ragdoll (PORT.md section 32). // 0.8.8 (2026-12-09): garment re-anchoring per limb, cloth diag, prop hide (PORT.md section 29). // 2026-12-09: phone blocked while skating + 2 s after (d-pad up). // 0.8.7 (2026-12-09): lip rails not carved under (bowl lip bumps; PORT.md 28b). // 0.8.6 (2026-12-08): hide park rails (rails editor; PORT.md section 28). // 0.8.5 (2026-12-08): bake cleanup, collision view rework + layer toggles (PORT.md section 27).  // 0.8.4 (2026-12-08): bake\prebake\ cells from the decoded .zbn collision (PORT.md section 26). // 0.8.2 (2026-12-08): rail clearance, radio bake rows, custom rails (PORT.md section 24)
+constexpr const char* kVersion = "0.15.1-chain18";  // 0.15.1 (2026-12-19): board deck collision on by default while skating (deck_coll_skating=1; toggle stays in the ini and controls). // 0.15.0 (2026-12-19): instant replay, free-flight park editing, ride tuning (PR #3, geneticd), keybind conflict fixes, Skate 3 park pieces generated at setup from your own Skate 3 copy (8 pieces). // 0.14.0 (2026-12-14): X jump boost without a grab, 30 s air-time backstop (no 5 s reset), boosts in the air and on rails (60 m/s cap), Speed / Jump boost rows in Settings, fall guard ignores falls with ground below, bridge sites (drawbridges always world collision, remembered pose), long bridge leaves keep the rider; needs bridges.tsv from the setup's world data. // 0.13.1 (2026-12-14): skate menu drawn only while LB is held and remembers its page, bowl coping edge fix, audio survives a pause. // 0.13.0 (2026-12-11): hybrid collision default (live map + world-cache tiles), props cover, forgiving falls, jump boost 25, new LB key list, bridge fixes. // 0.12.1 (2026-12-11): board deck collision off by default while skating. // 0.12.0 (2026-12-11): wipeout modes (normal / forgiving / off), floor pushes at once + 3 s throttle, phone blocked on LB, movers, VISE 0.4.0 hot-reload paths. // 0.11.0 (2026-12-10): gun mode, NPC body-part contact + rumble, collision rows, prop shape decoder fix. // 0.10.1 (2026-12-10): body collision auto, LB card latch, board back on the rack archetype, first stable release. // 0.10.0 (2026-12-09 overnight): vehicle-only ragdoll, hold-LB quick menu + boosts, anim-review bone-count fix + placement modes, rail editor (object rails), ramps, edges pass 2 (off), gameplay-cam sync (PORT.md sections 37-43). // 0.9.1 (2026-12-09): board-in-hand lifecycle start / put-away, bail remount fix, transition costs (PORT.md section 35). // 0.9.0 (2026-12-09): hit reactions (reactions.cpp) + bail handoff to Leonida ragdoll (PORT.md section 32). // 0.8.8 (2026-12-09): garment re-anchoring per limb, cloth diag, prop hide (PORT.md section 29). // 2026-12-09: phone blocked while skating + 2 s after (d-pad up). // 0.8.7 (2026-12-09): lip rails not carved under (bowl lip bumps; PORT.md 28b). // 0.8.6 (2026-12-08): hide park rails (rails editor; PORT.md section 28). // 0.8.5 (2026-12-08): bake cleanup, collision view rework + layer toggles (PORT.md section 27).  // 0.8.4 (2026-12-08): bake\prebake\ cells from the decoded .zbn collision (PORT.md section 26). // 0.8.2 (2026-12-08): rail clearance, radio bake rows, custom rails (PORT.md section 24)
 constexpr float kPi = 3.14159265358979f;
 constexpr float kDegToRad = kPi / 180.0f;
 constexpr float kRadToDeg = 180.0f / kPi;
@@ -5361,7 +5361,8 @@ struct Clip {
 };
 constexpr Clip kPutDown[2] = {{"gameplay@interaction_prop@pickup@med_duffle@default@stand@lh@ground", "base", false, 350},
                               {"gameplay@interaction_prop@pickup@med_duffle@default@stand@rh@ground", "base", false, 350}};  // hold::Side
-// Leonida only has it for the right hand; the left arm is swung by hold_core.hpp
+// Only when Skate's own move can't be shown (pose::can_play_skate). Leonida has the throw for the right hand alone: the left
+// arm is swung by hold_core.hpp.
 constexpr Clip kThrow{"gameplay@sports@flyingdisc@proto@shots@quick_shots@med", "shot_fwd_0", true, 150};
 
 struct In {
@@ -5385,6 +5386,8 @@ struct St {
     // Skate without her
     bool ghost = false, active = false, let_go = false, pulsing = false;
     ULONGLONG ghost_since = 0, let_go_at = 0;
+    bool skate_move = false;  // her upper body does Skate's own drop or throw
+    ULONGLONG gone_at = 0;    // the board left her hand
     carry::Pulse pulse;
     carry::Ease ease;
     SvOutput out{};
@@ -5574,6 +5577,13 @@ void hold_arm(ULONGLONG now) {
             if (s.side != board_side()) to_hand("the other hand", true);
         }
     }
+    // Skate's own drop or throw, and the arm's way on after it
+    if (s.skate_move && s.ghost && s.active && !s.clip && g->skate == SkateState::off && (!s.let_go || now - s.gone_at < 450)) {
+        const vise::NativeHandle ped = player_ped();
+        h.skate = !react::is_ragdoll(ped) && !react::getting_up(ped);
+        h.skate_side = s.side;
+        h.board[0] = s.out.board_position.x, h.board[1] = s.out.board_position.y, h.board[2] = s.out.board_position.z;
+    }
     pose::set_hold(h);
 }
 
@@ -5695,6 +5705,8 @@ void ghost_tick(float dt) {
         if (now - s.ghost_since > 5000) to_hand("Skate took too long", false);
         return;
     }
+    // Skate takes no buttons in its first moments; until then her arm goes over to how Skate holds the board
+    if (!s.active && s.skate_move) s.let_go_at = now + 300;
     s.active = true;
     s.out = o;
     if (failed) return to_hand("Skate did not let go of it", false);
@@ -5704,6 +5716,7 @@ void ghost_tick(float dt) {
     if (!s.let_go) {
         if (st.board_possession == 1u) return;
         s.let_go = true;
+        s.gone_at = now;
         s.want = Do::nothing;
         vise::Vec3 h{};
         s.ease.at = 0;
@@ -5834,8 +5847,9 @@ void tick(const In& in, uint32_t& r, SvPad& run_pad, ULONGLONG now) {
     case Do::drop:
     case Do::toss: {
         const Clip& c = what == Do::drop ? kPutDown[s.side] : kThrow;
-        const bool swing = what == Do::toss && s.side == hold::left;
-        const bool plays = !swing && (c.walks || still) && clip_play(c, now);
+        s.skate_move = pose::can_play_skate();
+        const bool swing = !s.skate_move && what == Do::toss && s.side == hold::left;
+        const bool plays = !s.skate_move && !swing && (c.walks || still) && clip_play(c, now);
         if (swing) s.swing_at = now;
         s.let_go_at = now + (swing ? hold::kThrowLetGo : plays ? c.let_go_ms : 0);
         s.want = what, s.asked = now, s.resampled = false;

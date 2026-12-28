@@ -100,8 +100,12 @@ bool publish();
 struct Hold {
     int side = -1;
     float arm = 0, fingers = 0, swing_deg = 0;
+    bool skate = false;    // Skate, running without her, drops or throws the board: its spine and arms on hers
+    float board[3] = {};   // Skate's board, world: which hand Skate has it in
+    int skate_side = -1;   // the hand it has to be
 };
 void set_hold(const Hold& h);
+bool can_play_skate();  // Hold::skate would work
 void start_moving(float x, float y, float z);  // the next start: how fast she moves in Leonida, m/s
 void start_drift(float out[3]);  // how far the start's movement has the body off its place now, world
 void end_softly();  // the next stop goes over from Skate's last pose into Leonida's (she stepped off the board)

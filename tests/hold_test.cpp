@@ -54,14 +54,21 @@ int main() {
             j[0] = xf(kFingerQ[side][f][0], kFingerT[side][f][0][0], kFingerT[side][f][0][1], kFingerT[side][f][0][2]);
             for (int k = 1; k < 4; ++k) {
                 float q[4];
-                hold::finger(k - 1, kFingerQ[side][f][k], q);
+                hold::finger(f, k - 1, kFingerQ[side][f][k], q);
                 j[k] = blend::under(j[k - 1], xf(q, kFingerT[side][f][k][0], kFingerT[side][f][k][1], kFingerT[side][f][k][2]));
             }
             const float none[4] = {0, 0, 0, 1};
             j[4] = blend::under(j[3], xf(none, 0.018f, 0, 0));
-            const float behind = hold::kPalmSkin + 0.012f;
-            CK(j[2].t[0] > edge - 0.002f && s * j[2].t[2] > behind - 0.002f);   // past the edge, below it
-            CK(j[4].t[0] < edge - 0.01f && s * j[4].t[2] > behind - 0.004f);    // the tip lies on the grip side
+            const float behind = hold::kPalmSkin + hold::kDeckThick;
+            CK(j[4].t[0] < edge - 0.01f && s * j[4].t[2] > behind);    // the tip lies on the grip side
+            float gap = 1;  // from the finger's middle line to the deck
+            for (int k = 1; k < 4; ++k)
+                for (int i = 0; i <= 20; ++i) {
+                    const float u = i / 20.0f, px = j[k].t[0] + (j[k + 1].t[0] - j[k].t[0]) * u, pz = s * (j[k].t[2] + (j[k + 1].t[2] - j[k].t[2]) * u);
+                    gap = std::min(gap, std::hypot(std::max(0.0f, px - edge), std::max({0.0f, hold::kPalmSkin - pz, pz - behind})));
+                }
+            CK(gap > 0.0088f && gap < 0.0125f);  // no finger in the board, none far from it
+            std::printf("  gap %.1f mm\n", gap * 1000);
             std::printf("  finger %d: middle joint %.3f/%.3f tip %.3f/%.3f (edge %.4f, behind %.3f)\n", f + 1, j[2].t[0], s * j[2].t[2], j[4].t[0], s * j[4].t[2], edge, behind);
         }
         hold::Arm b;  // thrown forward
@@ -77,6 +84,27 @@ int main() {
     CK(hold::throw_swing(0) == 0 && hold::throw_swing(160) == -35 && hold::throw_swing(330) == 55 && hold::throw_swing(700) == 0 && hold::throw_swing(9999) == 0);
     CK(hold::throw_swing(hold::kThrowLetGo) > 30);
     CK(hold::toward(0, 1, 0.25f) == 0.25f && hold::toward(1, 0, 3) == 0 && hold::toward(0.5f, 0.5f, 1) == 0.5f);
+    {  // mirrored: the bind pose gives the other side's bind pose, twice gives the start, a raised arm goes up on the other side too
+        hold::Arm a[2];
+        for (int s = 0; s < 2; ++s) CK(hold::arm(s, kClav[s], to_right, hold::kOutDeg, 40, a[s]));
+        float up_b[2][4], id[4] = {0, 0, 0, 1}, bind_l[4], m[4], back[4];
+        const float some[4] = {0.1f, -0.2f, 0.3f, 0.927f};
+        for (int s = 0; s < 2; ++s) blend::mul(kClav[s], id, up_b[s]);  // a bone lying on its parent in the bind pose
+        auto same = [](const float* p, const float* q) { return std::fabs(std::fabs(p[0] * q[0] + p[1] * q[1] + p[2] * q[2] + p[3] * q[3]) - 1) < 2e-3f; };
+        hold::mirrored(id, kClav[0], up_b[0], kClav[1], up_b[1], bind_l);
+        CK(same(bind_l, id));
+        hold::mirrored(some, kClav[0], up_b[0], kClav[1], up_b[1], m), hold::mirrored(m, kClav[1], up_b[1], kClav[0], up_b[0], back);
+        CK(same(back, some) && !same(m, some));
+        hold::mirrored(a[0].upper, kClav[0], up_b[0], kClav[1], up_b[1], m);
+        float l[4], r[4], x[3], y[3];
+        const float ex[3] = {1, 0, 0};
+        blend::mul(kClav[0], a[0].upper, l), blend::mul(kClav[1], m, r), blend::rotate(l, ex, x), blend::rotate(r, ex, y);
+        CK(std::fabs(x[0] + y[0]) < 0.02f && std::fabs(x[1] - y[1]) < 0.02f && std::fabs(x[2] - y[2]) < 0.02f);
+        float q[4];
+        CK(hold::layered(some, 0, id, 0.5f, q) == 0.5f && same(q, id));
+        CK(hold::layered(some, 1, id, 0, q) == 1 && same(q, some));
+        CK(hold::layered(some, 0.85f, id, 1, q) == 1 && same(q, id));
+    }
     for (int i = 0; i < 400; ++i) {  // matrix <-> quaternion
         float q[4] = {std::sin(i * 1.3f), std::cos(i * 2.1f), std::sin(i * 0.7f + 1), std::cos(i * 3.3f)}, m[3][3], p[4], l = 0, e = 0;
         for (float k : q) l += k * k;

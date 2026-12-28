@@ -71,7 +71,6 @@ Everything else is in the phone's **Skate** app.
 
 Most of this has been played, but not every round was checked on its own. Known gaps:
 
-- The loose board that slows down (round 48) passed its tests outside the game. Nobody has reported on it from play.
 - Board tracks in snow do not look right. They also need a changed build of Dynamic Weather & Seasons that is not here.
 - Grind lines that follow a car's body need extra data made from your own game files. The tool for that is not in here yet,
   so cars keep the simple lines of the original.

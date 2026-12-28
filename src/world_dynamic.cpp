@@ -2004,6 +2004,9 @@ void sites_tick(const vise::Vec3& me) {
     }
 }
 
+bool bridge_hole(const bsite::Site& st, float x, float y) {
+    return st.active && !ebounds::model(st.model) && std::hypot(st.o[0] - x, st.o[1] - y) < 70.0f;
+}
 bool site_emits(const bsite::Site& st) { return bsite::emits(st, ebounds::model(st.model) != nullptr); }
 
 // Each tick a mover is posed (obj_body ok). Promote: the pose has not moved (mover_read) for dyn_mover_static_ms.
@@ -2113,6 +2116,11 @@ uint32_t append_static(std::vector<SvHostTri>& all, std::vector<uint8_t>& kinds,
 
 // The static set (0: none): changes when a mover is promoted, demoted, drops out of range or is forgotten, and when a
 // bridge site comes into / leaves reach, gets its template, turns dynamic or settles in a new pose.
+bool bridge_without_floor(float x, float y) {
+    for (const bsite::Site& st : S().sites)
+        if (bridge_hole(st, x, y)) return true;
+    return false;
+}
 uint64_t static_sig() {
     uint64_t h = 0;
     auto mix = [&](uint64_t v) { h = ((h ? h : 0xCBF29CE484222325ull) ^ v) * 0x100000001B3ull; };

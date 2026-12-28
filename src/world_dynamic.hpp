@@ -62,6 +62,8 @@ void log_stats(const char* why);
 // an area of that generation (sv_installed_host_generation, mover::body_leaves).
 uint32_t append_static(std::vector<SvHostTri>& all, std::vector<uint8_t>& kinds, uint8_t kind);
 uint64_t static_sig();
+// A bridge leaf within reach of (x, y) that has no collision file: nothing holds her up on it.
+bool bridge_without_floor(float x, float y);
 void static_sent(uint64_t sig, uint32_t gen);
 bool static_push_due(ULONGLONG now);
 // 0.8.0: the boxes sent last (fallback boxes of the tracked bodies), for the collision view.

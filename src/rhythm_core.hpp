@@ -9,9 +9,8 @@
 namespace rhythm {
 
 constexpr int kSteps = 8;
-constexpr float kPacePerStep = .09f;               // her stride: 60 pushes a minute at first, about 100 at the last step
 constexpr float kLands = -.03f, kLifts = .01f;     // m, her foot against the deck: the ground is 5 cm below it
-constexpr float kEarly = .24f, kLate = .42f;       // s around the landing, at the first step; two thirds of her stride then, three quarters at the last
+constexpr float kEarly = .24f, kLate = .42f;       // s around the landing, at the first step; two thirds of her stride, a little less long as she quickens
 constexpr float kTwice = .2f;                      // s: a tap sooner after another is hammering, and so is a third one within a stride
 constexpr float kGoes = 1.6f;                      // s after a landing her push still goes on, at most
 constexpr float kPush = .55f;                      // m/s a tap in time gives at most
@@ -27,6 +26,13 @@ constexpr float kMph = .44704f;
 inline float top(float cardio, float strength) {
     const float c = std::clamp(cardio, 0.0f, 1.0f), s = std::clamp(strength * 2, 0.0f, 1.0f);
     return (21 + 2 * c + 2 * c * s) * kMph;
+}
+
+// What a tap in time costs on top of a calm push, a share of her full stamina: more with each step, so the top speed is for a short
+// while. About 10 s at the top untrained, twice that with the best cardio (tests/rhythm_test.cpp), from full stamina.
+constexpr float kDear = .034f, kFitter = .63f;
+inline float cost(int step, float cardio) {
+    return kDear * static_cast<float>(step) / kSteps * (1 - kFitter * std::clamp(cardio, 0.0f, 1.0f));
 }
 
 struct In {
@@ -53,6 +59,10 @@ struct Out {
 class Beat {
 public:
     int step() const { return step_; }
+    // How fast her stride goes at a step: as much faster as the board does, no more. 60 pushes a minute at first, 66 to 74 at the last.
+    static float stride(int step, const In& in) {
+        return 1 + std::clamp(in.top / in.steady - 1, 0.0f, .5f) * static_cast<float>(step) / kSteps;
+    }
     bool going() const { return step_ > 0; }
 
     Out tick(const In& in, float dt) {
@@ -67,7 +77,7 @@ public:
         if (!in.roll || !in.fit) return stop(), o;
         const bool counts = in.down;
         if (!counts) pace_ = 1, step_ = 0, given_ = 0, open_ = false;
-        const float pace = 1 + kPacePerStep * static_cast<float>(step_), narrow = std::sqrt(pace * std::sqrt(pace)), early = kEarly / narrow, late = kLate / narrow;
+        const float pace = stride(step_, in), narrow = std::sqrt(pace * std::sqrt(pace)), early = kEarly / narrow, late = kLate / narrow;
 
         if (o.tap) {
             clean_ = taps_[0] > kTwice && taps_[1] > 1 / pace;
@@ -89,7 +99,7 @@ public:
             if (in.speed <= in.steady) given_ = 0;
             else o.drag = kEase, given_ = std::max(0.0f, given_ - kEase * dt);
         }
-        pace_ = std::max(1 + kPacePerStep * static_cast<float>(step_), pace_ - kCalm * dt);
+        pace_ = std::max(stride(step_, in), pace_ - kCalm * dt);
         if (pressed_ < 1.2f) o.pace = pace_;
         o.hold = hold_ > 0;
         return o;
@@ -110,7 +120,7 @@ private:
         const float want = in.steady + std::max(0.0f, in.top - in.steady) * static_cast<float>(step_) / kSteps;
         o.add = std::clamp(want - in.speed, 0.0f, kPush);
         given_ += o.add;
-        hold_ = kHold / (1 + kPacePerStep * static_cast<float>(step_));
+        hold_ = kHold / stride(step_, in);
     }
 };
 }  // namespace rhythm

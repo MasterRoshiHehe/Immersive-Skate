@@ -32,7 +32,9 @@ struct Ride {
     void taps(float seconds, int after) {
         int left = 0, wait = -1, seen = landings;
         for (int i = 0; i < static_cast<int>(seconds / kDt); ++i) {
-            const float pace = 1 + rhythm::kPacePerStep * static_cast<float>(beat.step());
+            rhythm::In now;
+            now.steady = steady, now.top = top;
+            const float pace = rhythm::Beat::stride(beat.step(), now);
             if (after >= 0 && landings != seen) wait = after;
             if (after < 0 && wait < 0 && left == 0 && phase < 1 && phase + kDt * pace * static_cast<float>(-after) >= 1) wait = 0;
             seen = landings;
@@ -85,7 +87,7 @@ int main() {
         const int step = r.beat.step(), seen = r.landings;
         const float was = r.speed, took = r.dragged;
         while (r.landings == seen) r.tick(false);
-        for (int i = 0; i < 20; ++i) r.tick(false);
+        for (int i = 0; i < 27; ++i) r.tick(false);
         CK(step > 2 && r.beat.step() == step - 1);
         CK(r.speed == was && r.dragged == took);
     }
@@ -147,6 +149,26 @@ int main() {
         for (int i = 0; i < 600; ++i) if (r.tick(false).hold) ++fails;
         CK(r.hits == 0);
     }
+    for (const float cardio : {0.0f, 1.0f}) {  // how long she keeps the top up: a calm push (1.2 %) and the rest per tap, a quarter left ends it
+        Ride r;
+        r.top = top(cardio, cardio);
+        float have = 1, full = 0, all = 0;
+        for (int i = 0, seen = 0, left = 0; have >= .25f && i < 60 * 120; ++i) {
+            if (r.landings != seen) seen = r.landings, left = 3;
+            if (r.tick(left-- > 0).hit) have -= .012f + cost(r.beat.step(), cardio);
+            all += r.beat.going() ? kDt : 0, full += r.beat.step() == kSteps ? kDt : 0;
+        }
+        std::printf("cardio %.0f: %.1f s in rhythm, %.1f s of it at the top\n", cardio, all, full);
+        CK(cardio > 0 ? full > 17 && full < 23 : full > 8 && full < 12);
+    }
+    {
+        In in;  // her legs go as much faster as the board does
+        in.steady = 8.55f, in.top = 8.55f * 1.2f;
+        CK(near(Beat::stride(kSteps, in), 1.2f) && near(Beat::stride(kSteps / 2, in), 1.1f) && Beat::stride(0, in) == 1);
+        in.top = 8;
+        CK(Beat::stride(kSteps, in) == 1);
+    }
+    CK(cost(1, 0) > 0 && cost(8, 0) > cost(4, 0) && cost(8, 1) < cost(8, .3f));
     std::printf("%d failed\n", fails);
     return fails != 0;
 }

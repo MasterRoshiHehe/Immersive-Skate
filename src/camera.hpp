@@ -51,6 +51,7 @@ inline std::atomic<unsigned long long> g_gta_cam_at{0};
 inline std::atomic<bool> g_phone{false};
 // ... and the screen is Leonida's camera's then, from the D-pad up press on (ride_phone.hpp).
 inline std::atomic<bool> g_phone_camera{false};
+inline std::atomic<bool> g_phone_task{false};  // the game runs her phone task now: g_phone outlives it a little
 inline std::atomic<float> g_head_up{1.0f};
 
 // Plugin entry (no natives): reads the ini camera* keys.
@@ -65,9 +66,15 @@ void off(const char* why,bool photo=false);
 bool gameplay_rendering();
 bool first_person();  // tick: she is in it, or set to it
 void toggle_first_person();  // tick, riding: Leonida's view mode, so she is in the same one when she gets off
+// The cinematic camera on the board (D-pad down list): Leonida's own when it takes her, else ours (cine_core.hpp). Ends with the ride.
+bool cinematic();
+void set_cinematic(bool on);
 // First person: while wants_eyes(), eyes() every tick once her body is posed: her place, her head and its up, world.
 bool wants_eyes();
 void eyes(const float root[3], const float head[3], const float up[3]);
+// While g_phone or g_phone_camera, every tick once her body is posed: her head and hands, world, as they are drawn. Leonida's
+// camera shows the phone; ours takes over when that one misses the hand it is in.
+void phone_look(const float head[3], const float left[3], const float right[3]);
 
 // 2026-12-09 transition (PORT.md section 33): tick, from start_skating: create the script camera now (not rendered;
 // update() renders it after the first pose). A CREATE_CAMERA -1 is retried every tick, GTA's camera stays meanwhile.

@@ -38,6 +38,7 @@ bool active();                        // the editor runs (tick state)
 // The editor owns the pad (running, or its buttons are still down after the exit): the rest of the plugin should see
 // a neutral pad this tick.
 bool wants_pad();
+bool clear_sight(const vise::Vec3& a, const vise::Vec3& b, const vise::NativeHandle& ped);  // tick: nothing between them but her (and true when not known)
 // True once when the editor waits for skating to stop (the host sets its stop request).
 bool wants_skate_stop();
 bool wants_skate_start();  // 2026-12-09 (user): exit asked to start skating again (once)

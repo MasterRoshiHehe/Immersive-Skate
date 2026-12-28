@@ -1077,6 +1077,12 @@ void run(const TickIn& in) {
 
 }  // namespace
 
+bool clear_sight(const vise::Vec3& a, const vise::Vec3& b, const vise::NativeHandle& ped) {
+    vise::Vec3 at{}, n{};
+    vise::NativeHandle ent{};
+    return cast(a, b, ped, at, n, ent) != 1;
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 
 void init(const vise_host_api_v1* host, const std::wstring& ini) {

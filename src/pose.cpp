@@ -32,6 +32,7 @@
 #include "transition.hpp"  // 2026-12-09 transition timing
 
 namespace pose {
+std::atomic<bool> g_gta_body{false};   // her phone is out on the board: the whole body is the game's (set_gta_body)
 std::atomic<bool> g_upper_gta{false};  // 2026-12-10 gun aim: arms, neck, head from GTA (set_upper_gta)
 std::atomic<int> g_spine_full{3};       // 2026-12-10: SKEL_Spine<d> fully GTA's from this d (lower ones blend)
 std::atomic<bool> g_look{false};         // 2026-12-10: neck / head look at g_look_dir (model space) while aiming
@@ -178,6 +179,8 @@ struct State {
     bool kept_resent = false;      // the fallback re-send ran this ride
     blend::Start start;            // Leonida's pose at the ride's first frame, going over into Skate's
     bool start_pending = false;
+    bool start_local = false;      // this blend is seen from her, not from the world: she rolls on through it
+    bool body_gta = false;         // the hook has let go of her for set_gta_body
     uint32_t start_ms = 350;       // ini pose_start_blend_ms (0 = off)
     float tuck_arm_out = hold::kTuckArmOut;  // ini carry_tuck_arm_deg
     float arm_out = hold::kOutDeg;  // ini carry_arm_out_deg: how far the arm with the board stays off her side
@@ -944,7 +947,9 @@ void stop_skating_pose(const char* why) {
     g_s.refuse_logged = false;
     g_s.cov_logged = false;
     g_s.refuse_wait = 0;
-    if (std::exchange(g_s.end_soft, false) && g_s.end_ms && g_s.output_mode && g_s.pose_frames) {
+    const bool let_go = std::exchange(g_s.body_gta, false);  // she is the game's already: the last frame must not come back
+    if (let_go) skel::hook_fade(0);
+    if (std::exchange(g_s.end_soft, false) && !let_go && g_s.end_ms && g_s.output_mode && g_s.pose_frames) {
         skel::hook_fade(g_s.end_ms);
         g_s.end_until = GetTickCount64() + g_s.end_ms;
     } else {
@@ -1172,9 +1177,11 @@ void start_blend(const skel::Pose& p, const skel::Entity& ent, ULONGLONG now) {
         return;
     }
     blend::Xf at;
-    quat_from_axes(ent.r[0], ent.r[1], ent.r[2], at.q);
-    qnorm(at.q);
-    std::memcpy(at.t, ent.t_world, sizeof(at.t));
+    if (!g_s.start_local) {
+        quat_from_axes(ent.r[0], ent.r[1], ent.r[2], at.q);
+        qnorm(at.q);
+        std::memcpy(at.t, ent.t_world, sizeof(at.t));
+    }
     const size_t nb = g_s.total;
     g_s.start_pose.assign(nb, {});
     if (g_s.start_pending) {
@@ -1209,6 +1216,30 @@ void start_blend(const skel::Pose& p, const skel::Entity& ent, ULONGLONG now) {
     }
 }
 
+// Her phone's camera looks where she faces and at the hand Leonida's own animation holds the phone in. Skate's stance is sideways
+// and low, so arms on Skate's hips hold it out of the picture: while the phone is out nothing of her is Skate's.
+bool gta_body_tick() {
+    constexpr uint32_t kLetGoMs = 120;
+    const bool want = g_gta_body.load(std::memory_order_relaxed);
+    if (want != g_s.body_gta) {
+        g_s.body_gta = want;
+        if (want && g_s.output_mode && g_s.pose_frames) {
+            skel::hook_fade(kLetGoMs);
+        } else if (want) {
+            skel::hook_set_target(0);
+            skel::hook_clear();
+        } else {
+            skel::hook_fade(0);
+            skel::hook_clear();
+            g_s.start_pending = g_s.start_ms > 0;
+            g_s.start_local = true;
+            for (float& v : g_s.start.speed) v = 0.0f;
+        }
+        PLOG("pose: her body is %s", want ? "the game's (phone)" : "Skate's again");
+    }
+    return want;
+}
+
 void skate_tick(const TickIn& in, skel::Pose& p, bool have) {
     if (!(in.presentation_flags & 1)) {
         if (!g_s.flags_warned) {
@@ -1236,6 +1267,7 @@ void skate_tick(const TickIn& in, skel::Pose& p, bool have) {
         g_s.ride_ticks = 0;
         g_s.start.on = false;
         g_s.start_pending = g_s.start_ms > 0;
+        g_s.start_local = false;
         g_s.kept_resent = false;
         g_s.char_kept = g_s.char_set;  // decided below (model / scale / runtime handle)
     }
@@ -1389,6 +1421,7 @@ void skate_tick(const TickIn& in, skel::Pose& p, bool have) {
         g_s.next_diag = now + static_cast<ULONGLONG>(g_s.diag_secs) * 1000;
         diag_periodic(p);
     }
+    if (gta_body_tick()) return;
     start_blend(p, ent, now);
     skel::PoseFrame& f = skel::hook_back_frame();
     f.skel = p.skel;
@@ -2059,7 +2092,7 @@ bool stage_bones(const char* const* names, uint32_t n, StageBone* out, uint32_t&
     if (!skel::reread(p) || p.skel != g_s.skel || p.total != g_s.bones.size()) return false;
     skel::Entity ent{};
     if (!skel::read_entity(p, ent)) return false;
-    const bool have_target = g_s.skating_pose && g_s.rok.size() == g_s.bones.size() && g_s.rtr.size() == g_s.bones.size() * 3;
+    const bool have_target = g_s.skating_pose && !g_s.body_gta && g_s.rok.size() == g_s.bones.size() && g_s.rtr.size() == g_s.bones.size() * 3;
     for (uint32_t k = 0; k < n; ++k) {
         StageBone& o = out[k];
         o = StageBone{};
@@ -2124,7 +2157,7 @@ bool head(float at[3], float up[3]) {
     if (!skel::read_entity(p, ent)) return false;
     float q[4], t[3];
     skel::Rec r{};
-    if (g_s.skating_pose && g_s.rok.size() == g_s.bones.size() && g_s.rtr.size() == g_s.bones.size() * 3 && g_s.rok[size_t(i)]) {
+    if (g_s.skating_pose && !g_s.body_gta && g_s.rok.size() == g_s.bones.size() && g_s.rtr.size() == g_s.bones.size() * 3 && g_s.rok[size_t(i)]) {
         std::memcpy(q, &g_s.rq[size_t(i) * 4], sizeof(q));
         std::memcpy(t, &g_s.rtr[size_t(i) * 3], sizeof(t));
     } else if (g_s.bones[size_t(i)].slot >= 0 && uint32_t(g_s.bones[size_t(i)].slot) < p.slots && skel::read_rec(p.object_at(g_s.bones[size_t(i)].slot), r)) {
@@ -2220,6 +2253,7 @@ void init(const std::wstring& ini_path, const std::wstring& skate_dir, LogFn log
 
 void set_enabled(bool on) { g_s.enabled.store(on); }
 void set_upper_gta(bool on) { g_upper_gta.store(on); }
+void set_gta_body(bool on) { g_gta_body.store(on); }
 void set_spine_full(int d) { g_spine_full.store(d); }
 void set_one_arm(bool on) { g_one_arm.store(on); }
 bool body_heading(float& rad) {

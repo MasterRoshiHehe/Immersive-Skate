@@ -1,5 +1,5 @@
 // The camera rows of Leonida's D-pad down list while she rides. The game leaves its own out, because its own camera is not on
-// screen then: CAMERA (Skate's two cameras) and FIRST PERSON, drawn above the rows the game still shows (MARKERS, and
+// screen then: CINEMATIC, FIRST PERSON and CAMERA (Skate's two cameras), drawn above the rows the game still shows (MARKERS, and
 // REMOVE DESTINATION when there is one) in the same style, with the pad's button on each.
 //  - tick: publish() while the list is up. - overlay thread (hud_overlay.cpp): Painter, no natives.
 // ini [skate]: camera_rows=1.
@@ -17,7 +17,7 @@
 
 namespace camera_rows {
 
-enum class Button : uint8_t { square, circle, triangle };  // X, B, Y
+enum class Button : uint8_t { square, circle, triangle, cross };  // X, B, Y, A
 
 struct View {
     bool on = false;
@@ -28,6 +28,8 @@ struct View {
 };
 // Square like Leonida's own Camera row; with a destination set the game uses that one to remove it.
 inline Button camera_button(bool destination) { return destination ? Button::circle : Button::square; }
+
+inline Button cinematic_button(bool destination) { return destination ? Button::cross : Button::circle; }
 
 void init(bool on);
 bool enabled();

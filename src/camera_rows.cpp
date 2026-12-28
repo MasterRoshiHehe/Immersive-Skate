@@ -145,13 +145,18 @@ struct Painter::Impl {
     }
     void symbol(std::vector<float>& ink, float cx, float cy, float k, Button b, bool ps, int caps) {
         if (!ps) {
-            const wchar_t* t = b == Button::square ? L"X" : b == Button::circle ? L"B" : L"Y";
+            const wchar_t* t = b == Button::square ? L"X" : b == Button::circle ? L"B" : b == Button::cross ? L"A" : L"Y";
             SelectObject(mdc, letter);
             text(ink, letter, static_cast<int>(std::lround(cx - width(t) * .5f)), cy, static_cast<int>(caps * .74f), t);
             return;
         }
         const float line = 1.9f * k;
         if (b == Button::circle) shape(ink, cx, cy, 14 * k, [&](float x, float y) { return std::fabs(std::hypot(x, y) - 9 * k) - line; });
+        if (b == Button::cross)
+            shape(ink, cx, cy, 14 * k, [&](float x, float y) {
+                const float u = std::fabs(x + y) * .7071068f, w_ = std::fabs(x - y) * .7071068f;  // along its two strokes
+                return std::max(std::min(u, w_) - line, std::max(u, w_) - 11 * k);
+            });
         if (b == Button::square)
             shape(ink, cx, cy, 14 * k, [&](float x, float y) { return std::fabs(std::max(std::fabs(x), std::fabs(y)) - 8 * k) - line; });
         if (b == Button::triangle)
@@ -164,12 +169,12 @@ struct Painter::Impl {
     bool paint(const View& v, int cw_, int ch_) {
         const float k = std::clamp(ch_ / kHigh, .3f, 4.f);
         const int caps = std::max(8, static_cast<int>(std::lround(kCaps * k)));
-        const int nw = static_cast<int>(std::ceil(400 * k)), nh = static_cast<int>(std::ceil(kPitch * 2 * k));
+        const int nw = static_cast<int>(std::ceil(400 * k)), nh = static_cast<int>(std::ceil(kPitch * 3 * k));
         if (!ensure(nw, nh) || !fonts(caps)) return false;
         const size_t n = static_cast<size_t>(w) * h;
         std::vector<float> white(n), grey(n), ink(n);
         const float edge = 6 * k, box = kBox * k, cx = w - edge - box * .5f;
-        for (int row = 0; row < 2; ++row) {
+        for (int row = 0; row < 3; ++row) {
             const float cy = (row + .5f) * kPitch * k;
             const float r = 6 * k, half = box * .5f - r;
             shape(white, cx, cy, box * .5f, [&](float x, float y) {
@@ -178,7 +183,10 @@ struct Painter::Impl {
             });
             const float right = cx - box * .5f - kGap * k;
             SelectObject(mdc, font);
-            if (!row) {
+            if (row == 0) {
+                text(white, font, static_cast<int>(right) - width(L"CINEMATIC"), cy, caps, L"CINEMATIC");
+                symbol(ink, cx, cy, k, cinematic_button(v.destination), v.ps, caps);
+            } else if (row == 1) {
                 text(white, font, static_cast<int>(right) - width(L"FIRST PERSON"), cy, caps, L"FIRST PERSON");
                 symbol(ink, cx, cy, k, Button::triangle, v.ps, caps);
             } else {

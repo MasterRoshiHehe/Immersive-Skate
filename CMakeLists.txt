@@ -47,7 +47,7 @@ add_library(vise_skate_asi SHARED
     src/camera.cpp
     src/controls.cpp
     src/cardio.cpp          # skating counts as cardio (game training record)
-    src/waypoint.cpp        # waypoint arrow while skating (painted by the overlay thread)
+    src/waypoint.cpp        # the waypoint's route on the minimap while skating
     src/audio_out.cpp
     src/world_walls.cpp     # 0.4.0 (2026-12-08): wall quads for the host world
     src/world_fine.cpp      # 0.6.0 (2026-12-08): fine local heightfield (stairs, curbs, ramps)
@@ -218,7 +218,7 @@ if(VISE_SKATE_TESTS)
         target_include_directories(waypoint_test PRIVATE "${VISE_SDK_DIR}")
         target_compile_definitions(waypoint_test PRIVATE NOMINMAX)
         target_compile_options(waypoint_test PRIVATE /EHsc /utf-8)
-        target_link_libraries(waypoint_test PRIVATE user32 gdi32)
+        target_link_libraries(waypoint_test PRIVATE user32)
         add_test(NAME waypoint_test COMMAND waypoint_test)
     endif()
 

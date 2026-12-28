@@ -3,7 +3,6 @@
 #include "hud_overlay.hpp"
 #include "editor_mouse.hpp"
 #include "trick_hud.hpp"
-#include "waypoint.hpp"
 #include "log_panel.hpp"  // 2026-12-08: log panel (PORT.md section 25)
 #include "bake_panel.hpp"  // 2026-12-08: bake progress panel (PORT.md section 23)
 #include "collision_view.hpp"  // 0.8.5: the view's selection + projection run here (PORT.md section 27)
@@ -1530,11 +1529,6 @@ void run() {
     POINT t_pos{-1, -1};
     SIZE t_size{};
     BYTE t_alpha = 0;
-    // waypoint arrow (waypoint.cpp paints; created only while skating with a waypoint set)
-    waypoint::Painter wpaint;
-    HWND wwnd = nullptr;
-    POINT w_pos{-1, -1};
-    SIZE w_size{};
     // 2026-12-08 bake progress panel (bake_panel.cpp paints; created only while a bake runs / its result shows)
     bake_panel::Painter bpaint;
     HWND bwnd = nullptr;
@@ -1618,8 +1612,7 @@ void run() {
         const bool want_tricks = allowed && trick_hud::enabled();
         const bool want_bake = bake_panel::enabled();  // independent of the legend A/B toggle
         const bool want_logp = log_panel::enabled();
-        const bool want_way = waypoint::enabled();
-        if ((want_legend || want_view || want_tricks || want_way || want_bake || want_logp) && (!game || !IsWindow(game))) {
+        if ((want_legend || want_view || want_tricks || want_bake || want_logp) && (!game || !IsWindow(game))) {
             game = nullptr;
             if (now >= next_find) {
                 game = find_game_window(hwnd ? hwnd : vwnd);
@@ -1929,37 +1922,6 @@ void run() {
                 }
             }
         }
-        // ---- waypoint arrow (waypoint.cpp): drawing only; the tick reads the waypoint ----
-        {
-            RECT client{};
-            const char* why = want_way ? game_why(client) : "off";
-            waypoint::PaintOut wo;
-            if (why || !wpaint.frame(client.right - client.left, client.bottom - client.top, wo)) {
-                if (wwnd) {
-                    DestroyWindow(wwnd);
-                    wwnd = nullptr;
-                }
-            } else {
-                const bool fresh = !wwnd;
-                if (fresh) {
-                    wwnd = make_window(self_mod, L"vise-skate waypoint");
-                    if (!wwnd) queue_log("waypoint window: CreateWindowExW failed (error %lu)", GetLastError());
-                }
-                POINT pos{client.left + wo.pos.x, client.top + wo.pos.y};
-                if (wwnd && (fresh || wo.repainted || pos.x != w_pos.x || pos.y != w_pos.y || wo.size.cx != w_size.cx ||
-                             wo.size.cy != w_size.cy)) {
-                    POINT src{0, 0};
-                    BLENDFUNCTION bf{AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
-                    if (UpdateLayeredWindow(wwnd, gdi.screen, &pos, &wo.size, wo.dc, &src, 0, &bf, ULW_ALPHA)) {
-                        w_pos = pos;
-                        w_size = wo.size;
-                    }
-                    if (fresh)
-                        SetWindowPos(wwnd, HWND_TOPMOST, 0, 0, 0, 0,
-                                     SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
-                }
-            }
-        }
         // ---- bake progress panel (bake_panel.cpp): drawing only; the tick publishes the state ----
         {
             RECT client{};
@@ -2038,7 +2000,7 @@ void run() {
             }
         }
         // 2026-12-09 cardstyle: + a visible frame still in its show delay, so the fade starts on time
-        wait_ms = (hwnd || vwnd || twnd || wwnd || bwnd || lwnd || (want_legend && now - pub <= kStaleMs)) ? 15 : 50;
+        wait_ms = (hwnd || vwnd || twnd || bwnd || lwnd || (want_legend && now - pub <= kStaleMs)) ? 15 : 50;
         LARGE_INTEGER t1;
         QueryPerformanceCounter(&t1);
         s.thr_qpc.fetch_add(static_cast<uint64_t>(t1.QuadPart - t0.QuadPart));
@@ -2048,8 +2010,6 @@ void run() {
     if (hwnd) DestroyWindow(hwnd);
     if (twnd) DestroyWindow(twnd);
     tpaint.release();
-    if (wwnd) DestroyWindow(wwnd);
-    wpaint.release();
     if (bwnd) DestroyWindow(bwnd);
     bpaint.release();
     if (lwnd) DestroyWindow(lwnd);

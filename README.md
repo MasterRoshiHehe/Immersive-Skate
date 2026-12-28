@@ -37,7 +37,7 @@ What changed in each round: [CHANGELOG.md](CHANGELOG.md). Every button and setti
 | What | Version |
 |---|---|
 | Leonida, Xbox Series version, running on PC through a runtime | **1.0.2.1** |
-| [VISE](https://github.com/letilav0/VISE) in that runtime | **1.0.0** is what this was played on. Newer ones are not tried |
+| [VISE](https://github.com/letilav0/VISE) in that runtime | played on **1.0.0**. **1.2.0** loads it without errors |
 | [vise-skate](https://github.com/xdyujx/vise-skate/releases/tag/v0.15.1), installed with its own setup | **0.15.1** |
 | Skate 3 for Xbox 360, as an ISO of your own disc | for that setup |
 | [phone-kit](https://github.com/dazacode/phone-kit) | **0.3.0**, for the Skate app |

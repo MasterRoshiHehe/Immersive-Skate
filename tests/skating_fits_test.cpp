@@ -202,8 +202,9 @@ int main() {
         };
         // 2026-12-25: a kickflip onto a ledge at 8.7 m/s, half a second of 5-0, and she stood on Leonida's feet
         CK(Ride().go(60, {2, -8.4f, 0}).grind().go(10, {1, -5, 0}).foot(false).go(1, {1, -4, 0}).foot(true).go(3, {0, -2, 0}).got == Why::ran_out);
-        CK(Ride().go(60, {8, 0, 0}).grind().go(20, {2, 0, 0}).foot(true).go(5, {1, 0, 0}).got == Why::none);  // a grind that ran out of speed
-        CK(Ride().go(60, {3, 0, 0}).foot(true).go(5, {2, 0, 0}).got == Why::none);  // slow: she keeps her feet
+        CK(Ride().go(60, {8, 0, 0}).grind().go(20, {1, 0, 0}).foot(true).go(5, {1, 0, 0}).got == Why::none);  // a grind that ran out of speed
+        CK(Ride().go(60, {3, 0, 0}).foot(true).go(5, {2, 0, 0}).got == Why::ran_out && Ride().go(60, {1.5f, 0, 0}).foot(true).go(5, {1, 0, 0}).got == Why::none);
+        CK(fall::run_out_ms(3) == 1370 && fall::run_out_ms(5.7f) == 2620 && fall::run_out_ms(8.7f) == 1550);
         { Ride r; r.go(60, {8, 0, 0}); r.in.asked = true; r.go(2, {8, 0, 0}); r.in.asked = false; r.go(8, {8, 0, 0}); CK(r.foot(true).go(9, {6, 0, 0}).got == Why::none); }  // Triangle
         CK(Ride().go(60, {8, 0, 0}).foot(false).go(30, {4, 0, 0}).foot(true).go(5, {1, 0, 0}).got == Why::none);  // put down later
         CK(Ride().foot(true).go(50, {6, 0, 0}).got == Why::none);  // never rode

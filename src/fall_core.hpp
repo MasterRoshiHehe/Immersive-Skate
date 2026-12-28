@@ -144,6 +144,11 @@ private:
     }
 };
 
+// How long Skate's own run-out takes, by the speed she comes off at: it has three (SS_RUNOUT_GROUND, measured with Skate's
+// own runtime and data: 82, 157 and 93 ticks), after that she runs or walks on.
+constexpr float kRunOutFrom = 2.0f;
+inline uint64_t run_out_ms(float mps) { return mps < 4.6f ? 1370 : mps < 6.8f ? 2620 : 1550; }
+
 // Falls Skate does not call one, so its own wipeout never comes: it lets her run a bail out on her feet at any speed
 // (the board goes its own way, nobody pressed the button), or something stops the board dead and she stays on it.
 struct Uncalled {
@@ -179,7 +184,7 @@ struct Uncalled {
             if (!in.loose) return Why::none;
             boarded = 0;
             before = ride_top.top(in.t, 300);  // the end of a long grind may be a slow one
-            return before >= from ? Why::ran_out : Why::none;
+            return before >= kRunOutFrom ? Why::ran_out : Why::none;
         }
         if (!in.on_board) return boarded = 0, forget(), Why::none;
         boarded = in.t;

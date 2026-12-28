@@ -181,8 +181,9 @@ She is thrown with the speed from just before the impact, not with what the obst
 over something hip-high a bit less and up, into a wall only a little (`gta_falls_carry=0` = as before,
 `gta_falls_spin=0` = without the tumble).
 
-She also falls when Skate would let her run a bail out on her feet, and when a wall, a curb or a small object stops the
-board dead, from 4.5 m/s (16 km/h) on: `gta_falls_from_mps`, or `gta_falls_uncalled=0` for only Skate's own falls.
+She also falls when a wall, a curb or a small object stops the board dead, from 4.5 m/s (16 km/h) on:
+`gta_falls_from_mps`, or `gta_falls_uncalled=0` for only Skate's own falls. A bail Skate lets her run out on her feet plays
+Skate's run-out to the end (1.4 to 2.6 seconds), then she is Leonida's; `gta_falls_run_out=1` makes it a ragdoll fall instead.
 
 ### pushing, stamina and sweat
 

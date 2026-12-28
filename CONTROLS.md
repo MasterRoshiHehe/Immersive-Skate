@@ -172,6 +172,10 @@ ini: `gta_falls=0` for Skate 3's falls, `gta_falls_health=0` for no health loss 
 `gta_falls_cap=0` for Leonida's full damage in every fall. Otherwise only a crash at 8 m/s (29 km/h) or faster keeps it
 (`gta_falls_hard_mps`), and an ordinary fall is held to the same 2 to 8 %.
 
+She is thrown with the speed from just before the impact, not with what the obstacle left of it: over a curb in full,
+over something hip-high a bit less and up, into a wall only a little (`gta_falls_carry=0` = as before,
+`gta_falls_spin=0` = without the tumble).
+
 Switch with the skate menu > **Settings**, first row **Fall mode**, press **A**. The mode you start with is set in
 the ini (`wipeouts`).
 
@@ -390,10 +394,13 @@ worth changing:
 | `wipeouts` | `forgiving` | Fall mode at start: `normal`, `forgiving` or `off` |
 | `wipeouts_forgiving` | `3,5,6,8,11,19` | Which fall reasons `forgiving` ignores |
 | `carry_arm_out_deg` | `14` | Walking with the board under the arm (left for regular, right for goofy): how far that arm stays off the side |
+| `carry_tuck` | `1` | While she needs her hands (phone, food, drink, a door) the board goes up under her arm, nose up. `0`: it stays in the hand |
+| `carry_tuck_nose_deg`, `carry_tuck_out_cm`, `carry_tuck_arm_deg` | `28`, `0`, `26` | Up there: how far the nose points up, further out from her ribs, how far the arm stays off them |
 | `skate_throw` | `1` | Walking: dropping and throwing the board plays Skate 3's own move on the upper body, Leonida keeps the legs. `0`: the older clips |
 | `skate_jump` | `1` | Jumping with the board in hand takes off as high and fast as Skate 3's jump; vaults, climbs and ledges stay Leonida's. `0`: Leonida's jump |
 | `skate_jump_height` | `0` | Height of that jump in metres; `0`: Skate 3's own |
 | `skate_jump_stretch` | `1` | Leonida's jump animation is slowed to last as long as that jump. `0`: at its own speed |
+| `step_on` | `1` | Y on the ground puts the board down and steps on, also from a run; then she is back at her running speed. In the air it is Skate 3's caveman. `0`: the running leap on the ground too |
 | `dpad_game` | `1` | On the board the D-pad (without LB) is Leonida's. `0`: only down (HUD) |
 | `gta_walk` | `1` | `1`: off the board you walk as in Leonida, board in hand. `0`: Skate 3's own walking |
 | `lifecycle` | `1` | `1`: start on foot with the board in hand (press Y). `0`: start on the board |

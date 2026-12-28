@@ -103,8 +103,10 @@ struct Hold {
     bool skate = false;    // Skate, running without her, drops or throws the board: its spine and arms on hers
     float board[3] = {};   // Skate's board, world: which hand Skate has it in
     int skate_side = -1;   // the hand it has to be
+    bool tuck = false;     // the board is up between her upper arm and her ribs: forearm and hand are Leonida's
 };
 void set_hold(const Hold& h);
+float hands_low();  // hold::hangs() of the higher hand in Leonida's own animation, while an arm holds the board; NaN = not known
 bool can_play_skate();  // Hold::skate would work
 void start_moving(float x, float y, float z);  // the next start: how fast she moves in Leonida, m/s
 void start_drift(float out[3]);  // how far the start's movement has the body off its place now, world

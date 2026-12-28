@@ -857,6 +857,15 @@ bool set_velocity(const vise::NativeHandle& h, const vise::Vec3& v) {
     return nat(nh::SET_ENTITY_VELOCITY, c, "SET_ENTITY_VELOCITY");
 }
 
+// rad/s about the world's axes. The game's handler is SET_ENTITY_VELOCITY's twin: same lookups, nothing for a gone entity.
+bool set_spin(const vise::NativeHandle& h, const vise::Vec3& w) {
+    if (!finite3(w)) return false;
+    vise::NativeCall c;
+    c.push_handle(h);
+    c.push_vec3(w);
+    return nat(0x6C024422F1CAC1EAull, c, "SET_ENTITY_ANGULAR_VELOCITY");
+}
+
 vise::Vec3 velocity(const vise::NativeHandle& h) {
     vise::NativeCall c;
     c.push_handle(h);

@@ -61,16 +61,30 @@ struct Skate {
 // Skate starts her on foot with the board in hand; its own mount (Y) puts her on it.
 struct Mount {
     static constexpr uint64_t kPressMs = 100, kAgainMs = 350, kRetryMs = 1000, kGiveUpMs = 4000;
+    // Step on (Skate's StepIntoMount: board down, dragged along, foot on it): only while she goes from standing to
+    // walking. So she stands, then the stick is pushed, then Y. Measured with Skate's own runtime and data: standing from
+    // 4 ticks on, Y 12 to 50 ticks after the stick at 0.4.
+    static constexpr uint64_t kStandMs = 100, kWalkMs = 350;
     enum class Do { nothing, wait, press, done, failed };  // wait / press: the pad is ours
     bool on = false;
     uint64_t since = 0, pressed = 0;
     int presses = 0;
-    void begin(uint64_t now) { *this = {true, now, 0, 0}; }
+    bool step = false;        // step on instead of the running jump
+    uint64_t stood = 0;       // standing since
+    bool push = false;        // the stick has to be pushed forward now
+    void begin(uint64_t now, bool step_on = false) { *this = {true, now, 0, 0, step_on}; }
     void cancel() { *this = {}; }
     Do tick(const Skate& s, uint64_t now) {
         if (!on) return Do::nothing;
         if (s.riding) return on = false, Do::done;
         if (now - since >= kGiveUpMs) return cancel(), Do::failed;
+        push = false;
+        if (step && !s.standing && !stood) return Do::wait;
+        if (step) {
+            if (!stood) stood = now ? now : 1;
+            push = now - stood >= kStandMs && (!pressed || now - pressed < kPressMs);
+            if (now - stood < kStandMs + kWalkMs) return Do::wait;
+        }
         if (pressed && now - pressed < kPressMs) return Do::press;
         // Skate does not take a press in the first moments after it was started: again soon, until the board goes down
         if (s.standing && (!pressed || now - pressed >= (s.down ? kRetryMs : kAgainMs)))

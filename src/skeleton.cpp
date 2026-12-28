@@ -1793,6 +1793,20 @@ void refresh_table(uintptr_t idx, uint32_t total) {
 // weight < 1 (getting off the board): only that much of ours, the rest is the game's own.
 std::atomic<uint64_t> g_fade_at{0};
 std::atomic<uint32_t> g_fade_ms{0};
+// The game's own rotations of the watched bones, before ours go over them. Written by the hook under `reading`.
+struct OwnPose {
+    std::atomic<uint32_t> turn{0};  // odd = being written
+    std::atomic<float> q[4]{};
+    std::atomic<uint64_t> at{0};
+    float ours[4] = {};             // what we left there: seen again = the same frame a second time
+} g_own_pose[kWatched];
+void watch_note(OwnPose& w, const float* q) {
+    if (std::memcmp(q, w.ours, sizeof(w.ours)) == 0) return;
+    w.turn.fetch_add(1, std::memory_order_acq_rel);
+    for (int k = 0; k < 4; ++k) w.q[k].store(q[k], std::memory_order_relaxed);
+    w.turn.fetch_add(1, std::memory_order_release);
+    w.at.store(GetTickCount64(), std::memory_order_release);
+}
 bool inject(uintptr_t S, uintptr_t src, uintptr_t idx, const PoseFrame& f, uint32_t limit_bytes = 0,
             uint32_t* clipped = nullptr, float weight = 1.0f) {
     uint32_t total = 0;
@@ -1852,8 +1866,13 @@ bool inject(uintptr_t S, uintptr_t src, uintptr_t idx, const PoseFrame& f, uint3
             else {
                 if (bind) ++cat[kInjBind];  // counted, and written
                 const float share = weight * e.w;
-                if (share < 1.0f && !bind) blend::nlerp(tq, e.lq, share, tq);
+                OwnPose* const seen = e.watch >= 0 && e.watch < kWatched && !limit_bytes ? &g_own_pose[e.watch] : nullptr;
+                if (seen && !bind) watch_note(*seen, tq);
+                if (share <= 0.0f) {
+                    // only looked at
+                } else if (share < 1.0f && !bind) blend::nlerp(tq, e.lq, share, tq);
                 else for (int k = 0; k < 4; ++k) tq[k] = e.lq[k];
+                if (seen && share > 0.0f) std::memcpy(seen->ours, tq, sizeof(seen->ours));
                 ++cat[kInjOk];
                 ++done;
             }
@@ -2320,6 +2339,24 @@ void slow_end(uint32_t ms) {
 bool slow_on() { return g_slow.from.load() && !g_slow.end_at.load(); }
 uintptr_t hook_target() { return g_h.skel.load(); }
 
+bool watched(int k, float q[4]) {
+    if (k < 0 || k >= kWatched) return false;
+    OwnPose& w = g_own_pose[k];
+    const uint64_t at = w.at.load(std::memory_order_acquire);
+    if (!at || GetTickCount64() - at > 200) return false;
+    for (int tries = 0; tries < 4; ++tries) {
+        const uint32_t t = w.turn.load(std::memory_order_acquire);
+        for (int c = 0; c < 4; ++c) q[c] = w.q[c].load(std::memory_order_relaxed);
+        std::atomic_thread_fence(std::memory_order_acquire);
+        if (!(t & 1) && w.turn.load(std::memory_order_relaxed) == t) {
+            const float n = std::sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
+            if (!(n > 0.5f)) return false;
+            for (int c = 0; c < 4; ++c) q[c] /= n;
+            return true;
+        }
+    }
+    return false;
+}
 PoseFrame& hook_back_frame() {
     PoseFrame& f = g_h.frames[g_h.back];
     f.inject_only = false;

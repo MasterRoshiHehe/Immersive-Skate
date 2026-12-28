@@ -134,6 +134,7 @@ struct PoseEntry {
     uint8_t mode = kPoseFollow;
     uint8_t inject = 0;        // 0.7.2 pose_mode=output: write lq/lt into the anim output before the writer runs; 2 = lq only
     int16_t bone = -1;         // global bone index (row of the writer's index table)
+    int8_t watch = -1;         // 0..kWatched-1: keep the game's own local rotation for watched()
     float w = 1.0f;            // injection: our share, the rest stays the game's
     float q[4] = {0, 0, 0, 1};
     float t[3] = {};
@@ -187,6 +188,8 @@ void slow_begin(uint64_t from, float rate);
 void slow_end(uint32_t ms);
 bool slow_on();
 uintptr_t hook_target();
+constexpr int kWatched = 6;
+bool watched(int k, float q[4]);  // the game's own rotation of that bone in its last frame; false = none for 200 ms
 PoseFrame& hook_back_frame();         // tick only
 void hook_publish();                  // tick only
 void hook_clear();                    // publish an empty frame

@@ -246,6 +246,7 @@ struct Cfg {
     // Fixed hand attach fallback for every model with a per-model grip point (1, default); 0 = only the skateboard,
     // other models hidden instead (as before). ini board_attach_all.
     bool attach_all = true;
+    float tuck_nose_up = hold::kTuckNoseUp, tuck_out = 0;  // ini carry_tuck_nose_deg, carry_tuck_out_cm
     // Skate hides a released board more than 30 m away (possession 3: its physics moved 1000 m off the player until
     // the trigger / Y fetch). 1 (default) = the GTA entity stays where it was; 0 = it follows the runtime (gone). ini
     // board_hidden_stay.
@@ -361,6 +362,7 @@ struct State {
     bool life_ok = false;   // in_hand() read the runtime's lifecycle state this tick (phase / possession current)
     float offset[3] = {};         // the drawn board against Skate's (ride mode only)
     int hand = hold::left;        // carry: the hand that holds it (hold::Side)
+    bool tucked = false;          // carry: up between that arm and her ribs, she needs her hands
     // the board goes over to where it now belongs instead of jumping there; the start is kept relative to her
     ULONGLONG glide_t0 = 0;
     vise::Vec3 glide_from{};
@@ -1696,6 +1698,8 @@ void init(const vise_host_api_v1* host, const std::wstring& ini) {
     s.cfg.hand_rule.store(num(L"board_in_hand_rule", 1) != 0 ? 1 : 0);
     s.cfg.carry_all = num(L"board_carry_all", 1) != 0;
     s.cfg.attach_all = num(L"board_attach_all", 1) != 0;
+    s.cfg.tuck_nose_up = std::clamp(static_cast<float>(num(L"carry_tuck_nose_deg", hold::kTuckNoseUp)), -30.0f, 80.0f);
+    s.cfg.tuck_out = std::clamp(static_cast<float>(num(L"carry_tuck_out_cm", 0)), -10.0f, 20.0f) * 0.01f;
     s.cfg.hidden_stay = num(L"board_hidden_stay", 1) != 0;
     BLOGI("boardhand: in hand = %s; carry %s; hand attach fallback %s; a board Skate hides (> 30 m) %s",
           s.cfg.hand_rule.load() ? "possession held only (dropped / thrown boards stay free until LT / RT or Y fetches "
@@ -1764,7 +1768,7 @@ constexpr float kGripModel[3] = {kDeckCentre[0], -0.085f, kDeckCentre[2] + 0.25f
 constexpr float kBoxLo[3] = {kDeckCentre[0] - 0.13f, -0.1257f, kDeckCentre[2] - 0.41f};
 constexpr float kBoxHi[3] = {kDeckCentre[0] + 0.13f, -0.034f, kDeckCentre[2] + 0.41f};
 constexpr float kR2D = 180.0f / kPi;
-constexpr int kHandBone[2] = {34606, 22798}, kPalmBones[2] = {37709, 7966};  // SKEL_ / PH_, left and right
+constexpr int kHandBone[2] = {34606, 22798};  // SKEL_, left and right
 constexpr float kDeckHalf = 0.108f, kDeckUnder = -0.0464f;                   // half the deck's width; its underside, model y
 
 vise::Vec3 sub(const vise::Vec3& a, const vise::Vec3& b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
@@ -1908,11 +1912,21 @@ M3 fix_m3() {
     return f;
 }
 
-// Under her arm (hold_core.hpp): the entity in the hand bone's frame, metres.
-void under_arm(int hand, float scale, M3& rel, vise::Vec3& off) {
+int carry_bone() { return S().tucked ? hold::kChestBone : kHandBone[S().hand]; }
+// In her hand, or up under her arm (hold_core.hpp): the entity in that bone's frame, metres.
+void carried_at(int hand, float scale, M3& rel, vise::Vec3& off) {
     const State& s = S();
     const ModelDef& md = cur_model();
     const M3 fx = fix_m3();
+    if (s.tucked) {
+        float at[3];
+        M3 side{};
+        hold::tuck(hand, s.cfg.tuck_nose_up, s.cfg.tuck_out, scale, side.m, at);
+        rel = mul(side, fx);
+        const vise::Vec3 r = apply(rel, md.deck);
+        off = {at[0] - r.x, at[1] - r.y, at[2] - r.z};
+        return;
+    }
     float at[3], half = kDeckHalf, under = 0;
     M3 side{};
     hold::grip(hand, side.m, at, scale);
@@ -1979,7 +1993,7 @@ void hand_attach(const SvOutput* out) {
     const vise::NativeHandle ped = player_ped();
     if (!ped.valid()) return;
     const bool carried = s.want == Mode::carry;
-    const int hand_id = carried ? kHandBone[s.hand] : s.cfg.hand_bone;
+    const int hand_id = carried ? carry_bone() : s.cfg.hand_bone;
     const int32_t bone = bone_index(ped, hand_id);
     if (bone < 0) {
         BLOGW("in hand: GET_PED_BONE_INDEX(player, %d) = %d: no such bone, board hidden instead", hand_id, bone);
@@ -2013,10 +2027,10 @@ void hand_attach(const SvOutput* out) {
     if (!s.cfg.hand_off_auto) off = {s.cfg.hand_off[0], s.cfg.hand_off[1], s.cfg.hand_off[2]};
     if (!s.cfg.hand_rot_auto) rot_rad = {s.cfg.hand_rot[0] * d2r, s.cfg.hand_rot[1] * d2r, s.cfg.hand_rot[2] * d2r};
     if (carried) {
-        under_arm(s.hand, hf.scale, rel, off);
+        carried_at(s.hand, hf.scale, rel, off);
         off = scl(off, 1.0f / hf.scale);  // the game scales it with her
         rot_rad = euler_yxz(rel);
-        how = s.hand == hold::right ? "under the right arm" : "under the left arm";
+        how = s.tucked ? "clamped under her arm" : s.hand == hold::right ? "in the right hand" : "in the left hand";
     }
     vise::NativeCall c;
     c.push_handle(s.ent);
@@ -2077,10 +2091,10 @@ void hand_readback(const SvOutput* out) {
     float gm[3];
     grip_model(gm);  // 2026-12-09 boardhand: per model
     if (carried) {  // against the hand as it is now
-        const HandFrame hf = hand_frame(ped, kHandBone[s.hand]);
+        const HandFrame hf = hand_frame(ped, carry_bone());
         M3 rel{};
         vise::Vec3 off{};
-        under_arm(s.hand, hf.scale, rel, off);
+        carried_at(s.hand, hf.scale, rel, off);
         const M3 h = axes_m3(hf), w = mul(mul(h, rel), transpose(fix_m3()));
         std::memcpy(s.attach_w, w.m, sizeof(s.attach_w));
         const float o[3] = {off.x, off.y, off.z};
@@ -2088,8 +2102,8 @@ void hand_readback(const SvOutput* out) {
         palm = {hf.o.x + d.x, hf.o.y + d.y, hf.o.z + d.z};
         gm[0] = gm[1] = gm[2] = 0;
         const vise::Vec3 deck = col(w.m, 1), nose = col(w.m, 2);
-        BLOGI("in hand: the %s hand is %.2f m above her middle; the board's side looks %.0f deg up, its nose %.0f deg up",
-              s.hand == hold::right ? "right" : "left", hf.o.z - ent_coords(ped).z, std::asin(std::clamp(deck.z, -1.0f, 1.0f)) * kR2D,
+        BLOGI("in hand: %s, that bone is %.2f m above her middle; the board's side looks %.0f deg up, its nose %.0f deg up",
+              s.tucked ? "clamped under her arm" : s.hand == hold::right ? "right hand" : "left hand", hf.o.z - ent_coords(ped).z, std::asin(std::clamp(deck.z, -1.0f, 1.0f)) * kR2D,
               std::asin(std::clamp(nose.z, -1.0f, 1.0f)) * kR2D);
     }
     const vise::Vec3 grip = ent_offset(s.ent, {gm[0], gm[1], gm[2]});
@@ -2253,13 +2267,19 @@ void carry(int hand, bool fly) {
     if (fly) glide_begin();
     if (s.attached) hand_detach("into the other hand");
     s.hand = hand == hold::right ? hold::right : hold::left;
+    s.tucked = false;
     begin(Mode::carry);
     BLOGI("carry: board '%s' %s her %s hand (GTA's own walking)", kModels[s.sel].id, s.glide_t0 ? "goes into" : "in",
           s.hand == hold::right ? "right" : "left");
 }
-float palm_height(int hand) {
-    const vise::NativeHandle ped = player_ped();
-    return bone_coords(ped, kPalmBones[hand == hold::right ? 1 : 0], {0, 0, 0}).z - ent_coords(ped).z;
+void tuck(bool on) {
+    State& s = S();
+    if (on == s.tucked || s.want != Mode::carry || s.st != St::live) return;
+    if (on && !hand_frame(player_ped(), hold::kChestBone).ok) return;
+    glide_begin();
+    if (s.attached) hand_detach(on ? "up under her arm" : "back into her hand");
+    s.tucked = on;
+    s.hand_check = 0;
 }
 
 // Mode::carry, every tick: attached to the hand, which Leonida's animation (and pose::set_hold) moves.
@@ -2272,11 +2292,11 @@ const char* carry_hand_tick(ULONGLONG now) {
         return "carried, hidden";
     }
     if (s.glide_t0) {
-        const HandFrame hf = hand_frame(ped, kHandBone[s.hand]);
+        const HandFrame hf = hand_frame(ped, carry_bone());
         if (hf.ok) {
             M3 rel{};
             vise::Vec3 off{};
-            under_arm(s.hand, hf.scale, rel, off);
+            carried_at(s.hand, hf.scale, rel, off);
             const M3 h = axes_m3(hf), w = mul(h, rel);
             const float o[3] = {off.x, off.y, off.z};
             const vise::Vec3 d = apply(h, o);
@@ -2285,7 +2305,7 @@ const char* carry_hand_tick(ULONGLONG now) {
             std::memcpy(s.target_w, w.m, sizeof(s.target_w));
             s.have_target = true;
             place();
-            if (s.glide_t0) return "on its way to her hand";
+            if (s.glide_t0) return s.tucked ? "on its way up under her arm" : "on its way to her hand";
         }
         s.glide_t0 = 0;
     }

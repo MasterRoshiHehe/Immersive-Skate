@@ -106,6 +106,80 @@ inline void grip(int side, float rel[3][3], float at[3], float scale) {
 // Which long edge is the lower one: +1 = the board's +x.
 inline float lower_edge(int side) { return side == right ? 1.0f : -1.0f; }
 
+// ---- both hands free: the board clamped between her upper arm and her ribs ----
+// SKEL_Spine5 [static, skeleton.json]: x = up (10 degrees forward), y = forward, z = her left.
+constexpr int kChestBone = 14415;
+constexpr float kTuckNoseUp = 28.0f, kTuckNoseOut = 12.0f, kTuckLean = 6.0f;                  // deg; out = clear of her chest
+constexpr float kTuckSide = 0.152f, kTuckDown = 0.152f, kTuckAhead = 0.052f;                  // the deck's middle from that bone / m
+constexpr float kTuckArmOut = 26.0f, kTuckArmShare = 0.85f;                                   // the arm comes down over the deck
+// The board's axes in the chest bone (columns) and where the middle of its grip side lies. The grip side is to her, the
+// arm lies across the underside between the trucks. out_m: further off her side.
+inline void tuck(int side, float nose_up, float out_m, float scale, float rel[3][3], float at[3]) {
+    const float up[3] = {0.985f, -0.174f, 0}, f[3] = {0.174f, 0.985f, 0}, o[3] = {0, 0, side == right ? -1.0f : 1.0f};
+    const float a = nose_up * kRad, y = kTuckNoseOut * kRad, l = kTuckLean * kRad;
+    float n[3], u[3], x[3];
+    for (int k = 0; k < 3; ++k) n[k] = (f[k] * std::cos(y) + o[k] * std::sin(y)) * std::cos(a) + up[k] * std::sin(a);
+    for (int k = 0; k < 3; ++k) u[k] = -o[k] * std::cos(l) - up[k] * std::sin(l);
+    unit(n);
+    const float d = dot(u, n);
+    for (int k = 0; k < 3; ++k) u[k] -= n[k] * d;
+    unit(u);
+    cross(u, n, x);
+    for (int k = 0; k < 3; ++k) {
+        rel[k][0] = x[k], rel[k][1] = u[k], rel[k][2] = n[k];
+        at[k] = (o[k] * kTuckSide - up[k] * kTuckDown + f[k] * kTuckAhead) * scale + o[k] * out_m;
+    }
+}
+
+// How far Leonida's own pose has a hand hanging below its shoulder, as a share of the arm: 1 = straight down, under 0 = above
+// it. u, f: upper arm and forearm under their parents; l1, l2: the forearm's and the hand's place in theirs.
+inline float hangs(const float* clav, const float* u, const float* f, const float* l1, const float* l2) {
+    float w[4], a[3], b[3];
+    blend::mul(clav, u, w), blend::rotate(w, l1, a);
+    blend::mul(w, f, w), blend::rotate(w, l2, b);
+    return -(a[2] + b[2]) / std::max(1e-3f, std::sqrt(dot(l1, l1)) + std::sqrt(dot(l2, l2)));
+}
+
+// The upper arm stays where the board needs it, the hand goes where Leonida has it, as near as the arm reaches: all three
+// under their parents. g = Leonida's own, o = the result.
+inline bool reach(const Arm& g, const float* upper, const float* l1, const float* l2, Arm& o) {
+    float gf[4], gh[4], a[3], b[3], e[3], to[3], from[3], turn[4], nf[4], c[4];
+    blend::mul(g.upper, g.fore, gf), blend::mul(gf, g.hand, gh);
+    blend::rotate(g.upper, l1, a), blend::rotate(gf, l2, b), blend::rotate(upper, l1, e);
+    for (int k = 0; k < 3; ++k) from[k] = b[k], to[k] = a[k] + b[k] - e[k];
+    if (!unit(from) || !unit(to)) return false;
+    const float d = dot(from, to);
+    if (d < -0.98f) return false;
+    cross(from, to, turn);
+    turn[3] = 1.0f + d;
+    const float n = std::sqrt(dot(turn, turn) + turn[3] * turn[3]);
+    for (float& v : turn) v /= n;
+    blend::mul(turn, gf, nf);
+    std::memcpy(o.upper, upper, sizeof(o.upper));
+    blend::conj(upper, c), blend::mul(c, nf, o.fore);
+    blend::conj(nf, c), blend::mul(c, gh, o.hand);
+    return true;
+}
+
+// Does she need her hands? `sure`: the game says so (phone, something to eat or drink, a door); `low`: the higher of her two
+// hands (hangs()), NaN = not known. In a run her hands are up anyway.
+struct Busy {
+    static constexpr uint64_t kSeenMs = 250, kFreeMs = 700;
+    static constexpr float kUp = 0.62f, kUpRunning = 0.15f, kDown = 0.70f, kRunMps = 2.4f;
+    bool on = false;
+    uint64_t up_since = 0, last = 0;
+    bool tick(bool sure, float low, float mps, uint64_t now) {
+        const float line = mps > kRunMps ? kUpRunning : on ? kDown : kUp;
+        const bool up = low < line;  // false for NaN
+        if (!up) up_since = 0;
+        else if (!up_since) up_since = now;
+        if (sure || (up && (on || now - up_since >= kSeenMs))) on = true, last = now;
+        else if (on && now - last >= kFreeMs) on = false;
+        return on;
+    }
+    void reset() { *this = {}; }
+};
+
 // An underarm throw: back, forward, home.
 constexpr uint64_t kThrowMs = 700, kThrowLetGo = 290;
 inline float throw_swing(uint64_t ms) {

@@ -141,6 +141,46 @@ int main() {
     CK(skater::load(file, 1, r) && r.trucks == 10);
     DeleteFileW(file.c_str());
 
+    {  // the speed from before the impact
+        fall::Before h;
+        fall::Vel v, w;
+        CK(!h.get(1000, 0, v));
+        const auto ride = [&](uint64_t t0, int n, float x, float y, float deg_s) {
+            for (int i = 0; i < n; ++i) {
+                const float a = deg_s * 0.0174533f * i * 0.033f / 2;
+                h.add({x, y, 0}, t0 + i * 33, {0, 0, std::sin(a), std::cos(a)});
+            }
+        };
+        ride(1000, 30, 7, 0, 0), h.add({3, 0, 0}, 1990), h.add({0.3f, 0, -0.3f}, 2023);
+        CK(h.get(2023, 0, v, &w) && v.x == 7 && std::fabs(w.z) < 0.01f);
+        CK(!h.get(2023, 2100, v));  // another ride's
+        CK(!h.get(4000, 0, v));     // long ago
+        ride(5000, 30, 0, 6, 180), h.add({0, 1, 0}, 5990);
+        CK(h.get(5990, 0, v, &w) && v.y == 6 && std::fabs(w.z - 3.14f) < 0.1f && std::fabs(w.x) < 0.01f);
+        for (int i = 0; i < 40; ++i) h.add({8 - i * 0.12f, 0, 0}, 9000 + i * 33);  // braking at 3.6 m/s2
+        CK(h.get(9000 + 39 * 33, 0, v) && v.x < 5.6f && v.x > 3);
+
+        using fall::Ahead;
+        fall::Throw t = fall::thrown({0.3f, 0, -0.3f}, {7, 0, 0}, {}, Ahead::clear, {});
+        CK(t.carried && t.vel.x == 7 && t.vel.z == -0.3f && t.spin.y > 2.9f && t.spin.y < 3.1f && t.spin.x == 0);  // +y: over the front, going +x
+        t = fall::thrown({0, 1, 0}, {0, 8, 0}, {}, Ahead::low, {});
+        CK(t.vel.y > 6.7f && t.vel.y < 6.9f && t.vel.z > 2.3f && t.vel.z <= 2.5f && t.spin.x < -2);
+        t = fall::thrown({0, 0, 0}, {8, 0, 0}, {}, Ahead::wall, {-1, 0, 0});
+        CK(t.vel.x > 2.3f && t.vel.x < 2.5f && t.vel.z == 0 && t.spin.y == 0);
+        t = fall::thrown({1, 4, 0}, {5, 5, 0}, {}, Ahead::wall, {-1, 0, 0});  // a glancing hit: along the wall in full
+        CK(t.vel.y == 5 && t.vel.x > 1.4f && t.vel.x < 1.6f);
+        t = fall::thrown({0, 0, 0}, {8, 0, 0}, {}, Ahead::wall, {});
+        CK(t.vel.x > 2.3f && t.vel.x < 2.5f);
+        t = fall::thrown({6, 0, -5}, {6.5f, 0, 0}, {}, Ahead::clear, {});
+        CK(!t.carried && t.vel.x == 6 && t.vel.z == -5 && t.spin.y == 0);  // no impact: as it was
+        t = fall::thrown({9, 0, 1}, {3, 0, 0}, {}, Ahead::clear, {});
+        CK(!t.carried && t.vel.x == 9);  // a car hit her: faster than before
+        t = fall::thrown({5, 0, 0}, {5, 0, 0}, {0, 0, 9}, Ahead::clear, {});
+        CK(!t.carried && t.spin.z > 4.4f && t.spin.z < 4.6f);  // bailed out of a spin
+        t = fall::thrown({0, 0, 0}, {9, 0, 0}, {0, 0, 4}, Ahead::clear, {});
+        CK(std::sqrt(t.spin.x * t.spin.x + t.spin.y * t.spin.y + t.spin.z * t.spin.z) < 4.6f && t.spin.z > 2);
+    }
+
     std::printf("failures %d\n", fails);
     return fails;
 }

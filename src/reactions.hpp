@@ -83,6 +83,7 @@ bool request_ragdoll(const vise::NativeHandle& ped, uint32_t type, int32_t min_m
 bool is_ragdoll(const vise::NativeHandle& ped);
 bool getting_up(const vise::NativeHandle& ped);
 bool set_velocity(const vise::NativeHandle& h, const vise::Vec3& v);
+bool set_spin(const vise::NativeHandle& h, const vise::Vec3& w);  // rad/s, world axes
 vise::Vec3 velocity(const vise::NativeHandle& h);  // GET_ENTITY_VELOCITY(h, -1); NaN on failure
 float speed(const vise::NativeHandle& h);          // GET_ENTITY_SPEED; NaN on failure
 

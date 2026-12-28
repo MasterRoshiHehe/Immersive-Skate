@@ -66,6 +66,19 @@ int main() {
         }
         CK(presses >= 10 && presses <= 12 && last == Mount::Do::failed && end >= 4100 && end < 4200);
         CK(m.tick({}, 9999) == Mount::Do::nothing);
+        // stepping on: she stands, the stick goes forward, then Y; the times are those Skate's own runtime took
+        m.begin(100, true), presses = 0, down = false;
+        uint64_t stick = 0, stick_end = 0, y = 0;
+        for (uint64_t t = 100; t < 6000 && m.on; t += 33) {
+            const bool stands = t > 300 && t < 1750;
+            last = m.tick({t >= 1750, stands, false, t > 1100}, rides = t);
+            if (m.push) stick = stick ? stick : t, stick_end = t;
+            const bool d = last == Mount::Do::press;
+            if (d && !y) y = t;
+            CK(!d || presses > 0 || m.push || t < 400);  // the stick is still forward at the first press
+            presses += d && !down, down = d;
+        }
+        CK(last == Mount::Do::done && stick >= 370 && stick <= 480 && y - stick >= 260 && y - stick <= 420 && stick_end >= y && presses >= 1 && rides >= 1750);
     }
     {  // dismount
         auto run = [](std::vector<std::pair<Skate, int>> in, bool allowed = true) {

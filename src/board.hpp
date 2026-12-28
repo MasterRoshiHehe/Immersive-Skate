@@ -45,7 +45,7 @@ void prewarm();
 // While carried, tick() gets no `out`; the first `out` (Skate has the board) takes it from the hand. set_offset moves
 // the drawn board off Skate's path (Leonida space). Tick only.
 void carry(int hand, bool fly);  // hold::Side
-float palm_height(int hand);  // above her middle, m
+void tuck(bool on);  // carried: up under that arm, or back in the hand; glides
 void set_offset(float x, float y, float z);
 bool where(vise::Vec3& at);  // the board entity's place; false: none, or put away
 

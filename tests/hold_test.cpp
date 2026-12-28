@@ -113,6 +113,81 @@ int main() {
         for (int k = 0; k < 4; ++k) e += q[k] * p[k];
         if (std::fabs(std::fabs(e) - 1) > 1e-4f) { CK(!"quat"); break; }
     }
+    // up under her arm: Spine5 and where the arm, the ribs and the chest are around it (model space of her skeleton, m)
+    {
+        const float chest_at[3] = {0, 0.042f, 0.302f};
+        const float ax[3][3] = {{0, 0, 1}, {-0.17f, -0.985f, 0}, {0.985f, -0.17f, 0}};  // [row][column]: bone x up, y ahead, z her left
+        for (int side = 0; side < 2; ++side) {
+            const float L = side ? -1.0f : 1.0f;
+            float rel[3][3], at[3], w[3][3], c[3], n[3];
+            hold::tuck(side, hold::kTuckNoseUp, 0, 1.0f, rel, at);
+            for (int r = 0; r < 3; ++r) {
+                c[r] = chest_at[r] + ax[r][0] * at[0] + ax[r][1] * at[1] + ax[r][2] * at[2];
+                for (int k = 0; k < 3; ++k) w[r][k] = ax[r][0] * rel[0][k] + ax[r][1] * rel[1][k] + ax[r][2] * rel[2][k];
+            }
+            const float x[3] = {w[0][0], w[1][0], w[2][0]}, y[3] = {w[0][1], w[1][1], w[2][1]}, z[3] = {w[0][2], w[1][2], w[2][2]};
+            hold::cross(x, y, n);
+            CK(hold::dot(n, z) > 0.99f && std::fabs(hold::dot(x, y)) < 1e-3f);
+            CK(deg(z[2]) > 24 && deg(z[2]) < 32 && z[1] < -0.8f && z[0] * L > 0.1f);  // nose up, ahead, a little out
+            CK(y[0] * L < -0.95f);                                                    // the grip side is to her
+            CK(x[2] * hold::lower_edge(side) < -0.8f);                                // the same long edge is the lower one: no flip
+            auto edge = [&](float along, float across, int k) { return c[k] + z[k] * along + x[k] * across; };
+            const float top = -hold::lower_edge(side) * 0.108f;
+            CK(edge(0, top, 2) > 0.22f && edge(0, top, 2) < 0.30f);                   // reaches up to the armpit (shoulder 0.354)
+            // against her ribs at the arm, clear of them (half width 0.126 at the clothes) and of her chest (0.165 out, 0.15 ahead)
+            CK(edge(0, 0, 0) * L > 0.135f && edge(0, 0, 0) * L < 0.17f);
+            CK(edge(0.16f, 0, 0) * L > 0.17f);
+            CK(edge(-0.4f, 0, 1) > 0.25f);                                            // the tail goes past her back
+            // the arm over it: 26 degrees out, 45 mm thick; it lies on the underside, at most 30 mm into it
+            hold::Arm a;
+            CK(hold::arm(side, kClav[side], to_right, hold::kTuckArmOut, 0, a));
+            const Xf u = blend::under(xf(kClav[side], 0, 0, 0), xf(a.upper, 0, 0, 0));
+            float d[3], worst = 9, bone[3] = {0.256f, 0, 0};
+            blend::rotate(u.q, bone, d);
+            for (float s = 0.3f; s <= 1.0f; s += 0.05f) {
+                const float p[3] = {kShoulder[side][0] + d[0] * s - c[0], kShoulder[side][1] + d[1] * s - c[1], kShoulder[side][2] + d[2] * s - c[2]};
+                if (std::fabs(hold::dot(p, x)) > 0.108f) continue;
+                worst = std::min(worst, -hold::dot(p, y) - 0.012f - 0.045f);
+                CK(std::fabs(hold::dot(p, z)) < 0.12f);                              // between the trucks
+            }
+            std::printf("%s, clamped: nose %.1f deg up, deck's top %.3f, arm to the deck %.3f m\n", side ? "right" : "left", deg(z[2]), edge(0, top, 2), worst);
+            CK(worst > -0.03f && worst < 0.03f);
+
+            // Leonida's own arm: hanging, then a hand at her mouth. The arm stays on the board, the hand comes to the same place.
+            const float l1[3] = {0.256f, 0, 0}, l2[3] = {0.248f, 0, 0};
+            hold::Arm hang, g, o;
+            hold::arm(side, kClav[side], to_right, 8, 0, hang);
+            CK(hold::hangs(kClav[side], hang.upper, hang.fore, l1, l2) > 0.9f);
+            g = hang;
+            hold::arm(side, kClav[side], to_right, 15, 50, g);
+            hold::about_z(125, g.fore);
+            const float mouth = hold::hangs(kClav[side], g.upper, g.fore, l1, l2);
+            CK(mouth < 0.15f);
+            CK(hold::reach(g, a.upper, l1, l2, o));
+            auto hand_of = [&](const hold::Arm& arm, float* p, float* q) {
+                float e[3], f[4], h[3];
+                blend::rotate(arm.upper, l1, e), blend::mul(arm.upper, arm.fore, f), blend::rotate(f, l2, h);
+                for (int k = 0; k < 3; ++k) p[k] = e[k] + h[k];
+                blend::mul(f, arm.hand, q);
+            };
+            float p0[3], p1[3], q0[4], q1[4];
+            hand_of(g, p0, q0), hand_of(o, p1, q1);
+            const float off = std::hypot(p0[0] - p1[0], p0[1] - p1[1], p0[2] - p1[2]);
+            std::printf("  hand at her mouth hangs %.2f; with the arm down it is %.3f m off\n", mouth, off);
+            CK(off < 0.16f && std::fabs(q0[0] * q1[0] + q0[1] * q1[1] + q0[2] * q1[2] + q0[3] * q1[3]) > 0.999f);
+            CK(std::memcmp(o.upper, a.upper, sizeof(o.upper)) == 0);
+        }
+        hold::Busy b;
+        auto run = [&](bool sure, float low, float mps, int ms, uint64_t& t) { bool on = b.on; for (int i = 0; i < ms; i += 33) on = b.tick(sure, low, mps, t += 33); return on; };
+        uint64_t t = 1000;
+        CK(!run(false, 0.95f, 1.4f, 2000, t) && !run(false, NAN, 0, 2000, t));
+        CK(!run(false, 0.4f, 0, 150, t) && !run(false, 0.95f, 0, 100, t));  // a short gesture
+        CK(run(false, 0.4f, 0, 400, t));                                      // a hand up
+        CK(run(false, 0.95f, 0, 500, t) && run(false, 0.4f, 0, 100, t));     // down between two sips
+        CK(!run(false, 0.95f, 0, 900, t));
+        CK(!run(false, 0.35f, 5.0f, 2000, t) && run(false, 0.0f, 5.0f, 400, t));  // her arms in a run are no sign
+        CK(!run(false, 0.95f, 5.0f, 900, t) && run(true, NAN, 0, 40, t) && run(true, 0.95f, 5.0f, 5000, t));
+    }
     std::printf("%d ok, %d bad\n", good, bad);
     return bad;
 }

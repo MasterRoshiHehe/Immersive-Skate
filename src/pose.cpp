@@ -178,6 +178,7 @@ struct State {
     blend::Start start;            // Leonida's pose at the ride's first frame, going over into Skate's
     bool start_pending = false;
     uint32_t start_ms = 350;       // ini pose_start_blend_ms (0 = off)
+    float tuck_arm_out = hold::kTuckArmOut;  // ini carry_tuck_arm_deg
     float arm_out = hold::kOutDeg;  // ini carry_arm_out_deg: how far the arm with the board stays off her side
     uint32_t end_ms = 250;         // ini pose_end_blend_ms: Skate's last pose over into Leonida's after she steps off
     bool end_soft = false;         // the next stop is such a stepping off
@@ -2133,6 +2134,7 @@ void init(const std::wstring& ini_path, const std::wstring& skate_dir, LogFn log
     g_s.start_ms = static_cast<uint32_t>(std::clamp(ini_int("pose_start_blend_ms", 350), 0, 2000));
     g_s.end_ms = static_cast<uint32_t>(std::clamp(ini_int("pose_end_blend_ms", 250), 0, 1000));
     g_s.arm_out = std::clamp(static_cast<float>(ini_int("carry_arm_out_deg", static_cast<int>(hold::kOutDeg))), 0.0f, 40.0f);
+    g_s.tuck_arm_out = std::clamp(static_cast<float>(ini_int("carry_tuck_arm_deg", static_cast<int>(hold::kTuckArmOut))), 0.0f, 60.0f);
     g_s.diag_start_on = ini_int("pose_diag_start", 0) != 0;  // 2026-12-09 lifecycle
     g_s.log_verbose = ini_int("log_verbose", 0) != 0;        // 2026-12-10 review S10: "pose hook: last 1 s" lines
     g_s.scale_skeleton = ini_int("pose_scale_skeleton", 1) != 0;
@@ -2210,7 +2212,9 @@ bool report_pending() { return g_s.report_req.load(); }
 struct Held {
     Hold want;
     int side = -1;
-    float arm = 0, fingers = 0;
+    float arm = 0, fingers = 0, tuck = 0;
+    float l1[2][3] = {}, l2[2][3] = {};  // the forearm in the upper arm, the hand in the forearm
+    float low = NAN;
     ULONGLONG last = 0;
     bool on = false, told = false;
     // of the skeleton the plan was made for
@@ -2261,6 +2265,8 @@ bool hold_plan() {
         h.clav[s] = g_s.bones[h.bone[s][0]].parent;
         if (h.clav[s] < 0) return false;
         std::memcpy(h.clav_q[s], bind[h.clav[s]].q, sizeof(h.clav_q[s]));
+        std::memcpy(h.l1[s], g_s.bones[h.bone[s][1]].bt, sizeof(h.l1[s]));
+        std::memcpy(h.l2[s], g_s.bones[h.bone[s][2]].bt, sizeof(h.l2[s]));
     }
     for (int k = 0; k < 3; ++k) h.to_right[k] = bind[h.bone[1][0]].t[k] - bind[h.bone[0][0]].t[k];
     for (int k = -1; k < 10; ++k) {
@@ -2342,6 +2348,8 @@ void hold_tick(const TickIn& in) {
     const bool same = h.side >= 0 && h.want.side == h.side;  // the other hand: this one lets go first
     h.arm = hold::toward(h.arm, same ? h.want.arm : 0.0f, step);
     h.fingers = hold::toward(h.fingers, same ? h.want.fingers : 0.0f, step);
+    h.tuck = hold::toward(h.tuck, h.want.tuck ? 1.0f : 0.0f, step * 0.6f);
+    h.low = NAN;
     if (!h.want.skate && h.skate <= 0.0f) h.from_side = -1;
     static std::vector<std::array<float, 4>> upper;
     static ULONGLONG upper_at = 0;
@@ -2361,15 +2369,43 @@ void hold_tick(const TickIn& in) {
     skel::PoseFrame& f = skel::hook_back_frame();
     f.skel = p.skel, f.slots = p.slots, f.total = p.total, f.n = 0;
     f.inject_only = true;
-    auto put = [&](int bone, const float* q, float w) {
-        if (bone < 0 || w <= 0.0f) return;
+    auto put = [&](int bone, const float* q, float w, int watch = -1) {
+        if (bone < 0 || (w <= 0.0f && watch < 0)) return;
         skel::PoseEntry& e = f.e[f.n++];
         e = skel::PoseEntry{};
         e.slot = g_s.bones[bone].slot, e.parent_slot = g_s.pslot[bone], e.bone = static_cast<int16_t>(bone);
-        e.inject = 2, e.w = w;
+        e.inject = 2, e.w = w, e.watch = static_cast<int8_t>(watch);
         std::memcpy(e.lq, q, sizeof(e.lq));
     };
     const float* arm_q[3] = {a.upper, a.fore, a.hand};
+    float arm_w[3] = {h.arm, h.arm, h.arm};
+    hold::Arm own[2], mix;
+    bool seen[2] = {};
+    for (int s = 0; holds && s < 2; ++s) {
+        seen[s] = skel::watched(s * 3, own[s].upper) && skel::watched(s * 3 + 1, own[s].fore) && skel::watched(s * 3 + 2, own[s].hand);
+        if (!seen[s]) continue;
+        const float v = hold::hangs(h.clav_q[s], own[s].upper, own[s].fore, h.l1[s], h.l2[s]);
+        if (!(h.low <= v)) h.low = v;
+    }
+    if (holds && h.tuck > 0.0f) {
+        const float k = h.tuck * h.tuck * (3.0f - 2.0f * h.tuck);
+        hold::Arm up, r;
+        float u[4];
+        hold::arm(h.side, h.clav_q[h.side], h.to_right, g_s.tuck_arm_out, 0.0f, up);
+        const bool ok = seen[h.side];
+        if (ok) blend::nlerp(own[h.side].upper, up.upper, hold::kTuckArmShare, u);
+        else std::memcpy(u, up.upper, sizeof(u));
+        blend::nlerp(a.upper, u, k, mix.upper);
+        arm_q[0] = mix.upper;
+        if (ok) arm_w[0] = h.arm + (std::min(1.0f, h.arm * 1.2f) - h.arm) * k;
+        if (ok && hold::reach(own[h.side], u, h.l1[h.side], h.l2[h.side], r)) {
+            blend::nlerp(a.fore, r.fore, k, mix.fore), blend::nlerp(a.hand, r.hand, k, mix.hand);
+            arm_q[1] = mix.fore, arm_q[2] = mix.hand;
+            arm_w[1] = arm_w[2] = arm_w[0];
+        } else {
+            arm_w[1] = arm_w[2] = h.arm * (1.0f - k);  // Leonida's own
+        }
+    }
     auto held = [&](int bone) {
         for (int k = 0; holds && k < 3; ++k)
             if (h.bone[h.side][k] == bone) return arm_q[k];
@@ -2384,7 +2420,9 @@ void hold_tick(const TickIn& in) {
             put(h.up[i].bone, q, w);
         }
     } else if (holds) {
-        for (int k = 0; k < 3; ++k) put(h.bone[h.side][k], arm_q[k], h.arm);
+        for (int k = 0; k < 3; ++k) put(h.bone[h.side][k], arm_q[k], arm_w[k], h.side * 3 + k);
+        const float none[4] = {0, 0, 0, 1};
+        for (int k = 0; k < 3; ++k) put(h.bone[1 - h.side][k], none, 0.0f, (1 - h.side) * 3 + k);
     }
     for (int k = 0; holds && k < 12; ++k) {
         if (h.tip[h.side][k] < 0) continue;
@@ -2429,12 +2467,13 @@ void tick(const TickIn& in) {
     } else if (en && g_s.prewarm && in.model && in.rt && !in.skating && !transition::busy()) {
         prewarm_tick(in);  // 2026-12-09 transition: idle, no transition window open
     }
-    if (need) g_hold.arm = g_hold.fingers = g_hold.skate = 0, g_hold.from_side = -1, g_hold.on = false;  // the hook is Skate's
+    if (need) g_hold.arm = g_hold.fingers = g_hold.skate = g_hold.tuck = 0, g_hold.from_side = -1, g_hold.on = false;  // the hook is Skate's
     else if (!g_s.end_until && (g_hold.want.side >= 0 || g_hold.want.skate || g_hold.on)) hold_tick(in);
     stats_tick();
 }
 
 void set_hold(const Hold& h) { g_hold.want = h; }
+float hands_low() { return g_hold.on ? g_hold.low : NAN; }
 void set_publish(bool on) { g_s.publish.store(on); }
 bool publish() { return g_s.publish.load(); }
 void end_softly() { g_s.end_soft = true; }

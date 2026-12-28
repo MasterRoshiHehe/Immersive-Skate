@@ -36,6 +36,13 @@ std::size_t count();
 // 0.5.0 (2026-12-08): while the skate list menu (skate_ui.cpp) is open, suppress() leaves every INPUT_GAME_MENU_* and
 // INPUT_FRONTEND_* action enabled even if the ini put one in the set, so the game's list menu can be driven. Tick only.
 void set_menu_passthrough(bool on);
+// While on, suppress() leaves the game's HUD / minimap button alone (riding, LB up, no skate menu / editor / replay).
+void set_hud_passthrough(bool on);
+// Skate's pad buttons without the d-pad (XInput bits 0..3), so no emotes. The runtime's gesture slots stay filled: an
+// empty slot puts it in ERROR on a d-pad press. Call it only while LB is up: LB + d-pad is the marker.
+inline uint16_t without_gestures(uint16_t buttons, bool keep) {
+    return keep ? buttons : static_cast<uint16_t>(buttons & ~0x000F);
+}
 // 2026-12-10 (user): gun aim; INPUT_LOOK_* (right stick turns GTA's camera) and INPUT_AIM / _AIM_IN_AIR (forced:
 // GTA's reticle) left enabled. Tick only.
 void set_look_passthrough(bool on);

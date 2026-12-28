@@ -39,6 +39,17 @@ constexpr const char* kDefaultKeep =
 // frontend / pause variant, so it stays enabled.
 constexpr size_t kOnFootEnd = 154;
 
+// Leonida's d-pad down: shows the HUD and the minimap (Minimap setting "Dynamic"). Riding, Skate only has an emote on it (ini dpad_gestures).
+constexpr uint32_t kHudActions[] = {
+    0xE8342FF2u,  // INPUT_MULTIPLAYER_INFO
+    0x580C4473u,  // INPUT_HUD_SPECIAL
+    0xCF8A4ECAu,  // INPUT_REVEAL_HUD
+    0x0F39B3D4u,  // INPUT_SELECT_RADAR_MODE
+    0x5FEF1B6Du,  // INPUT_SIMPLE_RADAR
+    0xCF0B11DEu,  // INPUT_EXPAND_RADAR
+    0x51AA7A35u,  // INPUT_REGULAR_RADAR (not named in the table)
+};
+
 struct State {
     const vise_host_api_v1* host = nullptr;
     bool enabled = true;
@@ -48,6 +59,9 @@ struct State {
     std::vector<bool> menu_family;       // parallel to set: INPUT_GAME_MENU_* / INPUT_FRONTEND_* (0.5.0)
     std::vector<bool> look_family;       // parallel to set: INPUT_LOOK_* (2026-12-10 gun aim: GTA's camera turns)
     bool look_passthrough = false;
+    std::vector<bool> hud_family;        // parallel to set: the game's HUD / minimap button (kHudActions)
+    bool hud_passthrough = false;
+    bool hud_controls = true;            // ini hud_controls
     std::vector<uint32_t> phone_set;     // Phone launch shortcuts only
     std::vector<uint32_t> wheel_set;     // 2026-12-09 cardstyle2: the wheels (weapon / item / character / emote / radial)
     bool wheel_logged = false;
@@ -161,6 +175,7 @@ void add(uint32_t h, const std::string& name) {
     s.menu_family.push_back(name.rfind("INPUT_GAME_MENU_", 0) == 0 || name.rfind("INPUT_FRONTEND_", 0) == 0);
     s.look_family.push_back(name.rfind("INPUT_LOOK_", 0) == 0 || name == "INPUT_AIM" ||
                             name == "INPUT_AIM_IN_AIR");  // 2026-12-10 GTA reticle (forced aim)
+    s.hud_family.push_back(std::find(std::begin(kHudActions), std::end(kHudActions), h) != std::end(kHudActions));
 }
 
 std::string hex(uint32_t h) {
@@ -193,6 +208,7 @@ void init(const vise_host_api_v1* host, const std::wstring& ini) {
     s.host = host;
     QueryPerformanceFrequency(&s.freq);
     s.enabled = ini_str(ini, L"suppress_controls", L"1") != "0";
+    s.hud_controls = ini_str(ini, L"hud_controls", L"1") != "0";
     s.mode = ini_str(ini, L"controls_mode", L"all");
     std::string keep_s = ini_str(ini, L"controls_keep", L"");
     if (keep_s.empty()) keep_s = kDefaultKeep;
@@ -316,6 +332,7 @@ void suppress() {
     for (size_t i = 0; i < s.set.size(); ++i) {
         if (s.menu_passthrough && s.menu_family[i]) continue;  // skate list menu open: let it be driven
         if (s.look_passthrough && s.look_family[i]) continue;  // 2026-12-10 gun aim: right stick turns GTA's camera
+        if (s.hud_passthrough && s.hud_family[i]) continue;    // riding: d-pad down shows Leonida's HUD / minimap
         const uint32_t a = s.set[i];
         vise::NativeCall c;
         c.push_i32(kPad0);
@@ -347,6 +364,20 @@ void suppress() {
 }
 
 std::size_t count() { return S().set.size(); }
+
+void set_hud_passthrough(bool on) {
+    State& s = S();
+    on = on && s.hud_controls;
+    if (s.hud_passthrough == on) return;
+    s.hud_passthrough = on;
+    static bool logged = false;
+    if (!on || logged) return;
+    logged = true;
+    size_t n = 0;
+    for (bool f : s.hud_family) n += f ? 1u : 0u;
+    logf(VISE_LOG_INFO, "HUD passthrough on: %zu of %zu HUD / minimap actions reach the game while riding without LB "
+                        "(ini hud_controls)", n, std::size(kHudActions));
+}
 
 void set_menu_passthrough(bool on) {
     State& s = S();

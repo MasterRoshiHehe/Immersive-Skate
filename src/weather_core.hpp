@@ -1,6 +1,7 @@
 // Wet ground and wind on the board. Pure: no Windows, no VISE (tests/weather_test.cpp).
 // The game's own numbers, read only (Leonida 1.0.2.1; places found in its code): how wet the roads are, which rises in rain and dries
-// slowly, and the wind as a vector. Dynamic Weather & Seasons works on the same numbers. Dry and calm is exactly grip 1, pull 0.
+// slowly, and the wind as a vector. Dynamic Weather & Seasons works on the same numbers. Snow on the ground is read from the game's
+// own snow renderer, which that mod switches on. Dry, bare and calm is exactly grip 1, pull 0.
 #pragma once
 
 #include <algorithm>
@@ -12,6 +13,8 @@ namespace weather {
 constexpr uintptr_t kRoadWet = 0xAB46228;                                         // f32 0..1
 constexpr uintptr_t kWindFixed = 0x9FEFFB4, kWindSet = 0x9FEFFC0, kWindSetBy = 0x9FEFFCC;  // u32 bit 7, f32[4], f32
 constexpr uintptr_t kWindObject = 0x9E44F08, kWindMain = 0x170, kWindGust = 0x180;         // pointer; f32[4] each in it
+constexpr uintptr_t kSnow = 0x92E32C8;  // pointer to the snow renderer; in it:
+constexpr uintptr_t kSnowBuilt = 0x218, kSnowState = 0x220, kSnowOn = 0x810;  // u32 not 0 once the cover is built, u32 2 = whole map, u8 1
 
 struct Air { float x = 0, y = 0, z = 0; };  // m/s, the way it blows, Leonida's world
 
@@ -20,6 +23,17 @@ bool read_wet(Read&& read, uintptr_t image, float& wet) {
     float w = 0;
     if (!image || !read(image + kRoadWet, &w, sizeof w) || !(w >= -0.01f && w <= 1.01f)) return false;
     return wet = std::clamp(w, 0.0f, 1.0f), true;
+}
+// Whether snow lies on the ground. False: it can't be read.
+template <class Read>
+bool read_snow(Read&& read, uintptr_t image, bool& snow) {
+    uint64_t at = 0;
+    uint32_t built = 0, state = 0, on = 0;
+    if (!image || !read(image + kSnow, &at, sizeof at)) return false;
+    if (!at) return snow = false, true;  // not made yet
+    const auto r = static_cast<uintptr_t>(at);
+    if (at < 0x10000u || !read(r + kSnowBuilt, &built, 4) || !read(r + kSnowState, &state, 4) || !read(r + kSnowOn, &on, 4)) return false;
+    return snow = state == 2 && built && (on & 0xFF) == 1, true;
 }
 template <class Read>
 bool read_wind(Read&& read, uintptr_t image, Air& air) {
@@ -44,6 +58,8 @@ inline bool agrees(const Air& a, float speed) { return std::isfinite(speed) && s
 constexpr float kCalm = 5;          // m/s of wind that is not felt: the game's fair weather has 2 to 4
 constexpr float kSoakedGrip = .45f; // taken off the wheels' hold on soaked ground
 constexpr float kSoakedDrag = .25f; // m/s2
+constexpr float kSnowGrip = .65f;   // the same for snow: far less hold than on the wettest road
+constexpr float kSnowDrag = .3f;
 
 // m/s2 along the way she rolls (vx, vy).
 inline float push(const Air& air, float vx, float vy) {
@@ -57,21 +73,23 @@ inline float push(const Air& air, float vx, float vy) {
 
 struct In {
     bool roof = false;
+    bool snow = false;
     float wet = 0;
     Air air{};
     float vx = 0, vy = 0;
 };
 struct Ride {
-    float wet_by = 1, wind_by = 1;  // ini wet_ground, wind: 1 = as built, 0 = off
-    float wet = 0, open = 1;        // what she feels of both now, eased over a second
+    float wet_by = 1, wind_by = 1, snow_by = 1;  // ini wet_ground, wind, snow: 1 = as built, 0 = off
+    float wet = 0, snow = 0, open = 1;  // what she feels of them now, eased over a second
     float grip = 1, pull = 0;
 
     void tick(const In& in, float dt) {
         const float want = in.roof ? 0 : std::clamp((in.wet - .05f) / .95f, 0.0f, 1.0f), step = std::clamp(dt, 0.0f, .1f);
         wet += std::clamp(want - wet, -step, step);
+        snow += std::clamp((in.snow && !in.roof ? 1.0f : 0.0f) - snow, -step, step);
         open += std::clamp((in.roof ? 0.0f : 1.0f) - open, -step, step);
-        grip = std::clamp(1 - kSoakedGrip * wet * wet_by, .3f, 1.0f);
-        pull = std::clamp(push(in.air, in.vx, in.vy) * open * wind_by - kSoakedDrag * wet * wet_by, -3.0f, .8f);
+        grip = std::clamp(1 - std::max(kSoakedGrip * wet * wet_by, kSnowGrip * snow * snow_by), .2f, 1.0f);
+        pull = std::clamp(push(in.air, in.vx, in.vy) * open * wind_by - std::max(kSoakedDrag * wet * wet_by, kSnowDrag * snow * snow_by), -3.0f, .8f);
     }
 };
 }  // namespace weather

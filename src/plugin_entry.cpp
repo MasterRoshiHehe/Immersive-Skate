@@ -85,6 +85,7 @@
 #include "view_core.hpp"
 #include "effort_core.hpp"
 #include "ground_core.hpp"
+#include "board_tracks_core.hpp"
 #include "weather_core.hpp"
 #include "skater_setup.hpp"
 #include "floor_gaps.hpp"
@@ -151,7 +152,7 @@
 
 namespace {
 
-constexpr const char* kVersion = "0.15.1-chain41";  // 0.15.1 (2026-12-19): board deck collision on by default while skating (deck_coll_skating=1; toggle stays in the ini and controls). // 0.15.0 (2026-12-19): instant replay, free-flight park editing, ride tuning (PR #3, geneticd), keybind conflict fixes, Skate 3 park pieces generated at setup from your own Skate 3 copy (8 pieces). // 0.14.0 (2026-12-14): X jump boost without a grab, 30 s air-time backstop (no 5 s reset), boosts in the air and on rails (60 m/s cap), Speed / Jump boost rows in Settings, fall guard ignores falls with ground below, bridge sites (drawbridges always world collision, remembered pose), long bridge leaves keep the rider; needs bridges.tsv from the setup's world data. // 0.13.1 (2026-12-14): skate menu drawn only while LB is held and remembers its page, bowl coping edge fix, audio survives a pause. // 0.13.0 (2026-12-11): hybrid collision default (live map + world-cache tiles), props cover, forgiving falls, jump boost 25, new LB key list, bridge fixes. // 0.12.1 (2026-12-11): board deck collision off by default while skating. // 0.12.0 (2026-12-11): wipeout modes (normal / forgiving / off), floor pushes at once + 3 s throttle, phone blocked on LB, movers, VISE 0.4.0 hot-reload paths. // 0.11.0 (2026-12-10): gun mode, NPC body-part contact + rumble, collision rows, prop shape decoder fix. // 0.10.1 (2026-12-10): body collision auto, LB card latch, board back on the rack archetype, first stable release. // 0.10.0 (2026-12-09 overnight): vehicle-only ragdoll, hold-LB quick menu + boosts, anim-review bone-count fix + placement modes, rail editor (object rails), ramps, edges pass 2 (off), gameplay-cam sync (PORT.md sections 37-43). // 0.9.1 (2026-12-09): board-in-hand lifecycle start / put-away, bail remount fix, transition costs (PORT.md section 35). // 0.9.0 (2026-12-09): hit reactions (reactions.cpp) + bail handoff to Leonida ragdoll (PORT.md section 32). // 0.8.8 (2026-12-09): garment re-anchoring per limb, cloth diag, prop hide (PORT.md section 29). // 2026-12-09: phone blocked while skating + 2 s after (d-pad up). // 0.8.7 (2026-12-09): lip rails not carved under (bowl lip bumps; PORT.md 28b). // 0.8.6 (2026-12-08): hide park rails (rails editor; PORT.md section 28). // 0.8.5 (2026-12-08): bake cleanup, collision view rework + layer toggles (PORT.md section 27).  // 0.8.4 (2026-12-08): bake\prebake\ cells from the decoded .zbn collision (PORT.md section 26). // 0.8.2 (2026-12-08): rail clearance, radio bake rows, custom rails (PORT.md section 24)
+constexpr const char* kVersion = "0.15.1-chain42";  // 0.15.1 (2026-12-19): board deck collision on by default while skating (deck_coll_skating=1; toggle stays in the ini and controls). // 0.15.0 (2026-12-19): instant replay, free-flight park editing, ride tuning (PR #3, geneticd), keybind conflict fixes, Skate 3 park pieces generated at setup from your own Skate 3 copy (8 pieces). // 0.14.0 (2026-12-14): X jump boost without a grab, 30 s air-time backstop (no 5 s reset), boosts in the air and on rails (60 m/s cap), Speed / Jump boost rows in Settings, fall guard ignores falls with ground below, bridge sites (drawbridges always world collision, remembered pose), long bridge leaves keep the rider; needs bridges.tsv from the setup's world data. // 0.13.1 (2026-12-14): skate menu drawn only while LB is held and remembers its page, bowl coping edge fix, audio survives a pause. // 0.13.0 (2026-12-11): hybrid collision default (live map + world-cache tiles), props cover, forgiving falls, jump boost 25, new LB key list, bridge fixes. // 0.12.1 (2026-12-11): board deck collision off by default while skating. // 0.12.0 (2026-12-11): wipeout modes (normal / forgiving / off), floor pushes at once + 3 s throttle, phone blocked on LB, movers, VISE 0.4.0 hot-reload paths. // 0.11.0 (2026-12-10): gun mode, NPC body-part contact + rumble, collision rows, prop shape decoder fix. // 0.10.1 (2026-12-10): body collision auto, LB card latch, board back on the rack archetype, first stable release. // 0.10.0 (2026-12-09 overnight): vehicle-only ragdoll, hold-LB quick menu + boosts, anim-review bone-count fix + placement modes, rail editor (object rails), ramps, edges pass 2 (off), gameplay-cam sync (PORT.md sections 37-43). // 0.9.1 (2026-12-09): board-in-hand lifecycle start / put-away, bail remount fix, transition costs (PORT.md section 35). // 0.9.0 (2026-12-09): hit reactions (reactions.cpp) + bail handoff to Leonida ragdoll (PORT.md section 32). // 0.8.8 (2026-12-09): garment re-anchoring per limb, cloth diag, prop hide (PORT.md section 29). // 2026-12-09: phone blocked while skating + 2 s after (d-pad up). // 0.8.7 (2026-12-09): lip rails not carved under (bowl lip bumps; PORT.md 28b). // 0.8.6 (2026-12-08): hide park rails (rails editor; PORT.md section 28). // 0.8.5 (2026-12-08): bake cleanup, collision view rework + layer toggles (PORT.md section 27).  // 0.8.4 (2026-12-08): bake\prebake\ cells from the decoded .zbn collision (PORT.md section 26). // 0.8.2 (2026-12-08): rail clearance, radio bake rows, custom rails (PORT.md section 24)
 constexpr float kPi = 3.14159265358979f;
 constexpr float kDegToRad = kPi / 180.0f;
 constexpr float kRadToDeg = 180.0f / kPi;
@@ -3882,10 +3883,12 @@ void ground_tick(const SvPad& pad, float dt, ULONGLONG now) {
     if (!guarded(f)) runtime_fault("sv_add_velocity");
 }
 
-// Wet roads and wind (weather_core.hpp): less hold and a little drag on wet ground, wind that pushes back or helps. Both are the
-// game's own numbers, read only; under a roof (a line straight up to the map) it is dry and calm. ini wet_ground, wind.
+// Wet roads, snow and wind (weather_core.hpp): less hold and a little drag on wet ground, far less hold on snow, wind that pushes back
+// or helps. All are the game's own numbers, read only; under a roof (a line straight up to the map) it is dry, bare and calm.
+// ini wet_ground, snow, wind.
 namespace wx {
 using SetFn = SvSetRideWeatherFn;
+bool g_snow = false;                                    // snow lies where she is
 constexpr uint64_t kWindSpeed = 0xFBEEAF5B004818B1ull;  // GET_WIND_SPEED -> f32
 
 bool read(uintptr_t at, void* to, size_t n) {
@@ -3898,26 +3901,30 @@ void tick(float dt, ULONGLONG now) {
     static weather::Ride ride = [] {
         weather::Ride r;
         r.wet_by = static_cast<float>(std::clamp(ini_num(g->ini_path, "wet_ground", 1), 0.0, 2.0));
+        r.snow_by = static_cast<float>(std::clamp(ini_num(g->ini_path, "snow", 1), 0.0, 2.0));
         r.wind_by = static_cast<float>(std::clamp(ini_num(g->ini_path, "wind", 1), 0.0, 2.0));
         return r;
     }();
     static weather::In in;
     static ULONGLONG next = 0, next_log = 0;
     static float grip = 1, pull = 0, game_wind = 0;
-    static bool wet_off = false, wind_off = false, told = false;
+    static bool wet_off = false, wind_off = false, snow_off = false, told = false;
     static int odd = 0;
     if (!told) {
         told = true;
         if (!set) LOGW("weather: off, this SkateVRuntime.dll has no sv_set_ride_weather");
-        else LOGI("weather: wet ground x%.2f, wind x%.2f", ride.wet_by, ride.wind_by);
+        else LOGI("weather: wet ground x%.2f, snow x%.2f, wind x%.2f", ride.wet_by, ride.snow_by, ride.wind_by);
     }
-    if (!set || (ride.wet_by <= 0 && ride.wind_by <= 0)) return;
+    if (!set) return;
     const uint32_t ss = g->life_have ? g->life.skate_state : 0;
     const bool down = ss >= 100u && ss <= 102u && !g->stale_now, air = ss == 200u || ss == 201u;
     if (now >= next) {
         next = now + 250;
         const uintptr_t image = board::game_image();
         if (!wet_off && !weather::read_wet(read, image, in.wet)) in.wet = 0, wet_off = true, LOGW("weather: the wetness of the roads can't be read: off");
+        const bool lay = in.snow;
+        if (!snow_off && !weather::read_snow(read, image, in.snow)) in.snow = false, snow_off = true, LOGW("weather: whether snow lies can't be read: off");
+        if (in.snow != lay) LOGI("weather: %s", in.snow ? "snow lies on the ground" : "no snow on the ground any more");
         if (!wind_off) {
             vise::NativeCall c;
             if (!weather::read_wind(read, image, in.air) || !nat(kWindSpeed, c, "GET_WIND_SPEED")) odd = 20;
@@ -3925,13 +3932,14 @@ void tick(float dt, ULONGLONG now) {
             if (odd) in.air = {};
             if (odd >= 20) wind_off = true, LOGW("weather: the way the wind blows can't be read (GET_WIND_SPEED %.1f m/s): wind off", game_wind);
         }
-        if (in.wet > 0 || weather::length(in.air) > weather::kCalm) {
+        if (in.wet > 0 || in.snow || weather::length(in.air) > weather::kCalm) {
             const SvVec3 p = g->out.board_position;
             fall::Vel normal{};
             in.roof = bail::line(player_ped(), {p.x, p.y, p.z + .6f}, {p.x, p.y, p.z + 60}, 1, nullptr, normal);
         } else {
             in.roof = false;
         }
+        g_snow = in.snow && !in.roof;
     }
     in.vx = g->out.velocity.x, in.vy = g->out.velocity.y;
     ride.tick(in, dt);
@@ -3945,11 +3953,136 @@ void tick(float dt, ULONGLONG now) {
     }
     if (now >= next_log && down && (grip != 1 || pull != 0 || in.roof)) {
         next_log = now + 10000;
-        LOGI("weather: road %.0f%% wet, wind %.1f m/s (%.1f, %.1f)%s: grip %.2f, %+.2f m/s2 at %.1f m/s", in.wet * 100.0f, game_wind, in.air.x, in.air.y,
+        LOGI("weather: road %.0f%% wet%s, wind %.1f m/s (%.1f, %.1f)%s: grip %.2f, %+.2f m/s2 at %.1f m/s", in.wet * 100.0f, in.snow ? ", snow" : "", game_wind, in.air.x, in.air.y,
              in.roof ? ", under a roof" : "", grip, pull, std::hypot(in.vx, in.vy));
     }
 }
 }  // namespace wx
+
+// Tracks from the board wherever a car leaves some (board_tracks_core.hpp). ini tracks.
+namespace tracks {
+using namespace btracks;
+using AddFn = void (*)(Point*);
+using LookFn = const Record* (*)(uint32_t, uint32_t, int32_t);
+
+// In the snow: where the trucks are, for Dynamic Weather & Seasons, which draws the wheels' tracks there.
+void in_snow(const Feet& f, ULONGLONG now) {
+    static Page* page = [] {
+        const std::wstring name = L"Local\\DWSBoard-" + std::to_wstring(GetCurrentProcessId());
+        const HANDLE map = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, 4096, name.c_str());
+        auto* p = map ? static_cast<Page*>(MapViewOfFile(map, FILE_MAP_WRITE, 0, 0, sizeof(Page))) : nullptr;
+        if (!p) LOGW("tracks: no page for the weather mod (error %lu): none in the snow", GetLastError());
+        return p;
+    }();
+    static bool told = false;
+    if (!page) return;
+    if (!told) {
+        told = true;
+        const bool there = std::atomic_ref(page->magic).load() == 0x42445744u;
+        LOGI("tracks: snow: %s", there ? "the weather mod draws the board's" : "this Dynamic Weather & Seasons does not know the board, no tracks in it");
+    }
+    std::atomic_ref turn(page->turn);
+    turn.fetch_add(1, std::memory_order_acq_rel);
+    std::atomic_ref(page->at_ms).store(now, std::memory_order_relaxed);
+    std::atomic_ref(page->touch).store((f.on[0] ? 1u : 0u) | (f.on[1] ? 2u : 0u), std::memory_order_relaxed);
+    for (int i = 0; i < 2; ++i) {
+        std::atomic_ref(page->at[i][0]).store(f.truck[i].x, std::memory_order_relaxed);
+        std::atomic_ref(page->at[i][1]).store(f.truck[i].y, std::memory_order_relaxed);
+        std::atomic_ref(page->at[i][2]).store(f.truck[i].z, std::memory_order_relaxed);
+    }
+    turn.fetch_add(1, std::memory_order_release);
+}
+
+// The map's ground under `at` as Leonida names it (joaat); 0: something else is there, or nothing.
+uint32_t ground_name(const Vec& at) {
+    Out16 z{}, mat{}, flags{};
+    z.v[0] = NAN;
+    vise::NativeCall c;
+    c.push_vec3({at.x, at.y, at.z + 0.3f});
+    c.push_i32(1), c.push_i32(0);
+    c.push_u64(reinterpret_cast<uint64_t>(&z));
+    c.push_u64(reinterpret_cast<uint64_t>(&mat));
+    c.push_u64(reinterpret_cast<uint64_t>(&flags));
+    if (!nat(nh::GET_GROUND_Z_AND_MATERIAL, c, "_GET_GROUND_Z_AND_MATERIAL_FOR_3D_COORD") || !c.return_bool(0) || !std::isfinite(z.v[0]) || std::fabs(at.z - z.v[0]) > 0.25f) return 0;
+    uint32_t name = 0;
+    std::memcpy(&name, &mat.v[0], 4);
+    return name;
+}
+
+void tick(ULONGLONG now) {
+    static const bool on = ini_num(g->ini_path, "tracks", 1) > 0;
+    static const uintptr_t image = board::game_image();
+    static bool off = [] {  // the game's functions, only if they are the ones that are known
+        if (!on) return LOGI("tracks: off (ini tracks=0)"), true;
+        uint8_t a[sizeof kAddCode]{}, b[sizeof kLookCode]{};
+        if (image && wx::read(image + kAdd, a, sizeof a) && wx::read(image + kLook, b, sizeof b) && !std::memcmp(a, kAddCode, sizeof a) && !std::memcmp(b, kLookCode, sizeof b))
+            return LOGI("tracks: the game's own wheel tracks are used"), false;
+        return LOGW("tracks: the game's wheel tracks are not where they are known to be: only in snow"), true;
+    }();
+    static std::unordered_map<uint32_t, Ground> grounds;
+    static std::array<Trail, 4> trails;
+    static uint64_t next_id = reinterpret_cast<uint64_t>(&trails) << 8;  // like the game's own: numbers no other track has
+    static Ground ground;
+    static Record rec;
+    static bool takes = false, wet = false;
+    static uint32_t name = 0;
+    static ULONGLONG next = 0, last = 0;
+    static int lines = 0;
+    if (!on) return;
+    if (now - last > 250) trails = {}, name = 0, takes = false, next = 0;
+    last = now;
+    const SvOutput& o = g->out;
+    const uint32_t ss = g->life_have ? g->life.skate_state : 0;
+    const float q[4] = {o.board_rotation.x, o.board_rotation.y, o.board_rotation.z, o.board_rotation.w}, along[3] = {0, -1, 0}, above[3] = {0, 0, 1};
+    float n[3], u[3];
+    blend::rotate(q, along, n), blend::rotate(q, above, u);
+    const Board b{{o.board_position.x, o.board_position.y, o.board_position.z}, {n[0], n[1], n[2]}, {u[0], u[1], u[2]}, {o.velocity.x, o.velocity.y, o.velocity.z},
+                  ss >= 100u && ss <= 102u && !g->stale_now};
+    const Feet f = feet(b);
+    if (!std::isfinite(length(f.truck[0]) + length(f.truck[1]) + f.slip)) return;
+    if (wx::g_snow) {
+        trails = {}, name = 0, takes = false, next = 0;
+        return in_snow(f, now);
+    }
+    if (off) return;
+    if (b.down && now >= next) {
+        next = now + 50;
+        const uint32_t is = ground_name(b.at - f.normal * kUnder);
+        float road = 0, from = 0;
+        const bool soaked = weather::read_wet(wx::read, image, road) && wx::read(image + kWetFrom, &from, 4) && road >= (from > 0 && from <= 1 ? from : .35f);
+        if (is != name || soaked != wet) {
+            name = is, wet = soaked, takes = false;
+            auto it = grounds.find(is);
+            if (is && it == grounds.end()) {
+                Ground found;
+                if (!find_ground(wx::read, ground::joaat, image, is, found)) return off = true, trails = {}, LOGW("tracks: the table of the grounds can't be read: only in snow");
+                it = grounds.emplace(is, found).first;
+            }
+            if (is && it->second.group >= 0) {
+                ground = it->second;
+                const Record* r = nullptr;
+                auto look = [&] { r = reinterpret_cast<LookFn>(image + kLook)(kTyre, wet ? kWet : kDry, ground.group); };
+                if (!guarded(look)) return off = true, trails = {}, LOGW("tracks: the game's table of tracks failed: only in snow");
+                takes = r && wx::read(reinterpret_cast<uintptr_t>(r), &rec, sizeof rec) && rec.look && rec.life > 0 && rec.life < 3600 && rec.width > 0 && rec.width < 10;
+            }
+            if (is && lines < 60) {
+                ++lines;
+                const std::string_view s = ground::from_script(is);
+                LOGI("tracks: on %.*s%s: %s", static_cast<int>(s.size()), s.data(), wet ? ", wet" : "",
+                     !takes ? "cars leave none of this kind, so none" : strength(rec, 0) > 0 ? "from rolling and sliding" : "from sliding");
+            }
+        }
+    }
+    const float strong = takes ? strength(rec, f.slip) : 0;
+    for (int i = 0; i < 4; ++i) {
+        if (!trails[i].due(strong > 0 && f.on[i / 2], rec.look, f.wheel[i], next_id)) continue;
+        static Point p;
+        fill(p, rec, ground, trails[i].id, f.wheel[i], f.normal, strong);
+        auto add = [&] { reinterpret_cast<AddFn>(image + kAdd)(&p); };
+        if (!guarded(add)) return off = true, LOGW("tracks: the game took no track from the board: only in snow");
+    }
+}
+}  // namespace tracks
 
 void skate_tick(const SvPad& pad, float dt) {
     Runtime& r = g->run;
@@ -4094,7 +4227,7 @@ void skate_tick(const SvPad& pad, float dt) {
     }
     rideprefs::apply(r,g->skate == SkateState::activating);
     skaters::push(r, g->skate == SkateState::activating);
-    if (g->skate == SkateState::active) cardio_speed_tick(pad, now), ground_tick(pad, dt, now), wx::tick(dt, now);
+    if (g->skate == SkateState::active) cardio_speed_tick(pad, now), ground_tick(pad, dt, now), wx::tick(dt, now), tracks::tick(now);
     if (g->skate == SkateState::activating) {
         g->skate = SkateState::active;
         g->active_since = now;

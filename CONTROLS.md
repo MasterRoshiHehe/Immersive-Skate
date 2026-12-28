@@ -180,6 +180,14 @@ follows how wet the game's roads are, so it stays after the rain and goes as the
 Riding into a strong wind slows her, wind from behind helps a little. A light wind (below 5 m/s) does nothing.
 ini: `wet_ground` and `wind`, 1 = normal, 0 = off, up to 2.
 
+### snow and tracks
+
+Snow on the ground (Dynamic Weather & Seasons) is far more slippery than a wet road: she needs about three times the room
+to turn and a powerslide hardly brakes. ini `snow`, 1 = normal, 0 = off, up to 2.
+The board leaves tracks where a car does. In snow the weather mod draws them (it needs the build that comes with this one),
+one line per truck. On sand, mud and dirt it is the game's own wheel tracks, and sliding sideways leaves skid marks on
+roads. ini `tracks=0` = none.
+
 ### pushing, stamina and sweat
 
 Pushing uses Leonida's stamina: a calm push costs about 1 %, hammering the button twice that, a trick about 1 % (manuals,

@@ -80,13 +80,37 @@ int main() {
     In rain;
     rain.vx = 8, rain.wet = 1;
     CK(std::fabs(after(rain).grip - .55f) < 1e-4f && std::fabs(after(rain).pull + .25f) < 1e-4f);
-    CK(after(rain, 3, 0).grip == 1 && after(rain, 3, 0).pull == 0 && after(rain, 3, 9).grip == .3f);
+    CK(after(rain, 3, 0).grip == 1 && after(rain, 3, 0).pull == 0 && after(rain, 3, 9).grip == .2f);
     CK(after(rain, .5f).grip > .7f);  // eased in
     // Out of the rain, into a garage: dry again, exactly.
     Ride r = after(rain);
     rain.roof = true;
     for (int i = 0; i < 90; ++i) r.tick(rain, 1 / 60.f);
     CK(r.grip == 1 && r.pull == 0);
+    // Snow: seen only while it lies all over and its cover is built.
+    constexpr uintptr_t snow = 0x30000000;
+    bool lies = true;
+    CK(!read_snow(rd, image, lies));
+    mem[image + kSnow] = 0, mem[image + kSnow + 4] = 0;
+    CK(read_snow(rd, image, lies) && !lies);
+    mem[image + kSnow] = snow;
+    CK(!read_snow(rd, image, lies));
+    mem[snow + kSnowBuilt] = 77, mem[snow + kSnowState] = 2, mem[snow + kSnowOn] = 0xABCD0001;
+    CK(read_snow(rd, image, lies) && lies);
+    mem[snow + kSnowBuilt] = 0;
+    CK(read_snow(rd, image, lies) && !lies);
+    mem[snow + kSnowBuilt] = 77, mem[snow + kSnowState] = 1;
+    CK(read_snow(rd, image, lies) && !lies);
+    mem[snow + kSnowState] = 2, mem[snow + kSnowOn] = 0;
+    CK(read_snow(rd, image, lies) && !lies);
+    // Far more slippery than the wettest road, and wet snow no less than dry snow.
+    In white;
+    white.vx = 8, white.snow = true;
+    CK(std::fabs(after(white).grip - .35f) < 1e-4f && std::fabs(after(white).pull + .3f) < 1e-4f);
+    white.wet = 1;
+    CK(std::fabs(after(white).grip - .35f) < 1e-4f);
+    white.roof = true;
+    CK(after(white).grip == 1 && after(white).pull == 0);
     std::printf(bad ? "%d bad\n" : "weather ok\n", bad);
     return bad != 0;
 }

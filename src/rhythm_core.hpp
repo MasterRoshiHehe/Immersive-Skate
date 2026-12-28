@@ -1,5 +1,6 @@
 // Pushing in rhythm: a tap of the push button as her pushing foot comes down carries her a step faster, and her stride quickens, so the
-// next tap comes sooner. Only a reward: holding the button and tapping anyhow stay exactly what they are. Pure (tests/rhythm_test.cpp).
+// next tap comes sooner. Only a reward: holding the button stays what it is, and any tap during a push leads to the next push, in time
+// or not (Skate forgets a tap that comes before the push is over). Pure (tests/rhythm_test.cpp).
 #pragma once
 #include <algorithm>
 #include <cmath>
@@ -10,7 +11,9 @@ namespace rhythm {
 constexpr int kSteps = 8;
 constexpr float kPacePerStep = .09f;               // her stride: 60 pushes a minute at first, about 100 at the last step
 constexpr float kLands = -.03f, kLifts = .01f;     // m, her foot against the deck: the ground is 5 cm below it
-constexpr float kEarly = .16f, kLate = .25f;       // s around the landing, at the first step; a little shorter as she quickens
+constexpr float kEarly = .24f, kLate = .42f;       // s around the landing, at the first step; two thirds of her stride then, three quarters at the last
+constexpr float kTwice = .2f;                      // s: a tap sooner after another is hammering, and so is a third one within a stride
+constexpr float kGoes = 1.6f;                      // s after a landing her push still goes on, at most
 constexpr float kPush = .55f;                      // m/s a tap in time gives at most
 constexpr float kHold = 1.4f;                      // s at the first step: longer than from one landing to the next
 constexpr float kEase = .5f;                       // m/s2, how the extra speed goes once the rhythm is over and she only holds
@@ -28,7 +31,8 @@ inline float top(float cardio, float strength) {
 
 struct In {
     bool button = false;   // a push button is down
-    bool down = false;     // all wheels on smooth, about flat ground, nothing else going on
+    bool roll = false;     // all wheels on the ground, nothing else going on
+    bool down = false;     // and it is smooth
     bool fit = true;       // enough stamina left
     bool foot = false;     // `height` is known
     float height = 0;      // of the lower foot against the deck
@@ -41,7 +45,9 @@ struct Out {
     float add = 0;   // m/s along her way, now
     float drag = 0;  // m/s2, back to the steady pace
     bool hit = false;
-    bool hold = false;  // Skate is to see the button down still: a tap in time leads to the next push, however short it was
+    bool hold = false;  // Skate is to see the button down still: a tap leads to the next push, however short and early it was
+    bool tap = false, land = false;
+    float late = 9;  // s from the last landing to this tap
 };
 
 class Beat {
@@ -52,30 +58,32 @@ public:
     Out tick(const In& in, float dt) {
         Out o;
         dt = std::clamp(dt, 0.0f, .1f);
-        hold_ -= dt, landed_ += dt, tapped_ += dt, pressed_ += dt;
-        const bool tap = in.button && !was_;
+        hold_ -= dt, landed_ += dt, pressed_ += dt;
+        for (float& t : taps_) t += dt;
+        o.tap = in.button && !was_, o.late = landed_;
         was_ = in.button;
         held_ = in.button ? held_ + dt : 0;
         if (in.button) pressed_ = 0;
-        if (!in.down || !in.fit) return stop(), o;
-        const float pace = 1 + kPacePerStep * static_cast<float>(step_), easy = std::sqrt(pace), early = kEarly / easy, late = kLate / easy;
+        if (!in.roll || !in.fit) return stop(), o;
+        const bool counts = in.down;
+        if (!counts) pace_ = 1, step_ = 0, given_ = 0, open_ = false;
+        const float pace = 1 + kPacePerStep * static_cast<float>(step_), narrow = std::sqrt(pace * std::sqrt(pace)), early = kEarly / narrow, late = kLate / narrow;
 
-        if (tap) {
-            if (open_ && landed_ <= late) hit(in, o);     // just after her foot came down
-            else if (landed_ < 2) stray_ = tapped_ < 2 && waiting_, waiting_ = true, tapped_ = 0;
+        if (o.tap) {
+            clean_ = taps_[0] > kTwice && taps_[1] > 1 / pace;
+            taps_[1] = taps_[0], taps_[0] = 0;
+            if (landed_ < kGoes) hold_ = kHold / pace;
+            if (open_ && clean_ && landed_ <= late) hit(in, o);  // just after her foot came down
         }
         const bool low = in.foot && (low_ ? in.height < kLifts : in.height < kLands);
-        if (low && !low_ && pressed_ < 1.2f && landed_ > kApart) {  // it comes down
-            const bool ready = waiting_ && !stray_ && tapped_ <= early;
-            const bool off = waiting_ && !ready;
-            if (open_) miss();                            // the one before was never answered
-            waiting_ = stray_ = false, landed_ = hold_ = 0, open_ = !off;
-            if (ready) hit(in, o);
-            else if (off) miss();                         // taps all over the place are no rhythm
+        if (low && !low_ && pressed_ < 1.5f && landed_ > kApart) {  // it comes down
+            if (open_) miss();                                      // the one before was never answered
+            landed_ = hold_ = 0, open_ = counts, o.land = true;
+            if (open_ && clean_ && taps_[0] <= early) hit(in, o);   // the tap came just before
         }
         low_ = low;
         if (open_ && landed_ > late) open_ = false, miss();
-        if (landed_ > 1.6f || held_ > kHolding) step_ = 0, open_ = false;
+        if (landed_ > kGoes || held_ > kHolding) step_ = 0, open_ = false;
 
         if (given_ > 0 && !step_ && in.button) {          // only holding again: back to the steady pace, softly
             if (in.speed <= in.steady) given_ = 0;
@@ -86,15 +94,14 @@ public:
         o.hold = hold_ > 0;
         return o;
     }
-    void stop() { pace_ = 1, hold_ = 0, step_ = 0, given_ = 0, landed_ = tapped_ = 9, open_ = waiting_ = stray_ = low_ = false; }
+    void stop() { pace_ = 1, hold_ = 0, step_ = 0, given_ = 0, landed_ = taps_[0] = taps_[1] = 9, open_ = clean_ = low_ = false; }
 
 private:
     int step_ = 0;
-    float pace_ = 1, held_ = 0, hold_ = 0, landed_ = 9, tapped_ = 9, pressed_ = 9, given_ = 0;
+    float pace_ = 1, held_ = 0, hold_ = 0, landed_ = 9, taps_[2] = {9, 9}, pressed_ = 9, given_ = 0;
     bool was_ = false, low_ = false;
     bool open_ = false;     // the last landing still waits for its tap
-    bool waiting_ = false;  // a tap came before the landing it may belong to
-    bool stray_ = false;    // more than one
+    bool clean_ = false;    // the last tap was no hammering
 
     void miss() { step_ = std::max(0, step_ - 1); }
     void hit(const In& in, Out& o) {

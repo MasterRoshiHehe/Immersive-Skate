@@ -14,11 +14,11 @@ struct Ride {
     float speed = 7, phase = .5f, steady = 8.55f, top = rhythm::top(0, 0);
     int hits = 0, landings = 0;
     float added = 0, dragged = 0, fastest = 0;
-    bool down = true, fit = true, foot = true;
+    bool roll = true, down = true, fit = true, foot = true;
 
     rhythm::Out tick(bool button) {
         rhythm::In in;
-        in.button = button, in.down = down, in.fit = fit, in.foot = foot, in.speed = speed, in.steady = steady, in.top = top;
+        in.button = button, in.roll = roll, in.down = down, in.fit = fit, in.foot = foot, in.speed = speed, in.steady = steady, in.top = top;
         in.height = phase < .25f ? -.05f : .08f;
         const rhythm::Out o = beat.tick(in, kDt);
         hits += o.hit, added += o.add, dragged += o.drag * kDt;
@@ -98,6 +98,31 @@ int main() {
         CK(was - r.speed < kEase * 1.5f + .01f);
         r.hold(10);
         CK(!r.beat.going() && r.speed <= r.steady && r.speed > r.steady - .02f);
+    }
+    {
+        Ride r;  // tapping alone: the tap that starts a push does not spoil the one at its landing
+        r.phase = .7f;
+        r.taps(12, 3);
+        const int had = r.hits;
+        CK(had > 9);
+    }
+    {
+        Ride r;  // a tap in the middle of a push gives nothing, but the next push follows, on rough ground too
+        for (const bool smooth : {true, false}) {
+            r.beat.stop(), r.down = smooth, r.phase = .7f;
+            for (int i = 0; i < 55; ++i) r.tick(i < 3);
+            CK(!r.tick(false).hold);
+            CK(r.tick(true).hold && r.tick(false).hold);
+            const int seen = r.landings;
+            while (r.landings == seen) CK(r.tick(false).hold);
+            r.tick(false), r.tick(false);
+            CK(!r.tick(false).hold && r.hits == 0 && r.added == 0);
+        }
+    }
+    {
+        Ride r;  // out of breath: her pushes stay as slow as they are
+        r.fit = false, r.phase = .99f;
+        for (int i = 0; i < 60; ++i) CK(!r.tick(i % 20 < 3).hold);
     }
     {
         Ride r;  // rough ground, the air or no breath end it at once

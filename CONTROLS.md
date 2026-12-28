@@ -197,8 +197,8 @@ after her last trick, about 5 % a second. Off the board Leonida fills it up as u
 slower. It never goes below a tenth, so she can still run.
 Push in rhythm to go faster than holding the button does: tap **A** (or **X**) as her pushing foot comes down. Each tap in
 time takes her a step faster and quickens her stride, so the next tap comes sooner; a landing without one is a step back. It
-only gives: holding or tapping anyhow is what it always was, and a tap in time costs a calm push. It ends when she lets go
-of it, and on rough ground, in the air and below a quarter of her stamina. Top: about 21 mph untrained (holding: 19), 23 with
+only gives: holding is what it always was, a tap out of time leads to the next push all the same, and one in time costs a calm
+push. There is about a quarter of a second before her foot lands and 0.4 after it, less as she quickens. It ends without taps, and on rough ground, in the air and below a quarter of her stamina. Top: about 21 mph untrained (holding: 19), 23 with
 the best cardio, 25 with that and at least half the strength. ini: `push_rhythm`, 1 = on, 0 = off. Log: "push rhythm:".
 
 Pushing hard also makes her sweat, the game's own way. ini: `skate_stamina` and `skate_sweat`, 1 = normal, 0 = off,

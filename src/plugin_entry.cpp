@@ -140,6 +140,7 @@
 #include <atomic>
 #include <cctype>  // 2026-12-09 vehicle-ragdoll: std::tolower (ini bail_handoff_on)
 #include <cmath>
+#include <format>
 #include <cstdarg>
 #include <cstddef>
 #include <cstdint>
@@ -153,7 +154,7 @@
 
 namespace {
 
-constexpr const char* kVersion = "0.15.1-chain44";  // 0.15.1 (2026-12-19): board deck collision on by default while skating (deck_coll_skating=1; toggle stays in the ini and controls). // 0.15.0 (2026-12-19): instant replay, free-flight park editing, ride tuning (PR #3, geneticd), keybind conflict fixes, Skate 3 park pieces generated at setup from your own Skate 3 copy (8 pieces). // 0.14.0 (2026-12-14): X jump boost without a grab, 30 s air-time backstop (no 5 s reset), boosts in the air and on rails (60 m/s cap), Speed / Jump boost rows in Settings, fall guard ignores falls with ground below, bridge sites (drawbridges always world collision, remembered pose), long bridge leaves keep the rider; needs bridges.tsv from the setup's world data. // 0.13.1 (2026-12-14): skate menu drawn only while LB is held and remembers its page, bowl coping edge fix, audio survives a pause. // 0.13.0 (2026-12-11): hybrid collision default (live map + world-cache tiles), props cover, forgiving falls, jump boost 25, new LB key list, bridge fixes. // 0.12.1 (2026-12-11): board deck collision off by default while skating. // 0.12.0 (2026-12-11): wipeout modes (normal / forgiving / off), floor pushes at once + 3 s throttle, phone blocked on LB, movers, VISE 0.4.0 hot-reload paths. // 0.11.0 (2026-12-10): gun mode, NPC body-part contact + rumble, collision rows, prop shape decoder fix. // 0.10.1 (2026-12-10): body collision auto, LB card latch, board back on the rack archetype, first stable release. // 0.10.0 (2026-12-09 overnight): vehicle-only ragdoll, hold-LB quick menu + boosts, anim-review bone-count fix + placement modes, rail editor (object rails), ramps, edges pass 2 (off), gameplay-cam sync (PORT.md sections 37-43). // 0.9.1 (2026-12-09): board-in-hand lifecycle start / put-away, bail remount fix, transition costs (PORT.md section 35). // 0.9.0 (2026-12-09): hit reactions (reactions.cpp) + bail handoff to Leonida ragdoll (PORT.md section 32). // 0.8.8 (2026-12-09): garment re-anchoring per limb, cloth diag, prop hide (PORT.md section 29). // 2026-12-09: phone blocked while skating + 2 s after (d-pad up). // 0.8.7 (2026-12-09): lip rails not carved under (bowl lip bumps; PORT.md 28b). // 0.8.6 (2026-12-08): hide park rails (rails editor; PORT.md section 28). // 0.8.5 (2026-12-08): bake cleanup, collision view rework + layer toggles (PORT.md section 27).  // 0.8.4 (2026-12-08): bake\prebake\ cells from the decoded .zbn collision (PORT.md section 26). // 0.8.2 (2026-12-08): rail clearance, radio bake rows, custom rails (PORT.md section 24)
+constexpr const char* kVersion = "0.15.1-chain45";  // 0.15.1 (2026-12-19): board deck collision on by default while skating (deck_coll_skating=1; toggle stays in the ini and controls). // 0.15.0 (2026-12-19): instant replay, free-flight park editing, ride tuning (PR #3, geneticd), keybind conflict fixes, Skate 3 park pieces generated at setup from your own Skate 3 copy (8 pieces). // 0.14.0 (2026-12-14): X jump boost without a grab, 30 s air-time backstop (no 5 s reset), boosts in the air and on rails (60 m/s cap), Speed / Jump boost rows in Settings, fall guard ignores falls with ground below, bridge sites (drawbridges always world collision, remembered pose), long bridge leaves keep the rider; needs bridges.tsv from the setup's world data. // 0.13.1 (2026-12-14): skate menu drawn only while LB is held and remembers its page, bowl coping edge fix, audio survives a pause. // 0.13.0 (2026-12-11): hybrid collision default (live map + world-cache tiles), props cover, forgiving falls, jump boost 25, new LB key list, bridge fixes. // 0.12.1 (2026-12-11): board deck collision off by default while skating. // 0.12.0 (2026-12-11): wipeout modes (normal / forgiving / off), floor pushes at once + 3 s throttle, phone blocked on LB, movers, VISE 0.4.0 hot-reload paths. // 0.11.0 (2026-12-10): gun mode, NPC body-part contact + rumble, collision rows, prop shape decoder fix. // 0.10.1 (2026-12-10): body collision auto, LB card latch, board back on the rack archetype, first stable release. // 0.10.0 (2026-12-09 overnight): vehicle-only ragdoll, hold-LB quick menu + boosts, anim-review bone-count fix + placement modes, rail editor (object rails), ramps, edges pass 2 (off), gameplay-cam sync (PORT.md sections 37-43). // 0.9.1 (2026-12-09): board-in-hand lifecycle start / put-away, bail remount fix, transition costs (PORT.md section 35). // 0.9.0 (2026-12-09): hit reactions (reactions.cpp) + bail handoff to Leonida ragdoll (PORT.md section 32). // 0.8.8 (2026-12-09): garment re-anchoring per limb, cloth diag, prop hide (PORT.md section 29). // 2026-12-09: phone blocked while skating + 2 s after (d-pad up). // 0.8.7 (2026-12-09): lip rails not carved under (bowl lip bumps; PORT.md 28b). // 0.8.6 (2026-12-08): hide park rails (rails editor; PORT.md section 28). // 0.8.5 (2026-12-08): bake cleanup, collision view rework + layer toggles (PORT.md section 27).  // 0.8.4 (2026-12-08): bake\prebake\ cells from the decoded .zbn collision (PORT.md section 26). // 0.8.2 (2026-12-08): rail clearance, radio bake rows, custom rails (PORT.md section 24)
 constexpr float kPi = 3.14159265358979f;
 constexpr float kDegToRad = kPi / 180.0f;
 constexpr float kRadToDeg = 180.0f / kPi;
@@ -3782,7 +3783,7 @@ void tick(SvPad& run_pad, bool on_board, bool calm, float dt, ULONGLONG now) {
 }  // namespace tire
 
 // Pushing in rhythm (rhythm_core.hpp): a tap of the push button as her pushing foot comes down carries her a step faster. Holding the
-// button and tapping anyhow stay what they are. ini push_rhythm.
+// button stays what it is, and any tap during a push leads to the next one. ini push_rhythm.
 namespace beat {
 rhythm::Beat her;
 float g_drag = 0;  // m/s2, the way back to the steady pace; wx::tick hands it to Skate with the wind
@@ -3798,6 +3799,8 @@ bool tick(const SvPad& pad, bool on_board, float dt) {
     static uint32_t steps = 0;
     static float quiet = 9, fastest = 0;
     static int hits = 0, best = 0;
+    static std::string taps;
+    static float since_tap = 0;
     const bool able = on && feet && pace && add;
     if (!std::exchange(told, true))
         LOGI("push rhythm: %s", able ? "on" : on ? "off, this SkateVRuntime.dll has no sv_get_push_feet / sv_set_push_pace" : "off (ini push_rhythm=0)");
@@ -3820,7 +3823,8 @@ bool tick(const SvPad& pad, bool on_board, float dt) {
     const uint32_t ss = g->life_have ? g->life.skate_state : 0;
     rhythm::In in;
     in.button = (pad.buttons & (kXA | kXX)) && !(pad.buttons & kXLShoulder);
-    in.down = ss >= 100u && ss <= 102u && !g->stale_now && !camera::g_yield.load() && g_ground_kind == ground::Kind::smooth;
+    in.roll = ss >= 100u && ss <= 102u && !g->stale_now && !camera::g_yield.load();
+    in.down = in.roll && g_ground_kind == ground::Kind::smooth;
     in.fit = tire::left >= effort::kTired;
     in.foot = seen && quiet < .1f && std::isfinite(foot[1] + foot[3]);
     in.height = std::min(foot[1], foot[3]);
@@ -3830,6 +3834,15 @@ bool tick(const SvPad& pad, bool on_board, float dt) {
     const bool was = her.going();
     const rhythm::Out o = her.tick(in, dt);
     g_drag = o.drag;
+    if (o.tap || o.hit) {  // where the taps came, for the log: seconds after her last landing, * = in time
+        if (taps.size() < 400) taps += o.tap && o.late < rhythm::kGoes ? std::format(" {:.2f}", o.late) : o.tap ? " first" : "";
+        if (o.hit) taps += '*';
+    }
+    since_tap = o.tap ? 0 : since_tap + dt;
+    if (!taps.empty() && (since_tap > 2 || taps.size() > 200)) {
+        LOGI("push rhythm: taps after her landings:%s", taps.c_str());
+        taps.clear();
+    }
     if (o.hit) ++hits, best = std::max(best, her.step());
     if (her.going()) fastest = std::max(fastest, in.speed);
     if (o.pace > 1) {

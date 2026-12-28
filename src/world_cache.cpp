@@ -123,6 +123,7 @@ float plan_dist(int cx, int cy, float px, float py) {
     return std::hypot(dx, dy);
 }
 
+float g_stud_top = .005f;  // m above the road, ini road_studs (mm)
 bool g_surfaces = true;  // ini ground_surfaces: Skate knows what each triangle is made of (its sounds, ground_core.hpp)
 void read_tile(const std::wstring& dir, float walk_nz, Done& d, const LARGE_INTEGER& freq) {
     LARGE_INTEGER t0, t1;
@@ -154,6 +155,7 @@ void read_tile(const std::wstring& dir, float walk_nz, Done& d, const LARGE_INTE
         if (!wcache_core::parse(buf.data(), buf.size(), d.cx, d.cy, *t, why)) {
             d.bad = true, d.err = why;
         } else {
+            wcache_core::find_studs(*t, ground::tile_key("ROAD_REFLECTOR"), g_stud_top);
             wcache_core::build_surfaces(*t, walk_nz);
             if (g_surfaces)
                 for (size_t i = 0; i < t->tris.size(); ++i)
@@ -242,6 +244,7 @@ void init(const vise_host_api_v1* host, const std::wstring& ini_path, const std:
     c.push_radius = static_cast<float>(std::clamp(ini_num(ini_path, "wcache_push_radius", 64.0), 0.0, static_cast<double>(c.radius)));
     c.max_tris = static_cast<uint32_t>(std::clamp(ini_num(ini_path, "wcache_max_tris", 400000.0), 1000.0, 900000.0));
     g_surfaces = ini_num(ini_path, "ground_surfaces", 1.0) != 0.0;
+    g_stud_top = static_cast<float>(std::clamp(ini_num(ini_path, "road_studs", 5.0), 0.0, 100.0)) * 0.001f;
     c.walk_nz = static_cast<float>(std::clamp(ini_num(ini_path, "wcache_walk_nz", 0.5), 0.05, 1.0));
     c.below = static_cast<float>(std::clamp(ini_num(ini_path, "wcache_band_below", 4.0), 0.0, 100.0));
     c.above = static_cast<float>(std::clamp(ini_num(ini_path, "wcache_band_above", 2.0), 0.0, 100.0));
@@ -320,10 +323,10 @@ bool tick(float px, float py, float pz, bool in_use) {
         it->second = 1;
         ++g.loads;
         if (g.cfg.log >= 2)
-            WLOGI("tile %d_%d loaded: %zu triangles (%u walkable), z %.1f..%.1f, %u prop squares, %zu materials, %zu bytes, "
+            WLOGI("tile %d_%d loaded: %zu triangles (%u walkable), z %.1f..%.1f, %u prop squares, %zu road studs, %zu materials, %zu bytes, "
                   "%.0f us on the worker",
                   d.cx, d.cy, d.tile->tris.size(), d.tile->walkable, d.tile->zmin, d.tile->zmax, d.tile->prop_squares,
-                  d.tile->mats.size(), d.bytes, d.us);
+                  d.tile->studs.size(), d.tile->mats.size(), d.bytes, d.us);
         g.tiles[{d.cx, d.cy}] = std::move(d.tile);
         changed = true;
     }
@@ -403,6 +406,17 @@ bool covered(float x, float y) {
             break;
         }
     return in && wcache_core::covers(*t, x, y, g.pz, g.cfg.below, g.cfg.above);
+}
+
+void studs_near(float x, float y, float z, float reach, std::vector<wcache_core::Stud>& out) {
+    out.clear();
+    if (!g.on.load()) return;
+    for (int cy = cell_of(y - reach); cy <= cell_of(y + reach); ++cy)  // just over a tile's line too
+        for (int cx = cell_of(x - reach); cx <= cell_of(x + reach); ++cx)
+            if (const auto it = g.tiles.find({cx, cy}); it != g.tiles.end() && it->second)
+                for (const wcache_core::Stud& s : it->second->studs)
+                    if (std::max(std::fabs(s.at.x - x), std::fabs(s.at.y - y)) <= s.r + reach && std::fabs(s.at.z - z) < 0.5f)
+                        out.push_back(s);
 }
 
 // 2026-12-09 dynobj2: map rails' approach check (world_rails rails_map_approach). Script thread only (tiles are swapped

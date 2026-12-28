@@ -7,6 +7,8 @@
 #include "entity_bounds.hpp"
 #include "litter_core.hpp"
 #include "reactions.hpp"
+#include "world_cache.hpp"
+#include "world_cache_core.hpp"
 
 namespace litter {
 namespace {
@@ -40,6 +42,11 @@ struct Stop {
     ULONGLONG until = 0;
 };
 
+struct Over {  // a road stud she rides over, until it is well behind her
+    V3 at{};
+    ULONGLONG seen = 0;
+};
+
 struct State {
     const vise_host_api_v1* host = nullptr;
     bool on = true;
@@ -49,10 +56,12 @@ struct State {
     uint32_t seed = 0;
     std::vector<Known> known;
     std::vector<Stop> stops;
+    std::vector<Over> over;
+    std::vector<wcache_core::Stud> studs;
     ULONGLONG stop_rest = 0, next_scan = 0, next_sum = 0;
     bool force = false;  // the velocity did not take: pushed as the knocked-over props are
     int still = 0;
-    uint32_t said = 0, broke = 0, kicked = 0, stopped = 0, moved = 0, unmoved = 0;
+    uint32_t said = 0, broke = 0, kicked = 0, stopped = 0, moved = 0, unmoved = 0, ridden = 0;
 };
 State& S() {
     static State s;
@@ -117,8 +126,8 @@ Known& remember(uint64_t model, uint8_t bone, const V3& at, ULONGLONG now) {
     return *k;
 }
 
-// The piece as a small solid box, no thinner than the wheels notice.
-void catch_board(const Model& m, const Piece& p, const V3& at, ULONGLONG now) {
+// What catches the wheels as a small solid box, no thinner than they notice.
+void catch_board(const char* what, float reach, const V3& at, ULONGLONG now) {
     State& s = S();
     Stop st;
     SvDynamicBody& b = st.body;
@@ -128,14 +137,14 @@ void catch_board(const Model& m, const Piece& p, const V3& at, ULONGLONG now) {
     b.fallback.tag = kTag;
     b.fallback.center = {at.x, at.y, s.pos.z + 0.02f};
     b.fallback.rotation = {0, 0, 0, 1};
-    const float r = std::clamp(p.reach(), 0.06f, 0.12f);
+    const float r = std::clamp(reach, 0.06f, 0.12f);
     b.fallback.half_extents = {r, r, 0.08f};
     b.flags = 1;
     st.until = now + kStopMs;
     s.stops.push_back(st);
     s.stop_rest = now + kStopRestMs;
     ++s.stopped;
-    logf("%s catches the wheels (litter_stop_chance %.0f %%)", m.name, s.chance * 100);
+    logf("%s catches the wheels (litter_stop_chance %.0f %%)", what, s.chance * 100);
 }
 
 void knock(const vise::NativeHandle& h, const Model& m, const V3& at, const vise::Vec3& origin, const Seen& sn) {
@@ -212,7 +221,7 @@ void object(const ebounds::Obj& o, const Model& m, float speed, ULONGLONG now) {
         if (k.kicked) continue;
         if (k.stops) {
             k.stops = false, k.kicked = now, k.read = true;
-            catch_board(m, p, at, now);
+            catch_board(m.name, p.reach(), at, now);
             continue;
         }
         if (m.pile && whole < 0) {
@@ -238,6 +247,26 @@ void object(const ebounds::Obj& o, const Model& m, float speed, ULONGLONG now) {
     }
 }
 
+// Road studs: low enough to roll over (world_cache_core.hpp), but one in fifty catches the wheels as litter does. One roll per stud.
+void studs(float speed, ULONGLONG now) {
+    State& s = S();
+    std::erase_if(s.over, [&](const Over& o) { return now - o.seen > 1000; });
+    wcache::studs_near(s.pos.x, s.pos.y, s.pos.z, kHalfLength + speed * kBreakLead, s.studs);
+    for (const wcache_core::Stud& st : s.studs) {
+        const V3 at{st.at.x, st.at.y, st.at.z};
+        if (!meets(seen({s.pos.x, s.pos.y, s.pos.z}, {s.vel.x, s.vel.y, s.vel.z}, at), speed, st.r, kBreakLead)) continue;
+        const auto o = std::find_if(s.over.begin(), s.over.end(),
+                                    [&](const Over& e) { return std::hypot(e.at.x - at.x, e.at.y - at.y) < 0.05f; });
+        if (o != s.over.end()) {
+            o->seen = now;
+            continue;
+        }
+        s.over.push_back({at, now});
+        ++s.ridden;
+        if (now >= s.stop_rest && roll(s.seed) < s.chance) catch_board("a road stud", st.r, at, now);
+    }
+}
+
 }  // namespace
 
 void init(const vise_host_api_v1* host, const std::wstring& ini) {
@@ -260,18 +289,20 @@ void set_board(const SvVec3& position, const SvVec3& velocity, bool riding) {
 
 void tick(ULONGLONG now, std::vector<SvDynamicBody>& out) {
     State& s = S();
-    if (!s.on || !s.host) return;
+    if (!s.host) return;
     std::erase_if(s.stops, [&](const Stop& t) { return now >= t.until; });
     std::erase_if(s.known, [&](const Known& k) { return now - k.seen > kKnownMs && now - k.kicked > kKnownMs; });
     if (now >= s.next_sum) {
         s.next_sum = now + 10000;
-        if (s.broke + s.kicked + s.stopped)
-            logf("10 s: %u taken off a pile, %u knocked away (%u seen moving, %u not), %u caught the wheels", s.broke,
-                 s.kicked, s.moved, s.unmoved, s.stopped);
-        s.broke = s.kicked = s.stopped = s.moved = s.unmoved = 0;
+        if (s.broke + s.kicked + s.stopped + s.ridden)
+            logf("10 s: %u taken off a pile, %u knocked away (%u seen moving, %u not), %u road studs ridden over, %u caught the wheels",
+                 s.broke, s.kicked, s.moved, s.unmoved, s.ridden, s.stopped);
+        s.broke = s.kicked = s.stopped = s.moved = s.unmoved = s.ridden = 0;
     }
     const float speed = std::hypot(s.vel.x, s.vel.y);
-    if (s.riding && std::isfinite(speed + s.pos.x + s.pos.y + s.pos.z) && speed >= kMinSpeed && now >= s.next_scan) {
+    const bool rolls = s.riding && std::isfinite(speed + s.pos.x + s.pos.y + s.pos.z) && speed >= kMinSpeed;
+    if (rolls) studs(speed, now);
+    if (s.on && rolls && now >= s.next_scan) {
         std::vector<ebounds::Obj> objs;
         // a pile's origin is up to 2 m from its pieces
         bool any = false;

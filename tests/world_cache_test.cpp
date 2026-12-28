@@ -72,7 +72,50 @@ static std::vector<uint8_t> make_tile(int cx, int cy) {
     return out;
 }
 
+// Two road studs as in the game (0.19 m wide at the bottom, 0.10 at the top, 3 cm above the road and 1 cm into it) on a road that climbs
+// 5 %, with a third surface of the same name that is no stud.
+static void studs() {
+    Tile t;
+    t.cx = -7, t.cy = -1;
+    const float x0 = t.cx * kCell, y0 = t.cy * kCell;
+    t.mats = {0x1111, 0x5552};
+    const auto z = [&](float x) { return 20 + (x - x0) * 0.05f; };
+    const auto add = [&](SvVec3 a, SvVec3 b, SvVec3 c, uint8_t m) { t.tris.push_back({a, b, c, 0u}), t.mat.push_back(m); };
+    const auto quad = [&](SvVec3 a, SvVec3 b, SvVec3 c, SvVec3 d, uint8_t m) { add(a, b, c, m), add(a, c, d, m); };
+    quad({x0, y0, z(x0)}, {x0 + 60, y0, z(x0 + 60)}, {x0 + 60, y0 + 60, z(x0 + 60)}, {x0, y0 + 60, z(x0)}, 0);
+    const auto stud = [&](float x, float y) {
+        SvVec3 b[4], h[4];
+        for (int i = 0; i < 4; ++i) {
+            const float sx = i == 1 || i == 2 ? 1.0f : -1.0f, sy = i > 1 ? 1.0f : -1.0f;
+            b[i] = {x + sx * 0.095f, y + sy * 0.095f, z(x + sx * 0.095f) - 0.01f};
+            h[i] = {x + sx * 0.05f, y + sy * 0.05f, z(x + sx * 0.05f) + 0.03f};
+        }
+        quad(h[0], h[1], h[2], h[3], 1);
+        for (int i = 0; i < 4; ++i) quad(b[i], b[(i + 1) % 4], h[(i + 1) % 4], h[i], 1);
+    };
+    stud(x0 + 10, y0 + 10), stud(x0 + 10.4f, y0 + 10);
+    quad({x0 + 30, y0 + 30, 25}, {x0 + 32, y0 + 30, 25}, {x0 + 32, y0 + 32, 25}, {x0 + 30, y0 + 32, 25}, 1);
+    const Tile was = t;
+    find_studs(t, 0x5552, -1);
+    CHECK(t.studs.size() == 2 && std::memcmp(t.tris.data(), was.tris.data(), t.tris.size() * sizeof t.tris[0]) == 0);
+    t = was;
+    find_studs(t, 0x5552, 0.005f);
+    CHECK(t.studs.size() == 2);
+    for (const Stud& s : t.studs)
+        CHECK(close_to(s.at.y, y0 + 10) && close_to(s.at.z, z(s.at.x), 2e-3f) && close_to(s.r, 0.095f, 2e-3f) && close_to(s.cut, 0.025f, 1e-3f));
+    float most = -1, least = 1;
+    for (size_t i = 0; i < t.tris.size(); ++i) {
+        if (i < 2 || i >= t.tris.size() - 2) {  // the road and the other surface
+            CHECK(std::memcmp(&t.tris[i], &was.tris[i], sizeof t.tris[i]) == 0);
+            continue;
+        }
+        for (const SvVec3* p : {&t.tris[i].a, &t.tris[i].b, &t.tris[i].c}) most = std::max(most, p->z - z(p->x)), least = std::min(least, p->z - z(p->x));
+    }
+    CHECK(close_to(most, 0.005f) && close_to(least, -0.01f));
+}
+
 static void self_tests() {
+    studs();
     const int cx = -7, cy = -1;
     const std::vector<uint8_t> f = make_tile(cx, cy);
     Tile t;
@@ -189,12 +232,13 @@ int main(int argc, char** argv) {
             ++bad;
             continue;
         }
+        find_studs(t, 0x5552, 0.005f);
         build_surfaces(t, 0.5f);
         const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
         double sum = 0;
         for (const SvHostTri& tr : t.tris) sum += double(tr.a.x) + tr.a.y + tr.a.z + tr.b.x + tr.b.y + tr.b.z + tr.c.x + tr.c.y + tr.c.z;
-        std::printf("tile %d_%d tris %zu sum %.1f walkable %u surfaces %zu props %u mats %zu bytes %zu parse+index %.2f ms\n",
-                    cx, cy, t.tris.size(), sum, t.walkable, t.sq_z.size(), t.prop_squares, t.mats.size(), t.bytes, ms);
+        std::printf("tile %d_%d tris %zu sum %.1f walkable %u surfaces %zu props %u studs %zu mats %zu bytes %zu parse+index %.2f ms\n",
+                    cx, cy, t.tris.size(), sum, t.walkable, t.sq_z.size(), t.prop_squares, t.studs.size(), t.mats.size(), t.bytes, ms);
     }
     return bad ? 1 : 0;
 }

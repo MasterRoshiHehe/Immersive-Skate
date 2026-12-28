@@ -29,6 +29,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <map>
 #include <string>
 #include <utility>
 #include <vector>
@@ -56,10 +57,19 @@ struct Header {
 #pragma pack(pop)
 static_assert(sizeof(Header) == 64, "SKWC header");
 
+// A raised reflector on the road: a small flat pyramid in the map's own collision (surface ROAD_REFLECTOR), about 0.2 m wide and 3 cm
+// above the road.
+struct Stud {
+    SvVec3 at;      // its middle, on the road
+    float r = 0;    // half its width
+    float cut = 0;  // how much lower its top is now
+};
+
 struct Tile {
     int cx = 0, cy = 0;
     std::vector<SvHostTri> tris;   // world space, material 0 (the runtime's surface ids are not mapped yet)
     std::vector<uint8_t> mat;      // per triangle: index into mats (255 = past the table)
+    std::vector<Stud> studs;
     std::vector<uint64_t> mats;    // GTA VI material ids (kept for a later surface mapping)
     std::array<uint8_t, 512> prop{};
     float zmin = 0, zmax = 0;
@@ -172,6 +182,70 @@ inline bool parse(const uint8_t* data, size_t n, int cx, int cy, Tile& t, std::s
     if (hw != h.nverts) return why = "vertex count differs from the index codes", false;
     std::memcpy(t.prop.data(), pp, 512);
     return true;
+}
+
+// The studs of the tile: all its triangles of material `key` (15 bits) that hang together and are small. Their tops come down to `top`
+// metres above the road, which every wheel still feels; what lies in the road stays. top < 0 = left as they are.
+inline void find_studs(Tile& t, uint32_t key, float top) {
+    std::vector<uint32_t> of;
+    for (uint32_t i = 0; i < t.tris.size(); ++i)
+        if (t.mat[i] < t.mats.size() && (t.mats[t.mat[i]] & 0x7FFF) == key) of.push_back(i);
+    if (of.empty()) return;
+    std::vector<uint32_t> up;
+    const auto root = [&](uint32_t a) {
+        while (up[a] != a) a = up[a] = up[up[a]];
+        return a;
+    };
+    std::map<std::array<int, 3>, uint32_t> ids;  // the same corner, to the millimetre, has the same number
+    const auto id = [&](const SvVec3& p) {
+        const std::array<int, 3> k{static_cast<int>(std::lround((p.x - t.cx * kCell) * 1000)), static_cast<int>(std::lround((p.y - t.cy * kCell) * 1000)),
+                                   static_cast<int>(std::lround(p.z * 1000))};
+        const auto [it, fresh] = ids.emplace(k, static_cast<uint32_t>(up.size()));
+        if (fresh) up.push_back(it->second);
+        return it->second;
+    };
+    std::vector<uint32_t> first;
+    for (uint32_t i : of) {
+        const uint32_t a = id(t.tris[i].a), b = id(t.tris[i].b), c = id(t.tris[i].c);
+        up[root(b)] = root(a), up[root(c)] = root(a);
+        first.push_back(a);
+    }
+    std::map<uint32_t, std::vector<uint32_t>> parts;
+    for (size_t k = 0; k < of.size(); ++k) parts[root(first[k])].push_back(of[k]);
+    for (const auto& [r, list] : parts) {
+        SvVec3 lo{1e9f, 1e9f, 1e9f}, hi{-1e9f, -1e9f, -1e9f};
+        for (uint32_t i : list)
+            for (const SvVec3* p : {&t.tris[i].a, &t.tris[i].b, &t.tris[i].c}) {
+                lo = {std::min(lo.x, p->x), std::min(lo.y, p->y), std::min(lo.z, p->z)};
+                hi = {std::max(hi.x, p->x), std::max(hi.y, p->y), std::max(hi.z, p->z)};
+            }
+        if (std::max(hi.x - lo.x, hi.y - lo.y) > 0.5f || hi.z - lo.z > 0.15f) continue;
+        const float x = (lo.x + hi.x) / 2, y = (lo.y + hi.y) / 2;
+        float z = NAN, sx = 0, sy = 0;  // the road under it, and its slopes
+        for (uint32_t i = 0; i < t.tris.size(); ++i) {
+            const SvHostTri& q = t.tris[i];
+            const float ux = q.b.x - q.a.x, uy = q.b.y - q.a.y, vx = q.c.x - q.a.x, vy = q.c.y - q.a.y, d = ux * vy - uy * vx;
+            if (!(d > 1e-9f)) continue;
+            const float px = x - q.a.x, py = y - q.a.y, m = (px * vy - py * vx) / d, n = (ux * py - uy * px) / d;
+            if (m < 0 || n < 0 || m + n > 1 || (t.mat[i] < t.mats.size() && (t.mats[t.mat[i]] & 0x7FFF) == key)) continue;
+            const float uz = q.b.z - q.a.z, vz = q.c.z - q.a.z, h = q.a.z + m * uz + n * vz;
+            if (h > hi.z || h < lo.z - 0.1f || (std::isfinite(z) && h < z)) continue;
+            z = h, sx = (uz * vy - vz * uy) / d, sy = (vz * ux - uz * vx) / d;
+        }
+        if (!std::isfinite(z)) z = lo.z;
+        const auto over = [&](const SvVec3& p) { return p.z - (z + (p.x - x) * sx + (p.y - y) * sy); };
+        float most = 0;
+        for (uint32_t i : list)
+            for (const SvVec3* p : {&t.tris[i].a, &t.tris[i].b, &t.tris[i].c}) most = std::max(most, over(*p));
+        Stud s{{x, y, z}, std::max(hi.x - lo.x, hi.y - lo.y) / 2, 0};
+        if (top >= 0 && most > top) {
+            s.cut = most - top;
+            for (uint32_t i : list)
+                for (SvVec3* p : {&t.tris[i].a, &t.tris[i].b, &t.tris[i].c})
+                    if (const float h = over(*p); h > 0) p->z -= h * s.cut / most;
+        }
+        t.studs.push_back(s);
+    }
 }
 
 // Walkable surface index: every triangle whose normal has z >= walk_nz (unit normal, up-facing) puts its height at the

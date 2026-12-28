@@ -7,6 +7,8 @@
 
 #include "world_fine.hpp"
 
+#include "world_cache.hpp"
+#include "world_cache_core.hpp"
 #include "world_rails.hpp"  // 2026-12-08: samples on a rail top are re-probed under it
 
 #ifndef WIN32_LEAN_AND_MEAN
@@ -204,6 +206,10 @@ bool ground_probe(float x, float y, float z, float& gz) {
         rails::note_reprobe(lower);
         if (lower) gz = g2;
     }
+    static std::vector<wcache_core::Stud> studs;  // tick only
+    wcache::studs_near(x, y, gz, 0.0f, studs);
+    for (const wcache_core::Stud& s : studs)
+        if (gz > s.at.z) gz = std::max(s.at.z, gz - s.cut);  // a road stud is as low as in its tile
     return true;
 }
 

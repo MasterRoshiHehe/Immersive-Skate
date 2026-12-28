@@ -4,6 +4,8 @@
 #include "../src/litter.hpp"
 #include "../src/litter_core.hpp"
 #include "../src/reactions.hpp"
+#include "../src/world_cache.hpp"
+#include "../src/world_cache_core.hpp"
 
 #include <cstdio>
 #include <map>
@@ -87,6 +89,14 @@ bool scan_objects(const vise::Vec3& at, float r, int, std::vector<Obj>& out, int
 }
 bool marked(uint64_t) { return false; }
 }  // namespace ebounds
+static std::vector<wcache_core::Stud> road;
+namespace wcache {
+void studs_near(float x, float y, float, float reach, std::vector<wcache_core::Stud>& out) {
+    out.clear();
+    for (const auto& s : road)
+        if (std::max(std::fabs(s.at.x - x), std::fabs(s.at.y - y)) <= s.r + reach) out.push_back(s);
+}
+}  // namespace wcache
 namespace react {
 bool set_velocity(const vise::NativeHandle& h, const vise::Vec3& v) {
     if (Thing* t = get(h.lo, h.hi); t && t->dynamic && t->awake && !t->fixed && !deaf) t->v = v;
@@ -169,6 +179,22 @@ int main() {
     std::printf("  caught for %d ticks\n", caught);
     CHECK(caught >= 18 && caught <= 24);               // 0.7 s, once
     CHECK(world[2].at.x == 5 && world[3].at.x != 9);   // the next one is knocked away again
+
+    std::puts("road studs");
+    world.clear();
+    road = {{{5, 0.05f, 0}, 0.095f, 0.02f}, {{9, 1, 0}, 0.095f, 0.02f}};
+    const int held = ride(0, 12, 7, 0);
+    std::printf("  caught for %d ticks\n", held);
+    CHECK(held >= 18 && held <= 24);  // the one in the way, once; not the one beside it
+    CHECK(ride(0, 12, 7, 1) == 0);    // over it in the air
+    chance(L"0");
+    CHECK(ride(0, 12, 7, 0) == 0);
+    chance(L"2");
+    int falls = 0;
+    for (int i = 0; i < 5000; ++i) falls += ride(4, 6.5f, 7, 0) > 0;
+    std::printf("  %d of 5000 studs caught her\n", falls);
+    CHECK(falls > 60 && falls < 145);
+    road.clear();
 
     std::puts("a game that does not take the speed");
     chance(L"0");

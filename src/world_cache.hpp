@@ -24,6 +24,10 @@
 #include <string>
 #include <vector>
 
+namespace wcache_core {
+struct Stud;
+}
+
 namespace wcache {
 
 void init(const vise_host_api_v1* host, const std::wstring& ini_path, const std::wstring& skate_dir);
@@ -48,6 +52,9 @@ void note_replaced(uint32_t n);
 uint32_t filter_baked(std::vector<SvHostTri>& v, size_t from, std::vector<uint8_t>& kinds);
 // Appends the pushed tiles' triangles (kind 21). Returns how many.
 uint32_t append(std::vector<SvHostTri>& out, std::vector<uint8_t>* kinds);
+
+// The road studs (raised reflectors, world_cache_core.hpp) with an edge no farther off than `reach`. Tick only.
+void studs_near(float x, float y, float z, float reach, std::vector<wcache_core::Stud>& out);
 
 void log_stats(const char* why);
 

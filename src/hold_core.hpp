@@ -73,6 +73,34 @@ inline bool arm(int side, const float* clav, const float* to_right, float out_de
     a.hand[0] = a.hand[1] = a.hand[2] = 0, a.hand[3] = 1;
     return true;
 }
+// The arm out towards something (right, forward, up as seen from her), the palm to it with the fingers up. The shoulder only
+// turns so far: behind her it points to that side.
+inline bool aim(int side, const float* clav, const float* to_right, const float dir[3], Arm& a) {
+    float r[3] = {to_right[0], to_right[1], 0.0f};
+    if (side < 0 || !unit(r)) return false;
+    const float up[3] = {0, 0, 1}, sg = side == right ? 1.0f : -1.0f;
+    float f[3];
+    cross(up, r, f);
+    constexpr float kIn = 35.0f, kOut = 110.0f, kLow = -12.0f, kHigh = 45.0f, kBend = 65.0f;
+    float yaw = std::atan2(dir[0] * sg, dir[1]) / kRad;  // + = out to that side
+    if (yaw < -110.0f) yaw = kOut;
+    yaw = std::clamp(yaw, -kIn, kOut);
+    const float el = std::clamp(std::atan2(dir[2], std::hypot(dir[0], dir[1])) / kRad, kLow, kHigh) * kRad, w = yaw * kRad;
+    float x[3], y[3], z[3];
+    for (int k = 0; k < 3; ++k) {
+        const float h = f[k] * std::cos(w) + r[k] * sg * std::sin(w);
+        x[k] = h * std::cos(el) + up[k] * std::sin(el);
+        z[k] = sg * (up[k] * std::cos(el) - h * std::sin(el));  // palm down
+    }
+    if (!unit(x) || !unit(z)) return false;
+    cross(z, x, y);
+    const float m[3][3] = {{x[0], y[0], z[0]}, {x[1], y[1], z[1]}, {x[2], y[2], z[2]}};
+    float q[4], c[4];
+    quat_of(m, q), blend::conj(clav, c), blend::mul(c, q, a.upper);
+    about_z(kElbowDeg, a.fore);
+    a.hand[0] = a.hand[2] = 0, a.hand[1] = -sg * std::sin(kBend * kRad * 0.5f), a.hand[3] = std::cos(kBend * kRad * 0.5f);
+    return true;
+}
 // A finger bone's local with the joint (0..2) of finger 0..3 closed to the grip.
 inline void finger(int which, int joint, const float* bind, float* q) {
     const float now_ = 2.0f * std::atan2(bind[2], bind[3]) / kRad;
@@ -162,9 +190,9 @@ inline bool reach(const Arm& g, const float* upper, const float* l1, const float
 }
 
 // Does she need her hands? `sure`: the game says so (phone, something to eat or drink, a door); `low`: the higher of her two
-// hands (hangs()), NaN = not known. In a run her hands are up anyway.
+// hands (hangs()), NaN = not known. In a run her hands are up anyway: what was so before the run stays so.
 struct Busy {
-    static constexpr uint64_t kSeenMs = 250, kFreeMs = 700;
+    static constexpr uint64_t kSeenMs = 400, kFreeMs = 700;
     static constexpr float kUp = 0.62f, kUpRunning = 0.15f, kDown = 0.70f, kRunMps = 2.4f;
     bool on = false;
     uint64_t up_since = 0, last = 0;
@@ -174,6 +202,7 @@ struct Busy {
         if (!up) up_since = 0;
         else if (!up_since) up_since = now;
         if (sure || (up && (on || now - up_since >= kSeenMs))) on = true, last = now;
+        else if (on && mps > kRunMps) last = now;  // running arms say nothing: as it was
         else if (on && now - last >= kFreeMs) on = false;
         return on;
     }

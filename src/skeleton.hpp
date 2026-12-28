@@ -72,6 +72,10 @@ bool read_rec(uintptr_t at, Rec& out);
 bool write_quat(uintptr_t rec_at, const float q[4]);  // targeted, writable check, SEH; returns false on fault
 bool read_bytes(uintptr_t at, void* dst, size_t n);
 
+// How hard the game thinks she works (0..1) and how sweaty she is (0..1), from her own component (memory gta6-sweat.md).
+// `raise`: lifts the exertion to at least that; the game makes the sweat from it and lets it fall by itself. false = why.
+bool exertion(uint64_t lo, uint64_t hi, float raise, float& now, float& sweat, std::string& why);
+
 // Entity transform: rows R0..R2 (unit axes), scale (x = y = row1.w + 1, z = row2.w + 1; row0.w is not a scale) and
 // the sector-packed translation row.
 struct Entity {

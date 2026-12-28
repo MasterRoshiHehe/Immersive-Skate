@@ -8,6 +8,7 @@
 //   0x04FB4F10  bone position (GET_WORLD_POSITION_OF_ENTITY_BONE): S[0] pose buffer, S+0x1D8 slots, S[1] entity mtx
 //   0x05026220  bone matrix (GET_PED_BONE_COORDS); 0x04DA5AE0 bone from bind (slot -1); 0x04DA4E20 object from local
 #include "skeleton.hpp"
+#include "sweat_core.hpp"
 #include "carry_core.hpp"
 #include "start_blend.hpp"
 
@@ -311,6 +312,18 @@ bool parse_skel(Pose& p, std::string& why) {
     uint8_t end = 0;
     if (!rd(p.buf, end) || !rd(p.buf + buf_len - 1, end)) return why = "pose buffer unreadable", false;
     if (!rd(p.ent, end) || !rd(p.ent + 0x3F, end)) return why = "entity matrix unreadable", false;
+    return true;
+}
+
+bool exertion(uint64_t lo, uint64_t hi, float raise, float& now, float& sweat, std::string& why) {
+    if (!ready(why)) return false;
+    uintptr_t ped = 0, c = 0;
+    if (!lo || !call_resolve(lo, hi, &ped) || !ped) return why = "no ped", false;
+    if (const char* bad = sweat::find(g_base, ped, [](uintptr_t at, auto& v) { return rd(at, v); }, c, now, sweat)) return why = bad, false;
+    if (raise > now) {
+        raise = std::min(raise, 1.0f);
+        if (!store_guarded(reinterpret_cast<void*>(c + sweat::kExertion), &raise, 4)) return why = "write failed", false;
+    }
     return true;
 }
 

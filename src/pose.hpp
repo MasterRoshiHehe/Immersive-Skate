@@ -103,6 +103,8 @@ struct Hold {
     bool skate = false;    // Skate, running without her, drops or throws the board: its spine and arms on hers
     float board[3] = {};   // Skate's board, world: which hand Skate has it in
     int skate_side = -1;   // the hand it has to be
+    bool aim = false;      // instead of hanging: the arm out towards `to` (right, forward, up from her)
+    float to[3] = {0, 1, 0};
     bool tuck = false;     // the board is up between her upper arm and her ribs: forearm and hand are Leonida's
 };
 void set_hold(const Hold& h);

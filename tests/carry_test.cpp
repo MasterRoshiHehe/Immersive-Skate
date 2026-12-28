@@ -35,7 +35,8 @@ int main() {
     for (Where w : {Where::off, Where::ride}) CK(play(w, {{none, 50}, {y, 300}, {none, 50}, {lt, 300}, {rt, 300}}).empty());
     Keys far = y;
     far.board_near = false;
-    CK(play(Where::left, {{none, 50}, {far, 300}, {none, 50}}).empty() && play(Where::left, {{none, 50}, {y, 300}, {none, 50}}) == V{Do::ride});
+    CK(play(Where::left, {{none, 50}, {far, 300}, {none, 50}}).empty() && play(Where::left, {{none, 50}, {y, 300}, {none, 50}}) == V{Do::pick});
+    CK(play(Where::loose, {{none, 50}, {y, 200}, {none, 500}}) == V{Do::pick});
 
     {  // mount: one press once she stands, done when she rides
         Mount m;

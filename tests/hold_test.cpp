@@ -177,16 +177,27 @@ int main() {
             CK(off < 0.16f && std::fabs(q0[0] * q1[0] + q0[1] * q1[1] + q0[2] * q1[2] + q0[3] * q1[3]) > 0.999f);
             CK(std::memcmp(o.upper, a.upper, sizeof(o.upper)) == 0);
         }
+        for (int side = 0; side < 2; ++side)  // the arm out to a board: along the way to it, as far as a shoulder goes
+            for (float az = -30; az <= 30; az += 15) {
+                const float dir[3] = {std::sin(az * hold::kRad), std::cos(az * hold::kRad), 0.3f};
+                hold::Arm a;
+                CK(hold::aim(side, kClav[side], to_right, dir, a));
+                float u[4], d[3];
+                const float bone[3] = {1, 0, 0};
+                blend::mul(kClav[side], a.upper, u), blend::rotate(u, bone, d);
+                CK(-d[0] * dir[0] - d[1] * dir[1] + d[2] * dir[2] > 0.98f * std::sqrt(1.09f));  // she faces -y here
+            }
         hold::Busy b;
         auto run = [&](bool sure, float low, float mps, int ms, uint64_t& t) { bool on = b.on; for (int i = 0; i < ms; i += 33) on = b.tick(sure, low, mps, t += 33); return on; };
         uint64_t t = 1000;
         CK(!run(false, 0.95f, 1.4f, 2000, t) && !run(false, NAN, 0, 2000, t));
         CK(!run(false, 0.4f, 0, 150, t) && !run(false, 0.95f, 0, 100, t));  // a short gesture
-        CK(run(false, 0.4f, 0, 400, t));                                      // a hand up
+        CK(run(false, 0.4f, 0, 500, t));                                      // a hand up
         CK(run(false, 0.95f, 0, 500, t) && run(false, 0.4f, 0, 100, t));     // down between two sips
         CK(!run(false, 0.95f, 0, 900, t));
-        CK(!run(false, 0.35f, 5.0f, 2000, t) && run(false, 0.0f, 5.0f, 400, t));  // her arms in a run are no sign
-        CK(!run(false, 0.95f, 5.0f, 900, t) && run(true, NAN, 0, 40, t) && run(true, 0.95f, 5.0f, 5000, t));
+        CK(!run(false, 0.35f, 5.0f, 2000, t) && run(false, 0.0f, 5.0f, 800, t));  // her arms in a run are no sign
+        CK(run(false, 0.95f, 5.0f, 3000, t));                                     // nor a sign that her hands are free
+        CK(!run(false, 0.95f, 1.4f, 900, t) && run(true, NAN, 0, 40, t) && run(true, 0.95f, 5.0f, 5000, t));
     }
     std::printf("%d ok, %d bad\n", good, bad);
     return bad;

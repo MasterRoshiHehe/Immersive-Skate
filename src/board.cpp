@@ -365,7 +365,10 @@ struct State {
     bool tucked = false;          // carry: up between that arm and her ribs, she needs her hands
     // the board goes over to where it now belongs instead of jumping there; the start is kept relative to her
     ULONGLONG glide_t0 = 0;
-    vise::Vec3 glide_from{};
+    fetch::Way glide_way = fetch::Way::glide;
+    float glide_ms = 350.0f;
+    vise::Vec3 glide_from{};    // from her; pull and kick: in the world
+    bool lies = false;          // Mode::idle: exactly as Skate left it, not stood on its wheels
     float glide_q[4] = {0, 0, 0, 1};
     ULONGLONG hand_check = 0;     // carry: next look whether it still is attached
     bool far_stay = false;  // possession 3 with board_hidden_stay: the entity is left where Skate hid the board
@@ -1950,34 +1953,46 @@ M3 axes_m3(const HandFrame& f) {
 }
 
 // From where the board is now to where the next place() / hand puts it.
-void glide_begin() {
+void glide_begin(fetch::Way way = fetch::Way::glide) {
     State& s = S();
     s.glide_t0 = 0;
     vise::Vec3 at{}, ax[3];
     const vise::Vec3 me = ent_coords(player_ped());
-    if (s.st != St::live || s.hidden || !ent_axes(s.ent, at, ax) || !finite(me) || dist(at, me) > 40.0f) return;
+    if (s.st != St::live || s.hidden || !ent_axes(s.ent, at, ax) || !finite(me)) return;
+    const float away = dist(at, me);
+    if (way == fetch::Way::glide && away > 40.0f) return;
     float m[3][3];
     for (int r = 0; r < 3; ++r)
         for (int j = 0; j < 3; ++j) m[r][j] = comp(ax[j], r);
     hold::quat_of(m, s.glide_q);
+    s.glide_way = way;
+    s.glide_ms = way == fetch::Way::pull ? 1000.0f * fetch::pull_seconds(away) : way == fetch::Way::kick ? 1000.0f * fetch::kKickS : 350.0f;
     s.glide_from = sub(at, me);
+    if (way != fetch::Way::glide) {
+        const float k = away > fetch::kReturnM ? fetch::kReturnM / away : 1.0f;
+        s.glide_from = {me.x + s.glide_from.x * k, me.y + s.glide_from.y * k, me.z + s.glide_from.z * k};
+    }
     s.glide_t0 = GetTickCount64();
 }
 // s.target and s.target_rot -> the same, still partly at the start. false = it has arrived.
 bool glide_apply(vise::Vec3& at, vise::Vec3& rot) {
     State& s = S();
-    constexpr float kGlideMs = 350.0f;
     if (!s.glide_t0) return false;
-    const float t = static_cast<float>(GetTickCount64() - s.glide_t0) / kGlideMs;
+    const float t = static_cast<float>(GetTickCount64() - s.glide_t0) / s.glide_ms;
     const vise::Vec3 me = ent_coords(player_ped());
     if (!(t < 1.0f) || !finite(me)) return s.glide_t0 = 0, false;
-    const float w = t * t * (3.0f - 2.0f * t);
+    const float w = fetch::share(s.glide_way, t);
     float q[4];
     M3 m{};
     hold::quat_of(s.target_w, q);
     blend::nlerp(s.glide_q, q, w, q);
     hold::matrix_of(q, m.m);
     rot = euler_yxz(m);
+    if (s.glide_way != fetch::Way::glide) {
+        const vise::Vec3& f = s.glide_from;
+        at = {f.x + (at.x - f.x) * w, f.y + (at.y - f.y) * w, f.z + (at.z - f.z) * w + fetch::lift(s.glide_way, t)};
+        return true;
+    }
     float d[3];
     pose::start_drift(d);  // her body runs on for a moment at a start: the board stays with it
     at = {me.x + d[0] + s.glide_from.x + (at.x - me.x - s.glide_from.x) * w,
@@ -2247,14 +2262,19 @@ void set_offset(float x, float y, float z) {
     s.offset[0] = x, s.offset[1] = y, s.offset[2] = z;
 }
 
-bool where(vise::Vec3& at) {
+bool where(vise::Vec3& at, float* up_z) {
     State& s = S();
     if (s.st != St::live || s.hidden || !exists(s.ent)) return false;
+    if (up_z) {
+        vise::Vec3 ax[3];
+        *up_z = ent_axes(s.ent, at, ax) ? ax[0].z * s.mup[0] + ax[1].z * s.mup[1] + ax[2].z * s.mup[2] : 0.0f;
+    }
     at = ent_coords(s.ent);
     return finite(at);
 }
+bool in_flight() { return S().glide_t0 != 0; }
 
-void carry(int hand, bool fly) {
+void carry(int hand, fetch::Way fly) {
     State& s = S();
     if (!s.cfg.enabled) return;
     if (s.st == St::failed) s.st = St::none;
@@ -2264,7 +2284,8 @@ void carry(int hand, bool fly) {
     s.carry = State::Carry::none;
     s.hand_check = 0;
     s.glide_t0 = 0;
-    if (fly) glide_begin();
+    if (fly != fetch::Way::none) glide_begin(fly);
+    s.lies = false;
     if (s.attached) hand_detach("into the other hand");
     s.hand = hand == hold::right ? hold::right : hold::left;
     s.tucked = false;
@@ -2340,6 +2361,7 @@ void on_stop(const char* why) {
         s.idle_yaw = std::hypot(lx, ly) > 0.3f ? std::atan2(-lx, ly) : s.target_rot.z;
         s.idle_x = s.board_pos.x, s.idle_y = s.board_pos.y, s.idle_zref = s.board_pos.z;
         s.want = Mode::idle;
+        s.lies = false;
         s.grounded = false;
         s.next_ground = 0;
         if (s.hidden) {
@@ -2361,6 +2383,12 @@ void on_stop(const char* why) {
     } else if (s.st == St::wait) {
         BLOGI("stop (%s) while the create task runs: deleted when it finishes", why);
     }
+}
+
+void rest(const char* why) {
+    on_stop(why);
+    State& s = S();
+    if (s.want == Mode::idle) s.lies = true;
 }
 
 // ---- 2026-12-09 lifecycle (PORT.md section 35) ----
@@ -2529,7 +2557,7 @@ void tick(const SvOutput* out, HMODULE rt_mod, const void* rt) {
                 if (s.placed == 0 && s.want == Mode::test) {
                     test_target();
                     place();
-                } else if (now >= s.next_ground) {
+                } else if (!s.lies && now >= s.next_ground) {
                     s.next_ground = now + (s.grounded ? 1000 : 250);
                     const float old = s.ground_z;
                     const bool was = s.grounded;

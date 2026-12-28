@@ -155,6 +155,12 @@ public:
         out = last = {set.x, set.y, up + 0.5f * lost};
         return true;
     }
+    // Another way through the air, from the take-off this tick (out = tick's).
+    void steer(const Vec& v, Vec& out) {
+        set = v, up = v.z;
+        out = last = {v.x, v.y, up + 0.5f * lost};
+    }
+    void give_up() { phase = Phase::gta, run = 0; }  // this jump is the game's
     float air_s() const { return 2.0f * up / kG; }  // from the take-off back to the same height
     bool flying() const { return phase == Phase::fly; }
 

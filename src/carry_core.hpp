@@ -9,7 +9,7 @@
 namespace carry {
 
 enum class Where { off, hand, loose, left, ride };  // loose: Skate's physics has the board; left: lying where she left it
-enum class Do { nothing, ride, other, drop, toss, fetch };  // other: Triangle is for what she stands at (car, door)
+enum class Do { nothing, ride, other, drop, toss, fetch, pick };  // other: Triangle is for what she stands at (car, door); pick: up from the ground
 
 struct Keys {
     bool y = false;           // Triangle
@@ -18,7 +18,7 @@ struct Keys {
     bool board_near = true;   // Where::left: the board is within reach
 };
 
-// Triangle: a tap is the board (on release), holding it is the car, door or whatever else she stands at. LT / RT: drop
+// Triangle: a tap is the board (on release: onto it, or up from the ground when it lies there), holding it is the car, door or whatever else she stands at. LT / RT: drop
 // / throw, or get the board back. A press that began while busy never counts.
 struct Buttons {
     static constexpr uint64_t kHoldMs = 350;
@@ -37,7 +37,7 @@ struct Buttons {
         }
         if (y_since) {
             if (now - y_since >= kHoldMs) return y_since = 0, Do::other;
-            if (!k.y) return y_since = 0, Do::ride;
+            if (!k.y) return y_since = 0, w == Where::hand ? Do::ride : Do::pick;
             return Do::nothing;
         }
         if (y_press && (w != Where::left || k.board_near)) {

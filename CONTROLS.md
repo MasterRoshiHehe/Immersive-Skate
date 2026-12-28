@@ -136,9 +136,11 @@ Riding uses Skate 3's own controls; vise-skate passes your pad straight to Skate
 | Hold **L3 + R3 + LT + RT** | Bail on purpose |
 | **A** or **X** after a fall | Get back up |
 | Off the board, board in hand: **X** | Jump as in Skate 3; Leonida still vaults, climbs and grabs ledges |
-| Off the board: **LT** / **RT** | Drop the board beside you / throw it ahead; either again brings it back |
+| Off the board: **LT** / **RT** | Drop the board beside you / throw it ahead. With the board out, either one is Skate 3's force pull: her arm goes up and the board flies into her hand. While she holds something else (a drink, food) both are Leonida's |
 | In the air with the board in hand: **Y** | Straight onto the board, keeping her speed |
-| Off the board: **Y** | Tap: on the board. Hold: the board goes away and Y is for the car, door or whatever you stand at |
+| Off the board, the board lies next to you: **Y** | Kick it up into her hand (further away or running: the force pull). **Y** again gets on |
+| Off the board: run at the board and jump (**X**) | She lands on it, as in Skate 3 |
+| Off the board, board in hand: **Y** | Tap: on the board. Hold: the board goes away and Y is for the car, door or whatever you stand at |
 
 If you fall through the map, vise-skate puts you back at the last safe spot you rode and restarts skating by itself.
 
@@ -166,8 +168,9 @@ Three fall modes, switched live:
 | **forgiving** | No falls from: board twisted off your feet, bad landing angle, hard landing, landing a grind too fast, losing balance at low speed, leaning into a wall |
 | **off** | None of Skate 3's fall reasons knock you down (a fall the engine forces can still happen) |
 
-When you do fall, Leonida takes over: ragdoll, get-up, and a little health lost (2 to 8 % by speed, never below half). You are
-then standing with the board in your hand. Falls in the first 3 seconds after you start stay Skate 3's own.
+When you do fall, Leonida takes over: ragdoll, get-up, and a little health lost (2 to 8 % by speed, never below half). The board
+rolls on and stays where it lies; get it with **LT** / **RT**, with **Y** next to it, or by jumping on it
+(`gta_falls_board_stays=0` = straight back in her hand). Falls in the first 3 seconds after you start stay Skate 3's own.
 ini: `gta_falls=0` for Skate 3's falls, `gta_falls_health=0` for no health loss of our own,
 `gta_falls_cap=0` for Leonida's full damage in every fall. Otherwise only a crash at 8 m/s (29 km/h) or faster keeps it
 (`gta_falls_hard_mps`), and an ordinary fall is held to the same 2 to 8 %.
@@ -175,6 +178,18 @@ ini: `gta_falls=0` for Skate 3's falls, `gta_falls_health=0` for no health loss 
 She is thrown with the speed from just before the impact, not with what the obstacle left of it: over a curb in full,
 over something hip-high a bit less and up, into a wall only a little (`gta_falls_carry=0` = as before,
 `gta_falls_spin=0` = without the tumble).
+
+### pushing, stamina and sweat
+
+Pushing uses Leonida's stamina. Calm pushes cost next to nothing, hammering the button drains it, and below a quarter of it
+the pushes come slower until she has caught her breath. It never goes below a tenth, so she can still run.
+Pushing hard also makes her sweat, the game's own way. ini: `skate_stamina` and `skate_sweat`, 1 = normal, 0 = off,
+0.5 = half as much.
+
+Other ini keys of the board on foot: `jump_to_board=0` (no landing on it), `kick_up_ms` (when in the kick the board
+jumps up, default 420).
+
+### switch the fall mode
 
 Switch with the skate menu > **Settings**, first row **Fall mode**, press **A**. The mode you start with is set in
 the ini (`wipeouts`).

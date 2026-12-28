@@ -10,6 +10,7 @@
 // finished), ported from vise-menu's scarlett_runtime.cpp with signature checks on the pin/unpin helpers.
 #pragma once
 
+#include "fetch_core.hpp"
 #include <vise.hpp>
 
 #include <skatev_runtime.h>
@@ -34,6 +35,7 @@ void init(const vise_host_api_v1* host, const std::wstring& ini_path);
 // the ground (ini board_on_stop=ground, default; the next start rides it again) or deleted (board_on_stop=delete).
 void on_start();
 void on_stop(const char* why);
+void rest(const char* why);  // on_stop, but the board stays as it lies now (on its side, upside down)
 
 // 2026-12-09 lifecycle (PORT.md section 35). Tick only.
 // on_put_away: the lifecycle put-away (LB + d-pad right): out of the hand and hidden, the entity kept for the next start
@@ -44,10 +46,11 @@ void prewarm();
 // Leonida's own walking with the board in her hand (carry_core.hpp). carry: into the hand now, or flying there from where it is.
 // While carried, tick() gets no `out`; the first `out` (Skate has the board) takes it from the hand. set_offset moves
 // the drawn board off Skate's path (Leonida space). Tick only.
-void carry(int hand, bool fly);  // hold::Side
+void carry(int hand, fetch::Way fly);  // hold::Side
+bool in_flight();  // on its way to her hand
 void tuck(bool on);  // carried: up under that arm, or back in the hand; glides
 void set_offset(float x, float y, float z);
-bool where(vise::Vec3& at);  // the board entity's place; false: none, or put away
+bool where(vise::Vec3& at, float* up_z = nullptr);  // the board entity's place; false: none, or put away
 
 // Every tick. `out`: the runtime's output while skating is ACTIVE, else nullptr. `rt_mod` / `rt`: the runtime DLL and
 // its sv_create handle (nullptr when not loaded or not live), for sv_lifecycle_get_state (board in hand: placed at the

@@ -2212,7 +2212,7 @@ bool report_pending() { return g_s.report_req.load(); }
 struct Held {
     Hold want;
     int side = -1;
-    float arm = 0, fingers = 0, tuck = 0;
+    float arm = 0, fingers = 0, tuck = 0, aim = 0, aim_to[3] = {0, 1, 0};
     float l1[2][3] = {}, l2[2][3] = {};  // the forearm in the upper arm, the hand in the forearm
     float low = NAN;
     ULONGLONG last = 0;
@@ -2363,8 +2363,15 @@ void hold_tick(const TickIn& in) {
     const bool any = holds || h.skate > 0.0f;
     if (!any || !g_s.output_mode || !resolve(in, p) || !hold_plan() || !hook_ready() ||
         (holds && !hold::arm(h.side, h.clav_q[h.side], h.to_right, g_s.arm_out, h.want.swing_deg, a))) {
+        h.aim = 0.0f;
         if (std::exchange(h.on, false)) skel::hook_set_target(0), skel::hook_clear();
         return;
+    }
+    if (h.want.aim) std::memcpy(h.aim_to, h.want.to, sizeof(h.aim_to));
+    h.aim = holds ? hold::toward(h.aim, h.want.aim ? 1.0f : 0.0f, step) : 0.0f;
+    if (hold::Arm to; h.aim > 0.0f && hold::aim(h.side, h.clav_q[h.side], h.to_right, h.aim_to, to)) {
+        const float k = h.aim * h.aim * (3.0f - 2.0f * h.aim);
+        blend::nlerp(a.upper, to.upper, k, a.upper), blend::nlerp(a.fore, to.fore, k, a.fore), blend::nlerp(a.hand, to.hand, k, a.hand);
     }
     skel::PoseFrame& f = skel::hook_back_frame();
     f.skel = p.skel, f.slots = p.slots, f.total = p.total, f.n = 0;

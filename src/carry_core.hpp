@@ -83,7 +83,8 @@ struct Skate {
 // Skate 3 has a mount for every way she moves (MotionGraphIncludes/mount.xml, Mount.Ground.IntoMount): from standing, off
 // her first step (board down, dragged along, foot on it), walking, running and sprinting. It picks by how its own skater
 // moves at the press, so that skater is brought to the same gait first. Times and distances measured with Skate's own
-// runtime and data, stick from tick 10 on: Y at tick 10 / 16-58 / 70 on / 48-70 / 52 on / 62 on.
+// runtime and data, stick from tick 10 on: Y at tick 10 / 31 / 76 / 30 / 40 / 50. Skate knows no jog: below a full stick it
+// uses the walking mount, so a jog gets the running one, taken early while its skater is still slower.
 enum class Gait { plain, stand, step, walk, jog, run, sprint };
 struct Plan {
     const char* name;
@@ -91,14 +92,13 @@ struct Plan {
     bool sprint;        // with the sprint button
     uint64_t walk_ms;   // from the stick to Y
     float rate;         // how much faster than the game Skate runs meanwhile
-    float goes;         // m her stand-in covers until the board leaves her hand
-    float after;        // s from Y to there
+    float goes;         // m her stand-in covers until Y
 };
 constexpr Plan kPlans[] = {
-    {"straight on", 0, false, 0, 1, 0, 0},           {"from standing", 0, false, 0, 3, 0.2f, 0.2f},
-    {"off her first step", 0.4f, false, 350, 3, 0.5f, 0.25f}, {"walking", 0.4f, false, 1100, 4.2f, 1.5f, 0.28f},
-    {"jogging", 0.7f, false, 800, 4.2f, 2.8f, 0.15f}, {"running", 1.0f, false, 800, 4.2f, 3.7f, 0.15f},
-    {"sprinting", 1.0f, true, 930, 4.2f, 4.9f, 0.15f}};
+    {"straight on", 0, false, 0, 1, 0},              {"from standing", 0, false, 0, 3, 0},
+    {"off her first step", 0.4f, false, 350, 3, 0.75f}, {"walking", 0.4f, false, 1100, 4.2f, 2.4f},
+    {"jogging", 1.0f, false, 330, 4.2f, 1.1f},       {"running", 1.0f, false, 500, 4.2f, 2.0f},
+    {"sprinting", 1.0f, true, 660, 4.2f, 3.4f}};
 constexpr const Plan& plan(Gait g) { return kPlans[static_cast<int>(g)]; }
 
 // `mps` = how fast Leonida moves her, `moving_ms` = since when, `stick` = pushed or not
@@ -107,10 +107,10 @@ inline Gait gait(float mps, uint64_t moving_ms, bool stick) {
     if (mps < 2.4f) return moving_ms < 450 ? Gait::step : Gait::walk;
     return mps < 4.5f ? Gait::jog : mps < 5.2f ? Gait::run : Gait::sprint;
 }
-// Where her stand-in starts, m along her way (behind her if below zero), so that the board leaves its hand a step ahead of her.
+// Where her stand-in starts, m along her way (behind her if below zero), so that it is where she is at the press.
 inline float head_start(Gait g, float mps) {
     const Plan& p = plan(g);
-    const float real = 0.06f + (0.16f + static_cast<float>(p.walk_ms) * 0.001f + p.after) / p.rate;
+    const float real = 0.06f + (0.16f + static_cast<float>(p.walk_ms) * 0.001f) / p.rate;
     return std::clamp(mps * real + 0.3f - p.goes, -4.0f, 2.6f);
 }
 

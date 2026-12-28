@@ -142,7 +142,7 @@
 
 namespace {
 
-constexpr const char* kVersion = "0.15.1-chain26";  // 0.15.1 (2026-12-19): board deck collision on by default while skating (deck_coll_skating=1; toggle stays in the ini and controls). // 0.15.0 (2026-12-19): instant replay, free-flight park editing, ride tuning (PR #3, geneticd), keybind conflict fixes, Skate 3 park pieces generated at setup from your own Skate 3 copy (8 pieces). // 0.14.0 (2026-12-14): X jump boost without a grab, 30 s air-time backstop (no 5 s reset), boosts in the air and on rails (60 m/s cap), Speed / Jump boost rows in Settings, fall guard ignores falls with ground below, bridge sites (drawbridges always world collision, remembered pose), long bridge leaves keep the rider; needs bridges.tsv from the setup's world data. // 0.13.1 (2026-12-14): skate menu drawn only while LB is held and remembers its page, bowl coping edge fix, audio survives a pause. // 0.13.0 (2026-12-11): hybrid collision default (live map + world-cache tiles), props cover, forgiving falls, jump boost 25, new LB key list, bridge fixes. // 0.12.1 (2026-12-11): board deck collision off by default while skating. // 0.12.0 (2026-12-11): wipeout modes (normal / forgiving / off), floor pushes at once + 3 s throttle, phone blocked on LB, movers, VISE 0.4.0 hot-reload paths. // 0.11.0 (2026-12-10): gun mode, NPC body-part contact + rumble, collision rows, prop shape decoder fix. // 0.10.1 (2026-12-10): body collision auto, LB card latch, board back on the rack archetype, first stable release. // 0.10.0 (2026-12-09 overnight): vehicle-only ragdoll, hold-LB quick menu + boosts, anim-review bone-count fix + placement modes, rail editor (object rails), ramps, edges pass 2 (off), gameplay-cam sync (PORT.md sections 37-43). // 0.9.1 (2026-12-09): board-in-hand lifecycle start / put-away, bail remount fix, transition costs (PORT.md section 35). // 0.9.0 (2026-12-09): hit reactions (reactions.cpp) + bail handoff to Leonida ragdoll (PORT.md section 32). // 0.8.8 (2026-12-09): garment re-anchoring per limb, cloth diag, prop hide (PORT.md section 29). // 2026-12-09: phone blocked while skating + 2 s after (d-pad up). // 0.8.7 (2026-12-09): lip rails not carved under (bowl lip bumps; PORT.md 28b). // 0.8.6 (2026-12-08): hide park rails (rails editor; PORT.md section 28). // 0.8.5 (2026-12-08): bake cleanup, collision view rework + layer toggles (PORT.md section 27).  // 0.8.4 (2026-12-08): bake\prebake\ cells from the decoded .zbn collision (PORT.md section 26). // 0.8.2 (2026-12-08): rail clearance, radio bake rows, custom rails (PORT.md section 24)
+constexpr const char* kVersion = "0.15.1-chain27";  // 0.15.1 (2026-12-19): board deck collision on by default while skating (deck_coll_skating=1; toggle stays in the ini and controls). // 0.15.0 (2026-12-19): instant replay, free-flight park editing, ride tuning (PR #3, geneticd), keybind conflict fixes, Skate 3 park pieces generated at setup from your own Skate 3 copy (8 pieces). // 0.14.0 (2026-12-14): X jump boost without a grab, 30 s air-time backstop (no 5 s reset), boosts in the air and on rails (60 m/s cap), Speed / Jump boost rows in Settings, fall guard ignores falls with ground below, bridge sites (drawbridges always world collision, remembered pose), long bridge leaves keep the rider; needs bridges.tsv from the setup's world data. // 0.13.1 (2026-12-14): skate menu drawn only while LB is held and remembers its page, bowl coping edge fix, audio survives a pause. // 0.13.0 (2026-12-11): hybrid collision default (live map + world-cache tiles), props cover, forgiving falls, jump boost 25, new LB key list, bridge fixes. // 0.12.1 (2026-12-11): board deck collision off by default while skating. // 0.12.0 (2026-12-11): wipeout modes (normal / forgiving / off), floor pushes at once + 3 s throttle, phone blocked on LB, movers, VISE 0.4.0 hot-reload paths. // 0.11.0 (2026-12-10): gun mode, NPC body-part contact + rumble, collision rows, prop shape decoder fix. // 0.10.1 (2026-12-10): body collision auto, LB card latch, board back on the rack archetype, first stable release. // 0.10.0 (2026-12-09 overnight): vehicle-only ragdoll, hold-LB quick menu + boosts, anim-review bone-count fix + placement modes, rail editor (object rails), ramps, edges pass 2 (off), gameplay-cam sync (PORT.md sections 37-43). // 0.9.1 (2026-12-09): board-in-hand lifecycle start / put-away, bail remount fix, transition costs (PORT.md section 35). // 0.9.0 (2026-12-09): hit reactions (reactions.cpp) + bail handoff to Leonida ragdoll (PORT.md section 32). // 0.8.8 (2026-12-09): garment re-anchoring per limb, cloth diag, prop hide (PORT.md section 29). // 2026-12-09: phone blocked while skating + 2 s after (d-pad up). // 0.8.7 (2026-12-09): lip rails not carved under (bowl lip bumps; PORT.md 28b). // 0.8.6 (2026-12-08): hide park rails (rails editor; PORT.md section 28). // 0.8.5 (2026-12-08): bake cleanup, collision view rework + layer toggles (PORT.md section 27).  // 0.8.4 (2026-12-08): bake\prebake\ cells from the decoded .zbn collision (PORT.md section 26). // 0.8.2 (2026-12-08): rail clearance, radio bake rows, custom rails (PORT.md section 24)
 constexpr float kPi = 3.14159265358979f;
 constexpr float kDegToRad = kPi / 180.0f;
 constexpr float kRadToDeg = 180.0f / kPi;
@@ -3489,7 +3489,16 @@ void push(Runtime& r, bool activating) {
 // anything between or above = that much of it.
 namespace tire {
 constexpr uint64_t kGet = 0x76C5574A88A5E358ull, kMost = 0x49EC11AA34BD501Dull, kChange = 0x3F1794613C2B48ABull;  // h -> f32, h -> f32, h f32 -> b
+constexpr uint64_t kRecharge = 0xC5754B5BCBA36066ull;  // _SET_STAMINA_RECHARGE_MULTIPLIER h f32
 float left = 1;  // share of her stamina, as of the last look
+
+// On the board the game does not fill it up: it would do so in every frame, and taking that back made the bar twitch.
+void recharge(const vise::NativeHandle& ped, float by) {
+    vise::NativeCall c;
+    c.push_handle(ped);
+    c.push_f32(by);
+    nat(kRecharge, c, "_SET_STAMINA_RECHARGE_MULTIPLIER");
+}
 
 bool look(const vise::NativeHandle& ped, float& have, float& most) {
     vise::NativeCall a, b;
@@ -3514,8 +3523,9 @@ void tick(SvPad& run_pad, bool on_board, float dt, ULONGLONG now) {
     static float since_look = 0, tricks_took = 0;
     static bool pushed_since = false, tricked_since = false;
     static bool was_air = false, was_on = false, sweat_off = false;
-    static ULONGLONG next_look = 0, next_log = 0, next_wet = 0;
-    static float most = 0, spent = 0;
+    static ULONGLONG next_log = 0, next_wet = 0, next_hold = 0;
+    static float most = 0, spent = 0, game_gave = 0;
+    static vise::NativeHandle held{};  // the game's own refill is off for them
     static int pushes = 0, held_back = 0;
     const float trick = trick_hud::effort_spent() * cost;
     if (!on_board) {
@@ -3523,6 +3533,7 @@ void tick(SvPad& run_pad, bool on_board, float dt, ULONGLONG now) {
         refill = {}, since_look = 0, pushed_since = tricked_since = false;
         sweat.tick({}, 0, false, dt);
         if (std::exchange(was_on, false)) next_log = 0, left = 1;
+        if (held.valid()) recharge(held, 1.0f), held = {}, next_hold = 0;
         return;
     }
     const vise::NativeHandle ped = player_ped();
@@ -3530,14 +3541,19 @@ void tick(SvPad& run_pad, bool on_board, float dt, ULONGLONG now) {
     const bool down = ss >= 100u && ss <= 102u, air = ss == 200u || ss == 201u;
     const bool button = (run_pad.buttons & (kXA | kXX)) && !(run_pad.buttons & kXLShoulder);
     since_look += dt;
-    if (cost > 0 && (!was_on || now >= next_look)) {
-        next_look = now + 200;
+    if (cost > 0) {
+        if (now >= next_hold) {  // now and then again: a respawn or another mod may set it back
+            next_hold = now + 1000;
+            if (held.valid() && !same(ped, held)) recharge(held, 1.0f);
+            recharge(ped, 0.0f), held = ped;
+        }
         float have = 0;
         most = 0, left = 1;
         if (look(ped, have, most)) left = std::min(1.0f, have / most);
         else most = 0;
         if (most > 0) {
             const float by = refill.tick(left, button && down, pushed_since, tricked_since, down, since_look);
+            if (by < 0) game_gave -= by;
             if (by != 0) change(ped, by * most), left += by;
         }
         since_look = 0, pushed_since = tricked_since = false;
@@ -3564,9 +3580,9 @@ void tick(SvPad& run_pad, bool on_board, float dt, ULONGLONG now) {
     }
     if (now >= next_log) {
         next_log = now + 10000;
-        LOGI("effort: stamina %.0f%% of %.0f, %d pushes and her tricks took %.1f%% (tricks %.1f%%), held back %d ticks | effort %.2f, the game's exertion %.2f, sweat %.2f",
-             left * 100.0f, most, pushes, spent * 100.0f, tricks_took * 100.0f, held_back, sweat.level, ex, wetness);
-        pushes = held_back = 0, spent = tricks_took = 0;
+        LOGI("effort: stamina %.0f%% of %.0f, %d pushes and her tricks took %.1f%% (tricks %.1f%%), held back %d ticks, the game gave %.1f%% that was taken back | effort %.2f, the game's exertion %.2f, sweat %.2f",
+             left * 100.0f, most, pushes, spent * 100.0f, tricks_took * 100.0f, held_back, game_gave * 100.0f, sweat.level, ex, wetness);
+        pushes = held_back = 0, spent = tricks_took = game_gave = 0;
     }
 }
 }  // namespace tire
@@ -5610,6 +5626,8 @@ struct St {
     // a stock clip that is playing
     const Clip* clip = nullptr;
     ULONGLONG clip_end = 0, next_dicts = 0;
+    bool item = false;           // food, a drink or the like in her hands
+    bool from_hand = false;      // a mount runs, the board still in her hand
     ULONGLONG wrong_since = 0;   // Skate began on the board since then
     ULONGLONG moving_since = 0;  // Leonida walks her since then; 0 = she stands
     bool stick = false;          // the player pushes the left stick
@@ -5809,6 +5827,17 @@ bool on_phone(const vise::NativeHandle& ped) {
     return ent_bool(0x7D0DA88AD501AD08ull, ped, "IS_PED_RUNNING_MOBILE_PHONE_TASK") || ent_bool(0x7030AF245D52AA90ull, ped, "_IS_PED_MOBILE_PHONE_ACTIVE");
 }
 
+// The board takes that hand; the gun stays away until she draws it again.
+void sheathe(const char* why) {
+    St& s = S();
+    vise::NativeCall c;
+    c.push_handle(s.ped);
+    if (const uint32_t w = nat(gun::HELD_WEAPON, c, "GET_SELECTED_PED_WEAPON") ? c.return_u32(0) : 0; w && w != stow::kUnarmed && !uses_item(s.ped)) {
+        hold_weapon(stow::kUnarmed);
+        LOGI("walk: weapon 0x%08X put away for %s", w, why);
+    }
+}
+
 void to_hand(const char* why, fetch::Way fly) {
     St& s = S();
     s.fell = false, s.pull_at = s.kick_at = 0, s.lock = {};
@@ -5822,12 +5851,7 @@ void to_hand(const char* why, fetch::Way fly) {
     s.mount.cancel();
     s.off.reset();
     s.ped = player_ped();
-    vise::NativeCall c;
-    c.push_handle(s.ped);
-    if (const uint32_t w = nat(gun::HELD_WEAPON, c, "GET_SELECTED_PED_WEAPON") ? c.return_u32(0) : 0; w && w != stow::kUnarmed && !uses_item(s.ped)) {
-        hold_weapon(stow::kUnarmed);  // the board takes that hand; the gun stays away until she draws it again
-        LOGI("walk: weapon 0x%08X put away for the board", w);
-    }
+    sheathe("the board");
     board::carry(s.side, fly);
     LOGI("walk: board under her %s arm, GTA's own walking (%s)", s.side == hold::right ? "right" : "left", why);
 }
@@ -6295,7 +6319,7 @@ bool take_over(const SvOutput& o, ULONGLONG now) {
     s.sim_off = s.sim - now;
     s.go_on = std::min(std::hypot(v.x, v.y), 6.5f);
     s.go_on_since = 0;
-    s.missed = 0;
+    s.missed = 0, s.from_hand = false;
     LOGI("walk: stepping on: Skate has her %llu ms after the press, %.2f m from where she ran (%.1f m/s)", now - s.asked, off, s.go_on);
     return true;
 }
@@ -6307,6 +6331,7 @@ void go_on(float dt, ULONGLONG now) {
     const SvVec3 v = g->out.velocity;
     const float sp = std::hypot(v.x, v.y), more = std::min(s.go_on - sp, 9.0f * dt);
     static auto fn = reinterpret_cast<SvAddVelocityFn>(GetProcAddress(g->run.mod, "sv_add_velocity"));
+    if (fn && !(sp > 1.0f) && now - s.go_on_since < 300) return;  // her foot is not on it yet
     if (!fn || now - s.go_on_since > 700 || !(more > 0.05f) || !(sp > 1.0f)) {
         LOGI("walk: rolling at %.1f m/s (she ran at %.1f)", sp, s.go_on);
         s.go_on = 0;
@@ -6346,7 +6371,7 @@ void ghost_tick(float dt) {
         if (s.active && life_read(l)) {
             v.standing = l.skate_state == 500u && l.board_possession == 1u;
             v.down = s.out.board_position.z - s.out.skater_position.z < 0.25f;
-            const bool begun = s.mount.pressed && (l.board_possession == 0u || s.out.board_position.z - s.out.skater_position.z < 0.55f);
+            const bool begun = s.mount.pressed != 0;  // from the first moment: the throw and the step are what tells the mounts apart
             if (begun) {  // Skate stands ready ahead of her: it waits until she has run there
                 const vise::Vec3 at = coords(s.ped), w = react::velocity(s.ped);
                 const float gap = std::hypot(w.x, w.y) > 1.0f ? ((s.out.skater_position.x - at.x) * w.x + (s.out.skater_position.y - at.y) * w.y) / std::hypot(w.x, w.y) : 0.0f;
@@ -6361,7 +6386,12 @@ void ghost_tick(float dt) {
         }
         if (!hold_on) s.sim += static_cast<uint64_t>(in.dt_seconds * 1000.0f + 0.5f);
         const carry::Mount::Do m = s.mount.tick(v, s.sim);
-        if (m == carry::Mount::Do::press) in.pad.buttons = kXY;
+        if (m == carry::Mount::Do::press) {
+            in.pad.buttons = kXY;
+            const uint64_t ahead = static_cast<uint64_t>(std::max(0.0f, in.dt_seconds - dt) * 1000.0f + 0.5f);
+            in.dt_seconds = std::min(in.dt_seconds, dt);  // from the press on at her own pace
+            s.sim -= ahead, s.mount.pressed = std::min<uint64_t>(s.mount.pressed, s.sim);
+        }
         if (s.mount.push) lead_pad(in.pad);
         if (hold_on) in.dt_seconds = 0;
         if (now - s.ghost_since > 1500 || m == carry::Mount::Do::failed) {
@@ -6488,6 +6518,17 @@ void tick(const In& in, uint32_t& r, SvPad& run_pad, ULONGLONG now) {
         v.apart = l.skate_state == 500u && l.board_possession == 2u;
         v.down = g->out.board_position.z - g->out.skater_position.z < 0.25f;
         const uint64_t skate_now = now + s.sim_off;
+        if (l.board_possession == 1u && s.mount.on) {
+            s.from_hand = true;
+        } else if (std::exchange(s.from_hand, false) && l.board_possession == 0u) {  // it leaves her hand: from where it is seen
+            vise::Vec3 h{};
+            s.ease.at = 0;
+            if (board::where(h)) {
+                const float from[3] = {h.x, h.y, h.z}, to[3] = {g->out.board_position.x, g->out.board_position.y, g->out.board_position.z};
+                s.ease.begin(from, to, now);
+                s.air_board = now;
+            }
+        }
         const carry::Mount::Do m = s.mount.tick(v, skate_now);
         if (m == carry::Mount::Do::done) {
             LOGI("walk: on the board %llu ms after the start, press %d, %llu ms after it", now - s.asked, s.mount.presses,
@@ -6549,7 +6590,8 @@ void tick(const In& in, uint32_t& r, SvPad& run_pad, ULONGLONG now) {
     // attack blocked the game does not even offer to drink.
     if (now >= s.next_full) {
         s.next_full = now + 100;
-        const bool full = carries(ped) || (s.tucked && s.where == Where::hand);
+        s.item = carries(ped);
+        const bool full = s.item || (s.tucked && s.where == Where::hand);
         if (full != s.full) LOGI("walk: %s", full ? "her hands are full: LT / RT are GTA's, not the board's" : "LT / RT are the board's again");
         s.full = full;
     }
@@ -6565,14 +6607,16 @@ void tick(const In& in, uint32_t& r, SvPad& run_pad, ULONGLONG now) {
         s.targets = t;
     }
     const bool rt_gta = x_throws && lt_gta && s.where == Where::hand;
-    if (rt_gta && s.target.held && s.targets <= 0) controls::disable(&kJump, 1);  // Square throws then
+    // "focus" alone is Leonida's closer look with LT, there almost always; only someone she targets has Square for themselves
+    const bool nobody = s.target.held && !(s.targets > 0 && (s.targets & 1));
+    if (rt_gta && nobody && !s.item) controls::disable(&kJump, 1);  // Square throws then
     if (!s.full && !target && !rt_gta) controls::disable(kBlocked, std::size(kBlocked));
     if (!target && (s.where != Where::left || within)) controls::disable(&kEnter, 1);
     if (!s.full && !target && !rt_gta && (in.pad.left_trigger || in.pad.right_trigger)) controls::disable(kMelee, std::size(kMelee));
 
     carry::Keys k;
     k.y = y, k.lt = in.pad.left_trigger, k.rt = in.pad.right_trigger, k.lt_ours = !lt_gta, k.triggers = !s.full;
-    k.x = in.pad.buttons & kXX, k.x_throws = x_throws && lt_gta, k.free_target = s.target.held && s.targets <= 0 && s.want == Do::nothing && !in.menus;
+    k.x = in.pad.buttons & kXX, k.x_throws = x_throws && lt_gta, k.free_target = nobody && !s.item && s.want == Do::nothing && !in.menus;
     k.board_near = within;
     k.busy = target || in.menus || (in.pad.buttons & kXLShoulder) || s.want != Do::nothing || s.pull_at || s.kick_at || s.lock.ok;
     if (!k.busy && ((y && !s.keys.y_was) || k.lt > 100 || k.rt > 100)) k.busy = react::is_ragdoll(ped) || react::getting_up(ped) || audio_out::game_paused();
@@ -6595,6 +6639,7 @@ void tick(const In& in, uint32_t& r, SvPad& run_pad, ULONGLONG now) {
         return pick(bp, now);
     case Do::ride:
         if (s.where != Where::hand) to_hand("back on it", false);
+        else sheathe("the ride");
         s.want = what, s.asked = now, s.resampled = false;
         break;
     case Do::drop:

@@ -2284,8 +2284,8 @@ void update_entity_rails(ULONGLONG now, bool active) {
         ph &= 0xFFFFFFull;
         for (size_t i = 0; i < m->rails.size() && i < 255; ++i) {
             rails::EntityRail er{};
-            to_world(t, m->rails[i].a, er.a);
-            to_world(t, m->rails[i].b, er.b);
+            er.pts.resize(m->rails[i].pts.size());
+            for (size_t k = 0; k < er.pts.size(); ++k) to_world(t, m->rails[i].pts[k].data(), er.pts[k].data());
             er.width = bc.rail_width;
             er.key = (0xEBull << 56) | (static_cast<uint64_t>(t.id & 0xFFFFFFu) << 32) | (ph << 8) | i;
             char src[96];

@@ -340,16 +340,11 @@ bool load(uint64_t key, const Entry& e) {
         std::vector<carshape::Tri> t(m.tris.size() / 9);
         std::memcpy(t.data(), m.tris.data(), m.tris.size() * sizeof(float));
         for (const auto& l : carshape::lips(t)) {
-            Rail r{};
-            for (int k = 0; k < 3; ++k) r.a[k] = l.a[k], r.b[k] = l.b[k];
-            m.rails.push_back(r);
+            m.rails.push_back({{{l.a[0], l.a[1], l.a[2]}, {l.b[0], l.b[1], l.b[2]}}});
         }
     }
     while (!(refit && raw) && std::getline(rf, line)) {
-        if (line.empty() || line[0] == '#') continue;
-        Rail r{};
-        if (sscanf_s(line.c_str(), "%f %f %f %f %f %f", &r.a[0], &r.a[1], &r.a[2], &r.b[0], &r.b[1], &r.b[2]) == 6)
-            m.rails.push_back(r);
+        if (auto l = rail_lines::parse(line.c_str()); !l.empty()) m.rails.push_back({std::move(l)});
     }
     QueryPerformanceCounter(&t1);
     const uint32_t us = static_cast<uint32_t>((t1.QuadPart - t0.QuadPart) * 1000000 / (s.freq.QuadPart ? s.freq.QuadPart : 1));

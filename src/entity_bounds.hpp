@@ -39,12 +39,14 @@
 #include <unordered_set>
 #include <vector>
 
+#include "rail_lines.hpp"
+
 namespace ebounds {
 
 enum Class : uint8_t { kVehicle = 0, kProp = 1, kObject = 2 };
 
 struct Rail {
-    float a[3], b[3];
+    rail_lines::Line pts;  // two points or more
 };
 
 struct Model {

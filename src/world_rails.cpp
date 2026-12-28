@@ -593,13 +593,23 @@ void strip(std::vector<SvHostTri>& out, const Rail& r) {
         ox[i] = sx * hw / cosh, oy[i] = sy * hw / cosh;
     }
     const uint32_t m = r.material ? r.material : cfg.material;  // 2026-12-09 automesh: per-rail override
-    auto L = [&](size_t i, float dz) { return SvVec3{r.pts[i].x + ox[i], r.pts[i].y + oy[i], r.pts[i].z + dz}; };
-    auto R = [&](size_t i, float dz) { return SvVec3{r.pts[i].x - ox[i], r.pts[i].y - oy[i], r.pts[i].z + dz}; };
+    // 2026-12-25: on a line with bends the runtime took the diagonal of each top quad for a lip too (its probe, 2 inches out,
+    // is past the 5 cm strip). A joint then has more than two edges, the chain stops there and pieces under 0.6 m are
+    // dropped: 60 % of the car lines were found. A top folded 2 mm inward along alternating diagonals is no lip: 96 %.
+    const float fold = n > 2 && r.strip_w < 0.11f ? 0.002f : 0.0f;
+    const auto lift = [&](size_t i, float dz) { return dz == 0 ? (i % 2 ? -fold : fold) : 0.0f; };
+    auto L = [&](size_t i, float dz) { return SvVec3{r.pts[i].x + ox[i], r.pts[i].y + oy[i], r.pts[i].z + dz + lift(i, dz)}; };
+    auto R = [&](size_t i, float dz) { return SvVec3{r.pts[i].x - ox[i], r.pts[i].y - oy[i], r.pts[i].z + dz - lift(i, dz)}; };
     for (size_t i = 0; i + 1 < n; ++i) {
         const Seg s = seg_of(r, i);
         if (s.L < 1e-5f) continue;
-        push_tri(out, R(i, 0), R(i + 1, 0), L(i + 1, 0), 0, 0, 1, m);
-        push_tri(out, R(i, 0), L(i + 1, 0), L(i, 0), 0, 0, 1, m);
+        if (fold > 0 && i % 2) {
+            push_tri(out, L(i, 0), R(i, 0), R(i + 1, 0), 0, 0, 1, m);
+            push_tri(out, L(i, 0), R(i + 1, 0), L(i + 1, 0), 0, 0, 1, m);
+        } else {
+            push_tri(out, R(i, 0), R(i + 1, 0), L(i + 1, 0), 0, 0, 1, m);
+            push_tri(out, R(i, 0), L(i + 1, 0), L(i, 0), 0, 0, 1, m);
+        }
         push_tri(out, L(i, 0), L(i + 1, 0), L(i + 1, -d), -s.uy, s.ux, 0, m);
         push_tri(out, L(i, 0), L(i + 1, -d), L(i, -d), -s.uy, s.ux, 0, m);
         push_tri(out, R(i, 0), R(i + 1, -d), R(i + 1, 0), s.uy, -s.ux, 0, m);
@@ -3182,7 +3192,10 @@ void set_entity_rails(const std::vector<EntityRail>& in) {
                 break;
             }
         if (known) continue;
-        Rail r = table_rail(e.a[0], e.a[1], e.a[2], e.b[0], e.b[1], e.b[2], e.width, 3);
+        if (e.pts.size() < 2) continue;
+        Rail r = table_rail(0, 0, 0, 0, 0, 0, e.width, 3);
+        r.pts.clear();
+        for (const auto& p : e.pts) r.pts.push_back({p[0], p[1], p[2]});
         r.key = e.key;
         r.seen = now;
         r.src = "entity:" + e.src;

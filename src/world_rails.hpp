@@ -130,7 +130,7 @@ bool props_scan_enabled();
 // previous one (matched by key); rails are kind 3 ("live prop"), src "entity:<src>", emitted without the open-side
 // probes (the template already says the lip drops away on both sides). Tick only; no natives.
 struct EntityRail {
-    float a[3], b[3];
+    std::vector<std::array<float, 3>> pts;  // two or more: a line that follows a car's body bends
     float width;
     uint64_t key;
     std::string src;

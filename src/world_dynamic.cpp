@@ -40,6 +40,7 @@
 #include "bridge_sites_core.hpp"  // 2026-12-14 (owner): bridges as world collision with a cached pose
 #include "board.hpp"            // 2026-12-11 live prop shapes: board::game_image (build-checked image base)
 #include "stats.hpp"            // 2026-12-11 live stats
+#include "litter.hpp"
 #include "prop_gate.hpp"        // 2026-12-11 bnd_props_all: load gate (near ring + velocity cone)
 
 #include <skatev_runtime.h>
@@ -1619,6 +1620,7 @@ void scan_props(const vise::Vec3& me, ULONGLONG now, void* rt) {
     std::vector<const Track*> taken;
     for (const ebounds::Obj& o : objs) {
         if (ramps::owns_entity(o.h)) continue;  // 2026-12-09 forge: ramps.cpp sends its exact triangles (no double)
+        if (litter::is(o.model)) continue;       // cups, cans, wrappers: knocked away instead (litter.cpp)
         if (o.extra) {  // 2026-12-11 bnd_props_all: kept inside the wide gate, loaded inside the narrow one
             ++s.sec.pa_seen;
             if (!gate(o.pos, 1.5f)) continue;  // an unmatched loaded one is dropped below
@@ -2311,6 +2313,7 @@ void update_entity_rails(ULONGLONG now, bool active) {
 void init(const vise_host_api_v1* host, const std::wstring& ini) {
     State& s = S();
     s.host = host;
+    litter::init(host, ini);
     ebounds::init(host, ini);  // 2026-12-09 entity bounds: index + runtime template copy (file I/O, no natives)
     QueryPerformanceFrequency(&s.freq);
     if (ebounds::cfg().props_all) {  // 2026-12-11 unknown-shape ledger next to the skate folder's other files
@@ -2772,6 +2775,7 @@ bool tick(const vise::NativeHandle& player, bool skating, HMODULE rt_mod, void* 
         if (t->kind != kKindObject) (t->kind == kKindVehicle ? veh : peds) += 1;  // 2026-12-09 dynobj: props were counted as peds
     }
     obj_presence(now);  // 2026-12-09 dynobj: present / absent transitions per prop (the flicker proof)
+    litter::tick(now, s.bodies);  // after the last of them: sent_keys goes with the ones before
     const uint32_t n = static_cast<uint32_t>(s.bodies.size());
     if (!send(rt, s.bodies.empty() ? nullptr : s.bodies.data(), n)) return false;
     if ((!s.parts.empty() || s.parts_nonzero) && !send_parts(rt)) return false;  // 2026-12-09 dynbounds

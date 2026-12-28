@@ -436,6 +436,7 @@ worth changing:
 | `live_static_bounds` | `on` | Use the game's own loaded map collision (experimental) |
 | `live_prop_shapes` | `on` | Read prop and moving-object collision from the game (drawbridges, gates, broken objects) |
 | `bnd_props_all` | `cover` | Solid street objects near you (poles, signs, benches, tables, trees off) block the board: `off`, `cover` or `all` |
+| `litter`, `litter_stop_chance` | `1`, `2` | Cups, cans, wrappers and litter piles are knocked away by the board; the chance (in %, per piece) that one catches the wheels |
 | `wcache` | `1` | Use the world-cache tiles together with the game's live map collision |
 | `ramps`, `forge` | `1` | Ramp models in the park editor, and the park editor, on / off |
 | `key_start_stop`, `key_editor`, `key_marker`, `key_replay`, `key_rescue` (block `[keys]`) | `F11`, `F3`, `PgUp`, `PgDn`, `Pause` | Keyboard keys, see [Keyboard keys](#keyboard-keys) |

@@ -57,6 +57,7 @@ add_library(vise_skate_asi SHARED
     src/rail_clearance.cpp  # 2026-12-09 clearfast: rail clearance pass, pure part (worker threads; also tools/clearance/clearance_harness)
     src/world_edges.cpp     # 2026-12-09 automesh: second-pass edges, probes + rails hand-off
     src/world_dynamic.cpp   # 0.4.0 (2026-12-08): cars / peds as dynamic bodies
+    src/litter.cpp          # cups, cans and wrappers under the board
     src/entity_bounds.cpp   # 2026-12-09 entity bounds: exact car / prop templates, object scan, entity rails
     src/aim_mark.cpp        # 2026-12-09 dynobj: Review page aim cursor + mark objects as solid
     src/reactions.cpp       # 2026-12-09 reactions (0.9.0): ped ragdoll + push, car impulses (PORT.md section 32)
@@ -200,6 +201,21 @@ if(VISE_SKATE_TESTS)
         target_compile_options(bridge_sites_test PRIVATE /W4 /permissive- /utf-8 /EHsc)
     endif()
     add_test(NAME bridge_sites_test COMMAND bridge_sites_test)
+    # small litter under the board (litter_core.hpp)
+    add_executable(litter_test tests/litter_test.cpp)
+    target_compile_features(litter_test PRIVATE cxx_std_20)
+    if(MSVC)
+        target_compile_options(litter_test PRIVATE /W4 /permissive- /utf-8 /EHsc)
+    endif()
+    add_test(NAME litter_test COMMAND litter_test)
+    if(WIN32)
+        add_executable(litter_play_test tests/litter_play_test.cpp src/litter.cpp)
+        target_compile_features(litter_play_test PRIVATE cxx_std_20)
+        target_include_directories(litter_play_test PRIVATE "${VISE_SDK_DIR}" "${SK8V_INCLUDE_DIR}")
+        target_compile_definitions(litter_play_test PRIVATE NOMINMAX)
+        target_compile_options(litter_play_test PRIVATE /EHsc /utf-8)
+        add_test(NAME litter_play_test COMMAND litter_play_test)
+    endif()
     # 2026-12-11 bnd_props_all load gate (prop_gate.hpp)
     add_executable(prop_gate_test tests/prop_gate_test.cpp)
     target_compile_features(prop_gate_test PRIVATE cxx_std_20)

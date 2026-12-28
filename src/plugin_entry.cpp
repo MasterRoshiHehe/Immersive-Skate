@@ -152,7 +152,7 @@
 
 namespace {
 
-constexpr const char* kVersion = "0.15.1-chain42";  // 0.15.1 (2026-12-19): board deck collision on by default while skating (deck_coll_skating=1; toggle stays in the ini and controls). // 0.15.0 (2026-12-19): instant replay, free-flight park editing, ride tuning (PR #3, geneticd), keybind conflict fixes, Skate 3 park pieces generated at setup from your own Skate 3 copy (8 pieces). // 0.14.0 (2026-12-14): X jump boost without a grab, 30 s air-time backstop (no 5 s reset), boosts in the air and on rails (60 m/s cap), Speed / Jump boost rows in Settings, fall guard ignores falls with ground below, bridge sites (drawbridges always world collision, remembered pose), long bridge leaves keep the rider; needs bridges.tsv from the setup's world data. // 0.13.1 (2026-12-14): skate menu drawn only while LB is held and remembers its page, bowl coping edge fix, audio survives a pause. // 0.13.0 (2026-12-11): hybrid collision default (live map + world-cache tiles), props cover, forgiving falls, jump boost 25, new LB key list, bridge fixes. // 0.12.1 (2026-12-11): board deck collision off by default while skating. // 0.12.0 (2026-12-11): wipeout modes (normal / forgiving / off), floor pushes at once + 3 s throttle, phone blocked on LB, movers, VISE 0.4.0 hot-reload paths. // 0.11.0 (2026-12-10): gun mode, NPC body-part contact + rumble, collision rows, prop shape decoder fix. // 0.10.1 (2026-12-10): body collision auto, LB card latch, board back on the rack archetype, first stable release. // 0.10.0 (2026-12-09 overnight): vehicle-only ragdoll, hold-LB quick menu + boosts, anim-review bone-count fix + placement modes, rail editor (object rails), ramps, edges pass 2 (off), gameplay-cam sync (PORT.md sections 37-43). // 0.9.1 (2026-12-09): board-in-hand lifecycle start / put-away, bail remount fix, transition costs (PORT.md section 35). // 0.9.0 (2026-12-09): hit reactions (reactions.cpp) + bail handoff to Leonida ragdoll (PORT.md section 32). // 0.8.8 (2026-12-09): garment re-anchoring per limb, cloth diag, prop hide (PORT.md section 29). // 2026-12-09: phone blocked while skating + 2 s after (d-pad up). // 0.8.7 (2026-12-09): lip rails not carved under (bowl lip bumps; PORT.md 28b). // 0.8.6 (2026-12-08): hide park rails (rails editor; PORT.md section 28). // 0.8.5 (2026-12-08): bake cleanup, collision view rework + layer toggles (PORT.md section 27).  // 0.8.4 (2026-12-08): bake\prebake\ cells from the decoded .zbn collision (PORT.md section 26). // 0.8.2 (2026-12-08): rail clearance, radio bake rows, custom rails (PORT.md section 24)
+constexpr const char* kVersion = "0.15.1-chain43";  // 0.15.1 (2026-12-19): board deck collision on by default while skating (deck_coll_skating=1; toggle stays in the ini and controls). // 0.15.0 (2026-12-19): instant replay, free-flight park editing, ride tuning (PR #3, geneticd), keybind conflict fixes, Skate 3 park pieces generated at setup from your own Skate 3 copy (8 pieces). // 0.14.0 (2026-12-14): X jump boost without a grab, 30 s air-time backstop (no 5 s reset), boosts in the air and on rails (60 m/s cap), Speed / Jump boost rows in Settings, fall guard ignores falls with ground below, bridge sites (drawbridges always world collision, remembered pose), long bridge leaves keep the rider; needs bridges.tsv from the setup's world data. // 0.13.1 (2026-12-14): skate menu drawn only while LB is held and remembers its page, bowl coping edge fix, audio survives a pause. // 0.13.0 (2026-12-11): hybrid collision default (live map + world-cache tiles), props cover, forgiving falls, jump boost 25, new LB key list, bridge fixes. // 0.12.1 (2026-12-11): board deck collision off by default while skating. // 0.12.0 (2026-12-11): wipeout modes (normal / forgiving / off), floor pushes at once + 3 s throttle, phone blocked on LB, movers, VISE 0.4.0 hot-reload paths. // 0.11.0 (2026-12-10): gun mode, NPC body-part contact + rumble, collision rows, prop shape decoder fix. // 0.10.1 (2026-12-10): body collision auto, LB card latch, board back on the rack archetype, first stable release. // 0.10.0 (2026-12-09 overnight): vehicle-only ragdoll, hold-LB quick menu + boosts, anim-review bone-count fix + placement modes, rail editor (object rails), ramps, edges pass 2 (off), gameplay-cam sync (PORT.md sections 37-43). // 0.9.1 (2026-12-09): board-in-hand lifecycle start / put-away, bail remount fix, transition costs (PORT.md section 35). // 0.9.0 (2026-12-09): hit reactions (reactions.cpp) + bail handoff to Leonida ragdoll (PORT.md section 32). // 0.8.8 (2026-12-09): garment re-anchoring per limb, cloth diag, prop hide (PORT.md section 29). // 2026-12-09: phone blocked while skating + 2 s after (d-pad up). // 0.8.7 (2026-12-09): lip rails not carved under (bowl lip bumps; PORT.md 28b). // 0.8.6 (2026-12-08): hide park rails (rails editor; PORT.md section 28). // 0.8.5 (2026-12-08): bake cleanup, collision view rework + layer toggles (PORT.md section 27).  // 0.8.4 (2026-12-08): bake\prebake\ cells from the decoded .zbn collision (PORT.md section 26). // 0.8.2 (2026-12-08): rail clearance, radio bake rows, custom rails (PORT.md section 24)
 constexpr float kPi = 3.14159265358979f;
 constexpr float kDegToRad = kPi / 180.0f;
 constexpr float kRadToDeg = 180.0f / kPi;
@@ -4024,6 +4024,7 @@ void tick(ULONGLONG now) {
     static uint64_t next_id = reinterpret_cast<uint64_t>(&trails) << 8;  // like the game's own: numbers no other track has
     static Ground ground;
     static Record rec;
+    static Style look_of;
     static bool takes = false, wet = false;
     static uint32_t name = 0;
     static ULONGLONG next = 0, last = 0;
@@ -4064,20 +4065,25 @@ void tick(ULONGLONG now) {
                 auto look = [&] { r = reinterpret_cast<LookFn>(image + kLook)(kTyre, wet ? kWet : kDry, ground.group); };
                 if (!guarded(look)) return off = true, trails = {}, LOGW("tracks: the game's table of tracks failed: only in snow");
                 takes = r && wx::read(reinterpret_cast<uintptr_t>(r), &rec, sizeof rec) && rec.look && rec.life > 0 && rec.life < 3600 && rec.width > 0 && rec.width < 10;
+                if (takes && !look_ready(wx::read, image, (look_of = style(rec)).look)) {
+                    static int told = 0;
+                    if (told++ < 5) LOGW("tracks: the game does not have look %08X at hand, %08X instead", look_of.look, rec.look);
+                    look_of = plain_style(rec);
+                }
             }
             if (is && lines < 60) {
                 ++lines;
                 const std::string_view s = ground::from_script(is);
-                LOGI("tracks: on %.*s%s: %s", static_cast<int>(s.size()), s.data(), wet ? ", wet" : "",
-                     !takes ? "cars leave none of this kind, so none" : strength(rec, 0) > 0 ? "from rolling and sliding" : "from sliding");
+                LOGI("tracks: on %.*s%s: %s (group %d, look %08X for %08X, %.1f cm)", static_cast<int>(s.size()), s.data(), wet ? ", wet" : "",
+                     !takes ? "cars leave none of this kind, so none" : strength(rec, 0) > 0 ? "from rolling and sliding" : "from sliding", ground.group, takes ? look_of.look : 0, takes ? rec.look : 0, takes ? look_of.width * 100 : 0.0f);
             }
         }
     }
     const float strong = takes ? strength(rec, f.slip) : 0;
     for (int i = 0; i < 4; ++i) {
-        if (!trails[i].due(strong > 0 && f.on[i / 2], rec.look, f.wheel[i], next_id)) continue;
+        if (!trails[i].due(strong > 0 && f.on[i / 2], look_of.look, f.wheel[i], next_id)) continue;
         static Point p;
-        fill(p, rec, ground, trails[i].id, f.wheel[i], f.normal, strong);
+        fill(p, rec, look_of, ground, trails[i].id, f.wheel[i], f.normal, strong);
         auto add = [&] { reinterpret_cast<AddFn>(image + kAdd)(&p); };
         if (!guarded(add)) return off = true, LOGW("tracks: the game took no track from the board: only in snow");
     }

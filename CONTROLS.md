@@ -185,8 +185,9 @@ ini: `wet_ground` and `wind`, 1 = normal, 0 = off, up to 2.
 Snow on the ground (Dynamic Weather & Seasons) is far more slippery than a wet road: she needs about three times the room
 to turn and a powerslide hardly brakes. ini `snow`, 1 = normal, 0 = off, up to 2.
 The board leaves tracks where a car does. In snow the weather mod draws them (it needs the build that comes with this one),
-one line per truck. On sand, mud and dirt it is the game's own wheel tracks, and sliding sideways leaves skid marks on
-roads. ini `tracks=0` = none.
+one line per truck, 15 cm wide: the least its picture of the snow can show. On sand, mud and dirt it is the game's own
+wheel tracks, and sliding sideways leaves skid marks on roads: one per wheel, as wide as the wheel and without a tyre's
+tread. ini `tracks=0` = none.
 
 ### pushing, stamina and sweat
 

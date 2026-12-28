@@ -16,6 +16,7 @@ namespace btracks {
 constexpr uintptr_t kAdd = 0x10607A0;        // void(point*): the next point of a track
 constexpr uintptr_t kLook = 0x105FD30;       // const record*(u32 tyre, u32 state, i32 group), nullptr: this ground takes none
 constexpr uintptr_t kMaterials = 0xA9B33C0;  // pointer to the table of the grounds
+constexpr uintptr_t kLooks = 0x8758AC8;      // u32 size and, 8 on, pointer: the game's table of what a track looks like
 constexpr uintptr_t kWetFrom = 0x9E497E4;    // f32: from this wetness on the ground is wet
 constexpr uint32_t kTyre = 0x1DFEF7EF, kDry = 0, kWet = 2;
 constexpr uint8_t kAddCode[] = {0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x55, 0x53, 0x48, 0x81, 0xEC, 0x48,
@@ -108,19 +109,50 @@ inline float strength(const Record& r, float slip) {
     return std::min(s, 1.0f);
 }
 
+// ---- what it looks like
+// The board's wheels are narrow and smooth, a car's tyres are neither: of the game's own pictures the ones without a tread, scaled so that
+// what is seen of them (not all of a picture is) comes to a wheel's width. The picture of dug up grass and the faint one on wet roads
+// have no tread anyone could tell at this width and stay. (data/effects: 0x65BA9393 looks, textures in ttdb_vfx.)
+constexpr float kWheel = .035f;                          // m
+constexpr uint32_t kSkid = 0xE8FBFF90, kRut = 0x2659EFBD, kGrass = 0x7C56796D, kFaint = 0x7F9F85CA;
+struct Style { uint32_t look = 0; float width = 0; uint32_t colour = 0; uint8_t alpha = 0; };
+inline Style style(const Record& r) {
+    if (r.look == kGrass || r.look == kFaint) return {r.look, kWheel / .75f, r.colour, r.thin[0]};
+    if (r.weight_from > kGivesWay) return {kSkid, kWheel / .66f, 0x323232, 220};  // rubber on hard ground, its colour as the game has it
+    return {kRut, kWheel / .85f, r.colour, r.thin[0]};
+}
+// The same width of the ground's own picture, if the game does not have the other at hand.
+inline Style plain_style(const Record& r) { return {r.look, kWheel / .85f, r.colour, r.thin[0]}; }
+
+// Whether the game can draw this look now, asked as its own function does: it takes no point otherwise.
+template <class Read>
+bool look_ready(Read&& read, uintptr_t image, uint32_t look) {
+    uint32_t size = 0;
+    uint64_t table = 0;
+    if (!image || !look || !read(image + kLooks, &size, 4) || !read(image + kLooks + 8, &table, 8) || !size || size > 0x10000 || (size & (size - 1)) || table < 0x10000u) return false;
+    for (uint32_t i = 0, at = look & (size - 1); i < size; ++i, at = (at + 1) & (size - 1)) {
+        struct { uint32_t key, pad; uint64_t to; } e{};
+        if (!read(static_cast<uintptr_t>(table) + uintptr_t{at} * 16, &e, 16) || !e.key) return false;
+        if (e.key != look) continue;
+        uint64_t set = 0, pictures[4]{};
+        if (e.to < 0x10000u || !read(static_cast<uintptr_t>(e.to), &set, 8) || set < 0x10000u || !read(static_cast<uintptr_t>(set), pictures, 32)) return false;
+        return pictures[0] && pictures[1] && pictures[2] && pictures[3];
+    }
+    return false;
+}
+
 // ---- a point of a track, as the game takes it
-constexpr float kWheel = .05f;  // m, a little more than the wheel is wide
 struct alignas(32) Point { uint8_t raw[0x200]; };
 inline void put(Point& p, size_t at, const void* v, size_t n) { std::memcpy(p.raw + at, v, n); }
 template <class T> void put(Point& p, size_t at, T v) { std::memcpy(p.raw + at, &v, sizeof v); }
 
-inline void fill(Point& p, const Record& r, const Ground& g, uint64_t id, Vec at, Vec normal, float strong) {
+inline void fill(Point& p, const Record& r, const Style& s, const Ground& g, uint64_t id, Vec at, Vec normal, float strong) {
     std::memset(p.raw, 0, sizeof p.raw);
     const float where[4] = {at.x, at.y, at.z, 0}, up[4] = {normal.x, normal.y, normal.z, 0};
-    const auto alpha = static_cast<uint32_t>(std::clamp(strong, 0.0f, 1.0f) * static_cast<float>(r.thin[0]));
-    put(p, 0x00, id), put(p, 0x08, r.look), put(p, 0x0C, uint8_t{2});
+    const auto alpha = static_cast<uint32_t>(std::clamp(strong, 0.0f, 1.0f) * static_cast<float>(s.alpha));
+    put(p, 0x00, id), put(p, 0x08, s.look), put(p, 0x0C, uint8_t{2});
     put(p, 0x20, where, 16), put(p, 0x30, up, 16);
-    put(p, 0x40, kWheel * r.width), put(p, 0x44, 1.0f), put(p, 0x48, alpha << 24 | (r.colour & 0xFFFFFF));
+    put(p, 0x40, s.width), put(p, 0x44, 1.0f), put(p, 0x48, alpha << 24 | (s.colour & 0xFFFFFF));
     put(p, 0x50, uint32_t{0x1FFFF}), put(p, 0x88, ~uint64_t{0}), put(p, 0x90, uint32_t{0xFFFF00FF}), put(p, 0xC0, uint64_t{0xBF800000FFFF0000});
     put(p, 0xD0, uint64_t{g.row}), put(p, 0xD8, r.life);
     put(p, 0xEC, 1.0f), put(p, 0xF0, 1.0f), put(p, 0xF4, r.a), put(p, 0xF8, r.b), put(p, 0xFC, uint8_t{0xFF});

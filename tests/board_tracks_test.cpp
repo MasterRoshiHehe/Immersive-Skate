@@ -49,12 +49,21 @@ int main() {
 
     // The point.
     Point p;
-    fill(p, sand, {77, 13}, 0x123456789ull, {1, 2, 3}, {0, 0, 1}, .5f);
+    fill(p, sand, plain_style(sand), {77, 13}, 0x123456789ull, {1, 2, 3}, {0, 0, 1}, .5f);
     auto u32 = [&](size_t at) { uint32_t v; std::memcpy(&v, p.raw + at, 4); return v; };
     auto f32 = [&](size_t at) { float v; std::memcpy(&v, p.raw + at, 4); return v; };
     CK(u32(0) == 0x23456789 && u32(4) == 1 && u32(8) == 0x0FD390C5 && u32(12) == 2 && f32(0x20) == 1 && f32(0x28) == 3 && f32(0x38) == 1);
-    CK(std::fabs(f32(0x40) - .08f) < 1e-5f && f32(0x44) == 1 && u32(0x48) == 0x78FFFFFF && u32(0xC0) == 0xFFFF0000 && u32(0xC4) == 0xBF800000);
+    CK(std::fabs(f32(0x40) - .0412f) < 1e-3f && f32(0x44) == 1 && u32(0x48) == 0x78FFFFFF && u32(0xC0) == 0xFFFF0000 && u32(0xC4) == 0xBF800000);
     CK(u32(0xD0) == 77 && f32(0xD8) == 300 && f32(0xF4) == .05f && f32(0xF8) == 2 && p.raw[0xFC] == 0xFF && p.raw[0xFD] == 0 && u32(0x160) == 0xFFFFFFFF);
+
+    // What it looks like: no tyre's tread, and never wider than a wheel is.
+    const Record grass{0x7C56796D, .5f, 10, 8000, 27000, 1.6f, 0, 0x5F4120, {200, 255}, {255, 255}, 300, .05f, 2};
+    const Style on_road = style(road), on_sand = style(sand), on_grass = style(grass);
+    CK(on_road.look == kSkid && on_road.colour == 0x323232 && on_road.alpha == 220 && on_sand.look == kRut && on_sand.colour == 0xFFFFFF && on_sand.alpha == 240);
+    CK(on_grass.look == grass.look && on_grass.colour == 0x5F4120 && on_grass.alpha == 200);
+    for (const Style& s : {on_road, on_sand, on_grass}) CK(s.width > .039f && s.width < .054f);
+    fill(p, road, on_road, {5, 3}, 9, {1, 2, 3}, {0, 0, 1}, 1);
+    CK(u32(8) == kSkid && f32(0x40) == on_road.width && u32(0x48) == 0xDC323232 && u32(0xD0) == 5 && f32(0xD8) == 300);
 
     // Trails.
     Trail t;
@@ -82,6 +91,18 @@ int main() {
     CK(find_ground(rd, name_hash, kImage, beach, g) && g.row == 1 && g.group == 11);
     CK(find_ground(rd, name_hash, kImage, name_hash("deform_mud"), g) && g.row == 2 && g.group == -1);
     CK(find_ground(rd, name_hash, kImage, name_hash("cheese"), g) && g.group == -1);
+
+    // The table of looks: one that is there, one whose pictures are not all loaded, one that is not there (a full table ends the search).
+    constexpr uintptr_t kThere = kMem + 0x12000 - kLooks;
+    CK(!look_ready(rd, kThere, kSkid));
+    set<uint32_t>(kThere + kLooks, 4), set<uint64_t>(kThere + kLooks + 8, kMem + 0x5000);
+    const uint32_t keys[] = {4, kSkid, kRut, 7};  // kSkid belongs in the first place, which is taken
+    for (int i = 0; i < 4; ++i) {
+        set<uint32_t>(kMem + 0x5000 + i * 16, keys[i]), set<uint64_t>(kMem + 0x5008 + i * 16, kMem + 0x5100 + i * 8);
+        set<uint64_t>(kMem + 0x5100 + i * 8, kMem + 0x5200 + i * 32);
+        for (int k = 0; k < 4; ++k) set<uint64_t>(kMem + 0x5200 + i * 32 + k * 8, i == 2 && k == 1 ? 0 : 0x20000);
+    }
+    CK(look_ready(rd, kThere, kSkid) && !look_ready(rd, kThere, kRut) && !look_ready(rd, kThere, 12) && !look_ready(rd, kThere, 0));
     std::printf(bad ? "%d bad\n" : "board tracks ok\n", bad);
     return bad != 0;
 }

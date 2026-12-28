@@ -84,6 +84,7 @@ struct State {
     bool map_passthrough = false;
     bool map_button = true;              // ini map_button
     bool wheel_passthrough = false;
+    bool enter_passthrough = false;
     bool lb_wheel = true;                // ini lb_wheel
     std::vector<uint32_t> phone_set;     // Phone launch shortcuts only
     std::vector<uint32_t> wheel_set;     // 2026-12-09 cardstyle2: the wheels (weapon / item / character / emote / radial)
@@ -362,6 +363,7 @@ void suppress() {
         if (s.hud_passthrough && s.hud_family[i]) continue;    // riding: d-pad down shows Leonida's HUD / minimap
         if (s.map_passthrough && s.map_family[i]) continue;    // riding: the map button opens Leonida's map
         const uint32_t a = s.set[i];
+        if (s.enter_passthrough && a == 0xCEFD9220u) continue;  // INPUT_ENTER: board in hand next to a car
         if (s.wheel_passthrough && wheel_action(a)) continue;  // riding: LB opens Leonida's wheel beside the key list
         vise::NativeCall c;
         c.push_i32(kPad0);
@@ -409,6 +411,8 @@ void set_hud_passthrough(bool on) {
 }
 
 void set_map_passthrough(bool on) { S().map_passthrough = on && S().map_button; }
+
+void set_enter_passthrough(bool on) { S().enter_passthrough = on; }
 
 bool set_wheel_passthrough(bool on) {
     State& s = S();

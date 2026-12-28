@@ -80,10 +80,10 @@ struct Recent {
         if (!std::isfinite(speed)) return;
         v[at] = speed, t[at] = now, at = (at + 1) % kN;
     }
-    float top(uint64_t now) const {
+    float top(uint64_t now, uint64_t within = 700) const {
         float m = 0;
         for (int i = 0; i < kN; ++i)
-            if (t[i] && now - t[i] <= 700) m = std::max(m, v[i]);
+            if (t[i] && now - t[i] <= within) m = std::max(m, v[i]);
         return m;
     }
 };
@@ -142,6 +142,92 @@ private:
         }
         return {};
     }
+};
+
+// Falls Skate does not call one, so its own wipeout never comes: it lets her run a bail out on her feet at any speed
+// (the board goes its own way, nobody pressed the button), or something stops the board dead and she stays on it.
+struct Uncalled {
+    enum class Why { none, ran_out, stopped };
+    struct In {
+        Vel v;
+        Vel at;             // her place: a jump in it is a teleport, not an impact
+        uint64_t t = 0;
+        bool rolls = false;    // on the board on the ground or in the air; not in a grind, a plant, a skitch
+        bool on_board = false;  // rolls, or any of those
+        bool on_foot = false, loose = false;  // walking; the board is not in her hand
+        bool asked = false;     // the step-off button is down
+    };
+    static constexpr int kN = 64;
+    static constexpr uint64_t kAskedMs = 1200, kLooseMs = 250;
+    static constexpr uint64_t kWithin = 140, kGap = 100, kStays = 50;  // stopped within, frames at most apart, for at least
+    static constexpr float kKeeps = 0.45f;  // of her speed: what is left after a stop. Braking takes a second, not 0.14 s
+
+    float from = 4.5f;  // m/s: slower than this she keeps her feet. A little faster than a jog
+    // The speed she had before what tick() reported.
+    float before = 0;
+
+    void reset() { *this = Uncalled{from}; }
+    Why tick(const In& in) {
+        if (!std::isfinite(in.v.x + in.v.y + in.v.z + in.at.x + in.at.y + in.at.z)) return Why::none;
+        if (in.asked) asked = in.t;
+        if (last && (in.t < last || in.t - last > kGap || jumped(in))) forget(), ride_top = {}, boarded = 0;
+        last = in.t, at = in.at;
+        const bool wanted = asked && in.t - asked <= kAskedMs;
+        if (in.on_foot) {
+            forget();
+            if (!boarded || wanted || in.t - boarded > kLooseMs) return Why::none;
+            if (!in.loose) return Why::none;
+            boarded = 0;
+            before = ride_top.top(in.t, 300);  // the end of a long grind may be a slow one
+            return before >= from ? Why::ran_out : Why::none;
+        }
+        if (!in.on_board) return boarded = 0, forget(), Why::none;
+        boarded = in.t;
+        ride_top.add(flat(in.v), in.t);
+        if (!in.rolls) return forget(), Why::none;
+        if (hit && still(in.v)) {
+            if (in.t - hit < kStays) return Why::none;
+            before = flat(was);
+            return forget(), wanted ? Why::none : Why::stopped;
+        }
+        hit = 0;
+        for (int i = 0; i < kN; ++i) {
+            if (!t[i] || in.t - t[i] > kWithin || flat(v[i]) < from) continue;
+            const Vel keep = was;
+            was = v[i];
+            if (still(in.v)) return hit = in.t, Why::none;  // the older samples stay out: this one is the ride
+            was = keep;
+        }
+        v[n] = in.v, t[n] = in.t, n = (n + 1) % kN;
+        return Why::none;
+    }
+
+private:
+    Vel v[kN], was, at;
+    uint64_t t[kN] = {};
+    int n = 0;
+    uint64_t last = 0, asked = 0, boarded = 0, hit = 0;
+    Recent ride_top;
+
+    void forget() {
+        for (uint64_t& x : t) x = 0;
+        hit = 0;
+    }
+    bool jumped(const In& in) const {
+        const float s = static_cast<float>(in.t - last) * 0.001f;
+        return std::hypot(in.at.x - at.x, in.at.y - at.y) > 2.0f + 30.0f * s;
+    }
+    // What `now_` keeps of `was` along its own way: over the ground (a landing only loses the drop) and in space (a
+    // steep ramp only turns her speed upwards).
+    bool still(const Vel& now_) const {
+        const float a = was.x * was.x + was.y * was.y, b = a + was.z * was.z;
+        const float d = now_.x * was.x + now_.y * was.y;
+        return d < kKeeps * a && d + now_.z * was.z < kKeeps * b;
+    }
+
+public:
+    Uncalled() = default;
+    explicit Uncalled(float from_) : from(from_) {}
 };
 
 enum class Ahead { clear, low, wall };  // nothing at her chest or hips; a car's hood or a ledge at the hips; a wall

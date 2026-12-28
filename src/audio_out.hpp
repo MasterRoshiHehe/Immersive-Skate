@@ -50,6 +50,9 @@ struct Away {
 };
 void tick(bool skating, bool rt_live, const SvOutput* out, const Away& away);
 
+// Tick only: the pop of an ollie from the board, its crack `in_ms` from now (pop_core.hpp; ini kick_pop = level, 0 = off).
+void pop(uint32_t in_ms);
+
 // Menu toggle "Audio: Skate 3 sounds (on/off)": only sets an atomic; the tick logs the change.
 void VISE_CALL menu_toggle(void* user, int32_t enabled);
 bool enabled();

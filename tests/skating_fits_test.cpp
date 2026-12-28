@@ -180,6 +180,51 @@ int main() {
         t = fall::thrown({0, 0, 0}, {9, 0, 0}, {0, 0, 4}, Ahead::clear, {});
         CK(std::sqrt(t.spin.x * t.spin.x + t.spin.y * t.spin.y + t.spin.z * t.spin.z) < 4.6f && t.spin.z > 2);
     }
+    {  // falls Skate does not call
+        using U = fall::Uncalled;
+        using Why = U::Why;
+        struct Ride {
+            U u{4.5f};
+            U::In in;
+            Why got = Why::none;
+            uint64_t t = 5000;
+            Ride() { in.rolls = in.on_board = true; }
+            Ride& go(int ticks, fall::Vel v, int ms = 33) {
+                for (int i = 0; i < ticks; ++i) {
+                    t += ms, in.t = t, in.v = v;
+                    in.at.x += v.x * ms * 0.001f, in.at.y += v.y * ms * 0.001f;
+                    if (const Why w = u.tick(in); w != Why::none) got = w;
+                }
+                return *this;
+            }
+            Ride& foot(bool loose) { return in.rolls = in.on_board = false, in.on_foot = true, in.loose = loose, *this; }
+            Ride& grind() { return in.rolls = false, *this; }
+        };
+        // 2026-12-25: a kickflip onto a ledge at 8.7 m/s, half a second of 5-0, and she stood on Leonida's feet
+        CK(Ride().go(60, {2, -8.4f, 0}).grind().go(10, {1, -5, 0}).foot(false).go(1, {1, -4, 0}).foot(true).go(3, {0, -2, 0}).got == Why::ran_out);
+        CK(Ride().go(60, {8, 0, 0}).grind().go(20, {2, 0, 0}).foot(true).go(5, {1, 0, 0}).got == Why::none);  // a grind that ran out of speed
+        CK(Ride().go(60, {3, 0, 0}).foot(true).go(5, {2, 0, 0}).got == Why::none);  // slow: she keeps her feet
+        { Ride r; r.go(60, {8, 0, 0}); r.in.asked = true; r.go(2, {8, 0, 0}); r.in.asked = false; r.go(8, {8, 0, 0}); CK(r.foot(true).go(9, {6, 0, 0}).got == Why::none); }  // Triangle
+        CK(Ride().go(60, {8, 0, 0}).foot(false).go(30, {4, 0, 0}).foot(true).go(5, {1, 0, 0}).got == Why::none);  // put down later
+        CK(Ride().foot(true).go(50, {6, 0, 0}).got == Why::none);  // never rode
+
+        for (int ms : {7, 16, 33, 50}) {
+            CK(Ride().go(60, {7, 0, 0}, ms).go(12, {0.3f, 0, 0}, ms).got == Why::stopped);   // a wall
+            CK(Ride().go(60, {7, 0, 0}, ms).go(1, {5, 0, 0}, ms).go(12, {2, 0, 0.5f}, ms).got == Why::stopped);  // a curb
+            CK(Ride().go(60, {7, 0, 0}, ms).go(12, {-3, 1, 0}, ms).got == Why::stopped);  // thrown back
+            CK(Ride().go(60, {4, 0, 0}, ms).go(12, {0, 0, 0}, ms).got == Why::none);      // slow
+            CK(Ride().go(60, {7, 0, 0}, ms).go(12, {4.5f, 0, 0}, ms).got == Why::none);   // a bump
+            CK(Ride().go(60, {6, 0, -8}, ms).go(12, {5.5f, 0, 0}, ms).got == Why::none);  // landing from high up
+            { Ride r; for (float v = 12; v > 0; v -= 12 * ms * 0.001f) r.go(1, {v, 0, 0}, ms); CK(r.got == Why::none); }  // braking at 12 m/s2
+            { Ride r; r.go(20, {8, 0, 0}, ms); for (float a = 0; a < 1.57f; a += 8 / 2.0f * ms * 0.001f) r.go(1, {8 * std::cos(a), 0, 8 * std::sin(a)}, ms); CK(r.go(5, {0, 0, 7.5f}, ms).got == Why::none); }  // up a quarter pipe, 2 m
+            { Ride r; r.go(20, {8, 0, 0}, ms); for (float a = 0; a < 3.1f; a += 5.0f * ms * 0.001f) r.go(1, {8 * std::cos(a), 8 * std::sin(a), 0}, ms); CK(r.got == Why::none); }  // a hard turn
+        }
+        CK(Ride().go(60, {7, 0, 0}).go(1, {0, 0, 0}).go(9, {7, 0, 0}).got == Why::none);  // one bad frame
+        CK(Ride().go(60, {7, 0, 0}).go(4, {0, 0, 0}, 400).got == Why::none);              // a hitch
+        CK(Ride().go(60, {7, 0, 0}).grind().go(9, {0.5f, 0, 0}).got == Why::none);        // stalls on a ledge
+        { Ride r; r.go(60, {7, 0, 0}); r.in.at.x += 50; CK(r.go(9, {0, 0, 0}).got == Why::none); }  // back to the marker
+        { Ride r; r.go(60, {7, 0, 0}).go(9, {0, 0, 0}); CK(std::fabs(r.u.before - 7) < 0.01f); }
+    }
 
     std::printf("failures %d\n", fails);
     return fails;

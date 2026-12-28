@@ -3,6 +3,8 @@
 
 #include "trick_hud.hpp"
 
+#include "effort_core.hpp"
+
 #include <skatev_runtime.h>
 
 #include <algorithm>
@@ -27,6 +29,7 @@
 #pragma comment(lib, "user32.lib")
 
 namespace trick_hud {
+static float g_effort = 0;  // what tricks cost since effort_spent() last asked
 namespace {
 
 constexpr ULONGLONG kStaleMs = 400;  // no panel for this long -> hidden (tick stopped)
@@ -800,6 +803,8 @@ void bind(HMODULE mod, void* rt) {
 
 bool enabled() { return g_on.load(); }
 
+float effort_spent() { return std::exchange(g_effort, 0.0f); }
+
 void tick(bool riding, bool paused) {
     drain_log();
     if (!g_on.load()) return;
@@ -847,6 +852,7 @@ void tick(bool riding, bool paused) {
         if (g_set.live) g_t.holding = false;
     }
     auto push = [&](const std::string& id) {
+        g_effort += effort::trick(id);
         Tick::Item it{id, stance_prefix(a, st.flags, localise(a, id))};
         if (g_t.event_lines < kMaxEventLines) {
             ++g_t.event_lines;

@@ -181,15 +181,20 @@ She is thrown with the speed from just before the impact, not with what the obst
 over something hip-high a bit less and up, into a wall only a little (`gta_falls_carry=0` = as before,
 `gta_falls_spin=0` = without the tumble).
 
+She also falls when Skate would let her run a bail out on her feet, and when a wall, a curb or a small object stops the
+board dead, from 4.5 m/s (16 km/h) on: `gta_falls_from_mps`, or `gta_falls_uncalled=0` for only Skate's own falls.
+
 ### pushing, stamina and sweat
 
-Pushing uses Leonida's stamina. Calm pushes cost next to nothing, hammering the button drains it, and below a quarter of it
-the pushes come slower until she has caught her breath. It never goes below a tenth, so she can still run.
+Pushing uses Leonida's stamina: a calm push costs about 1 %, hammering the button twice that, a trick about 1 % (manuals,
+powerslides and reverts are free). On the board it comes back only while she rolls: 4 seconds after her last push and 2
+after her last trick, about 5 % a second. Off the board Leonida fills it up as usual. Below a quarter of it the pushes come
+slower. It never goes below a tenth, so she can still run.
 Pushing hard also makes her sweat, the game's own way. ini: `skate_stamina` and `skate_sweat`, 1 = normal, 0 = off,
 0.5 = half as much.
 
 Other ini keys of the board on foot: `jump_to_board=0` (no landing on it), `kick_up_ms` (when in the kick the board
-jumps up, default 420), `walk_lt_targets=0` (LT drops the board and pulls it back, as before), `walk_throw_lt_x=0` (**RT**
+jumps up, default 420), `kick_pop` (how loud the ollie pop of the kick-up is, default 0.5, 0 = silent), `walk_lt_targets=0` (LT drops the board and pulls it back, as before), `walk_throw_lt_x=0` (**RT**
 alone throws).
 
 ### switch the fall mode

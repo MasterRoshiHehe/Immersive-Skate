@@ -31,13 +31,44 @@ int main() {
     const Run calm = ride(0.2f, 1.8f, 60, 1), spam = ride(0.1f, 0.15f, 15, 1), held = ride(99, 0, 30, 1), tired = ride(0.1f, 0.15f, 10, 0.1f), fresh = ride(0.1f, 0.15f, 10, 1);
     std::printf("calm 60 s: %.2f left, %d pushes | hammered 15 s: %.2f, %d | held 30 s: %.2f, %d | tired: %d pushes against %d\n",
                 calm.have, calm.pushes, spam.have, spam.pushes, held.have, held.pushes, tired.pushes, fresh.pushes);
-    CK(calm.pushes == 30 && calm.have > 0.75f && calm.blocked == 0);
+    CK(calm.pushes == 30 && calm.have > 0.6f && calm.have < 0.7f && calm.blocked == 0);
     CK(spam.have < 0.3f && spam.have >= effort::kFloor - 1e-4f);
-    CK(held.pushes > 25 && held.have < 0.6f && held.have > spam.have - 0.2f);
+    CK(held.pushes > 25 && held.have < 0.6f);
     CK(tired.pushes >= 5 && tired.pushes <= 7 && fresh.pushes > 30 && fresh.blocked < 200);
     CK(tired.blocked > 100);
     CK(ride(0.2f, 1.8f, 60, 1, 0.02f).have > 0.95f);  // with the game's recovery calm pushing costs nothing
     CK(std::fabs(ride(0.1f, 0.15f, 60, 1).have - effort::kFloor) < 1e-3f);
+    CK(effort::trick("ID_TRICK_FLIP_KICKFLIP") > effort::trick("ID_TRICK_FLIP_OLLIE") && effort::trick("GRIND_FS_50_50") > 0);
+    CK(!effort::trick("ID_TRICK_GROUND_TRICK_NOSE_MANUAL") && !effort::trick("ID_TRICK_GROUND_TRICK_BS_POWERSLIDE") && !effort::trick("") && !effort::trick("x"));
+    {  // the game gives back 20 % a second
+        effort::Refill f;
+        float have = 1;
+        auto go = [&](float secs, float every, bool down = true) {
+            float next = 0;
+            for (float t = 0; t < secs; t += 0.2f) {
+                bool push = false;
+                if (every > 0 && t >= next) next += every, push = true, have -= 0.012f, f.spent(0.012f);
+                have = std::min(1.0f, have + 0.04f);
+                have += f.tick(have, false, push, false, down, 0.2f);
+            }
+        };
+        go(0.2f, 0);
+        go(20, 2);
+        CK(have < 0.90f && have > 0.86f);  // ten pushes, none of it given back in between
+        const float low = have;
+        go(1.6f, 0);
+        CK(std::fabs(have - low) < 0.01f);
+        go(3, 0, false);
+        CK(std::fabs(have - low) < 0.01f);  // in the air it stays too
+        go(1.2f, 0);
+        CK(have > low + 0.03f && have < low + 0.08f);
+        go(10, 0);
+        CK(have > 0.995f);
+        have = 0.5f, f = {};
+        CK(f.tick(0.5f, false, true, false, true, 0.2f) == 0 && f.tick(0.8f, false, true, false, true, 0.2f) == 0);  // a drink
+        CK(f.tick(0.5f, false, true, false, true, 0.2f) == 0 && f.had == 0.5f);  // the game took some
+        CK(f.tick(0.53f, false, false, true, true, 9.0f) < -0.02f);  // straight after a trick
+    }
     effort::Pusher p;
     CK(!p.tick(true, false, 1, 0.03f).pushed);  // in the air the button is a trick
     CK(!p.tick(true, false, 0.1f, 0.03f).block);

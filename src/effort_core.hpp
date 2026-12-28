@@ -1,16 +1,18 @@
 // What skating costs her: Leonida's own stamina goes down a little with every push, much more when the push button is
-// hammered, and pushes come slower once she is nearly out of it. The same effort makes her sweat. The pure part, tested
+// hammered, a little with a trick, and pushes come slower once she is nearly out of it. On the board it comes back only
+// while she rolls without pushing. The same effort makes her sweat. The pure part, tested
 // in tests/effort_test.cpp.
 #pragma once
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <string_view>
 
 namespace effort {
 
 constexpr float kFloor = 0.10f;   // of her full stamina: skating never takes her below this, so she can still run
 constexpr float kTired = 0.25f;   // below this pushes come slower
-constexpr float kEasy = 0.007f, kHard = 0.024f;  // share of the full stamina per push, calm and hammered
+constexpr float kEasy = 0.012f, kHard = 0.024f;  // share of the full stamina per push, calm and hammered
 
 struct Out {
     float cost = 0;       // share of the full stamina to take now
@@ -47,6 +49,34 @@ struct Pusher {
         if (weak > 0 && (!letting || since > 0.3f)) o.block = true;
         was = true;
         return o;
+    }
+};
+
+// What a trick costs, by Skate's own name for it. Manuals, powerslides and reverts are free.
+inline float trick(std::string_view id) {
+    if (id.starts_with("GRIND_")) return 0.006f;
+    if (id.starts_with("ID_TRICK_GROUND")) return 0;
+    if (id == "ID_TRICK_FLIP_OLLIE" || id == "ID_TRICK_FLIP_NOLLIE") return 0.008f;
+    return id.starts_with("ID_TRICK_") ? 0.012f : 0;
+}
+
+// The game fills her stamina up again within a second or two on the board, so a push was free. Here it comes back only
+// when she has rolled for a while without pushing or doing a trick, and not all at once.
+struct Refill {
+    static constexpr float kAfterPush = 4.0f, kAfterTrick = 2.0f, kPerS = 0.05f, kMeal = 0.25f;
+    float had = -1, push = 9, trick = 9, stuck = 0;
+    void spent(float share) { had = std::max(0.0f, had - share); }
+    // `have` = her stamina now, 0..1. Returns what to add to it (mostly below zero: what the game gave back).
+    float tick(float have, bool pushing, bool pushed, bool tricked, bool down, float dt) {
+        push = pushing || pushed ? 0 : push + dt;
+        trick = tricked ? 0 : trick + dt;
+        if (had < 0 || have < had - 0.03f || have > had + kMeal) had = have;  // a start, the game took some, or food and drink
+        const bool rest = down && push >= kAfterPush && trick >= kAfterTrick;
+        const float to = std::min(1.0f, had + (rest ? kPerS * dt : 0.0f));
+        // Resting with a game that gives nothing: it comes from here. Small steps are left to the game.
+        had = rest ? to : had;
+        const float by = had - have;
+        return std::fabs(by) > 0.002f ? by : 0.0f;
     }
 };
 

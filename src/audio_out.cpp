@@ -11,6 +11,7 @@
 
 #include "audio_out.hpp"
 #include "carry_core.hpp"
+#include "pop_core.hpp"
 #include "replay_audio.hpp"
 
 #include "board.hpp"  // board::game_image(): build-checked image base for the pause bytes
@@ -73,6 +74,7 @@ struct Settings {
     float gain_db[kEm] = {1.4f, 1.4f, 1.4f};  // SK8V AudioGtaGainDb default +1.4 dB, per emitter here
     float pan = 0.6f;          // pan depth of board / body from the camera (0 = all centred)
     float speed_width = 0.3f;  // speed bed decorrelation (0 = mono centre)
+    float kick_pop = 0.5f;     // the ollie's pop on a kick-up
     int buffer_ms = 40;        // WASAPI buffer; XAudio2 queues 4 x 10 ms
     bool pause_bytes = true;   // use the larp pause bytes besides the natives
     bool pause_faded = true;   // silence while the screen is faded out
@@ -98,6 +100,7 @@ std::atomic<bool> g_rt_live{false};  // from the tick: the plugin's runtime is l
 std::atomic<bool> g_enabled{true}, g_run{false};
 std::atomic<uint64_t> g_tick_ms{0}, g_skate_until_ms{0};
 std::atomic<bool> g_skating{false};
+std::atomic<uint64_t> g_pop_at{0};  // when the pop's recording has to start
 std::atomic<uint32_t> g_pause_bits{0};
 struct Cam {
     bool valid = false;
@@ -240,6 +243,7 @@ Settings load(const std::wstring& ini, const std::wstring& bin) {
     s.pause_faded = ini_f(ini, L"audio_pause_faded", 1, 0, 1) != 0.0f;
     s.fade_ms = ini_f(ini, L"audio_fade_ms", 150, 5, 2000);
     s.linger_s = ini_f(ini, L"audio_linger_s", 2.0, 0.0, 10.0);
+    s.kick_pop = ini_f(ini, L"kick_pop", 0.5, 0.0, 2.0);
     return s;
 }
 
@@ -326,6 +330,53 @@ void pan_for(int i, float& pl, float& pr, float& shown) {
     shown = p;
 }
 
+// The ollie's pop for a kick-up (feeder thread only).
+struct Pop {
+    std::vector<std::vector<float>> all;
+    const std::vector<float>* now = nullptr;
+    size_t at = 0, next = 0;
+} g_pop;
+
+pop::Bytes read_file(const std::wstring& path) {
+    pop::Bytes d;
+    FILE* f = nullptr;
+    if (_wfopen_s(&f, path.c_str(), L"rb") != 0 || !f) return d;
+    std::fseek(f, 0, SEEK_END);
+    const long n = std::ftell(f);
+    std::fseek(f, 0, SEEK_SET);
+    if (n > 0 && n < 32 * 1024 * 1024) {
+        d.resize(static_cast<size_t>(n));
+        if (std::fread(d.data(), 1, d.size(), f) != d.size()) d.clear();
+    }
+    std::fclose(f);
+    return d;
+}
+
+void pop_load() {
+    if (!(g_set.kick_pop > 0)) return;
+    for (const pop::Sound& s : pop::sounds(read_file(g_set.cache + L"\\raw\\audiofiles\\Skate_Collisions.bnk"), pop::kId)) {
+        auto m = pop::mix(s, [](int k) { return read_file(g_set.cache + L"\\pcm\\audiofiles\\Skate_Collisions_" + std::to_wstring(k) + L".xma16"); });
+        if (!m.empty()) g_pop.all.push_back(std::move(m));
+    }
+    qlog(g_pop.all.empty(), "kick-up pop: %zu of Skate's ollie sounds ready%s", g_pop.all.size(), g_pop.all.empty() ? " (silent)" : "");
+}
+
+void pop_mix(float* o, uint32_t k) {
+    if (const uint64_t t = g_pop_at.load(); t && GetTickCount64() >= t) {
+        g_pop_at = 0;
+        if (!g_pop.all.empty()) g_pop.now = &g_pop.all[g_pop.next++ % g_pop.all.size()], g_pop.at = 0;
+    }
+    if (!g_pop.now) return;
+    float l = 1, r = 1, shown = 0;
+    pan_for(SV_AUDIO_EMITTER_BOARD, l, r, shown);
+    const float g = g_set.kick_pop * g_mx.lin_gain[SV_AUDIO_EMITTER_BOARD];
+    for (uint32_t j = 0; j < k && g_pop.at < g_pop.now->size(); ++j) {
+        const float m = (*g_pop.now)[g_pop.at++] * g;
+        o[2 * j] += m * l, o[2 * j + 1] += m * r;
+    }
+    if (g_pop.at >= g_pop.now->size()) g_pop.now = nullptr;
+}
+
 // Appends n frames (48 kHz stereo) to the FIFO: pulls every emitter, pans, fades, limits.
 void mix48(uint32_t n) {
     const size_t base = g_mx.fifo.size();
@@ -387,6 +438,7 @@ void mix48(uint32_t n) {
         }
         // Record only the game runtime's stereo skate bus, before user volume.
         replay_audio::deck.process(o,k,g_skating.load() && g_audible.load() && !g_mx.rt_paused);
+        pop_mix(o, k);
         // master: volume * fade, limiter
         const float target = g_audible.load() ? 1.0f : 0.0f;
         for (uint32_t j = 0; j < k; ++j) {
@@ -708,6 +760,7 @@ DWORD WINAPI feeder_main(void*) {
     g_mx.fade_step = 1.0f / (g_set.fade_ms * 0.001f * static_cast<float>(kRate));
     for (int i = 0; i < kEm; ++i) g_mx.lin_gain[i] = std::pow(10.0f, g_set.gain_db[i] / 20.0f);
     g_mx.fifo.reserve(65536);
+    pop_load();
     ULONGLONG retry_at = 0, idle_since = 0, next_stats = 0, next_status = 0, pause_since = 0;
     int open_failures = 0;
     bool was_pause = false, logged_give_up = false;
@@ -1015,6 +1068,15 @@ void tick(bool skating, bool rt_live, const SvOutput* out, const Away& away) {
         }
         g_last_bits = bits;
     }
+}
+
+void pop(uint32_t in_ms) {
+    if (!g_started) return;
+    const uint64_t now = GetTickCount64();
+    // ahead of the crack: the run-up in the recording and what already waits in the output
+    const uint64_t lead = static_cast<uint64_t>(pop::kClickS * 1000.0f) + static_cast<uint64_t>(g_set.buffer_ms);
+    g_pop_at = now + (in_ms > lead ? in_ms - lead : 1);
+    g_skate_until_ms = std::max(g_skate_until_ms.load(), now + in_ms + 1500);  // the output opens and stays open for it
 }
 
 void VISE_CALL menu_toggle(void*, int32_t on) { g_enabled = on != 0; }

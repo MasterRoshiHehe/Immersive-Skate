@@ -48,6 +48,9 @@ void bind(HMODULE runtime_mod, void* rt);
 // queued overlay-thread log lines.
 void tick(bool riding, bool paused);
 
+// Script thread: the stamina her tricks have cost since the last call (share of all of it, effort_core.hpp).
+float effort_spent();
+
 // Plugin unload (no natives): joins the loader thread. Call after the overlay thread has stopped.
 void shutdown();
 

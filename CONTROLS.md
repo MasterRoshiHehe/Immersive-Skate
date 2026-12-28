@@ -467,6 +467,7 @@ worth changing:
 | `live_prop_shapes` | `on` | Read prop and moving-object collision from the game (drawbridges, gates, broken objects) |
 | `bnd_props_all` | `cover` | Solid street objects near you (poles, signs, benches, tables, trees off) block the board: `off`, `cover` or `all` |
 | `litter`, `litter_stop_chance` | `1`, `2` | Cups, cans, wrappers and litter piles are knocked away by the board; the chance (in %, per piece and per road stud) that one catches the wheels |
+| `loose_board_slows` | `1` | How hard a board without you on it slows down after a fall, a throw or stepping off (`0` = it rolls on as in Skate 3, up to `5`) |
 | `road_studs` | `5` | How far the raised reflectors on the roads stand above the road for the board, in mm (the game's own are about 30; `100` leaves them as they are) |
 | `wcache` | `1` | Use the world-cache tiles together with the game's live map collision |
 | `ramps`, `forge` | `1` | Ramp models in the park editor, and the park editor, on / off |

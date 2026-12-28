@@ -414,6 +414,10 @@ using SvAddVelocityFn = std::uint32_t(__cdecl*)(void*, const SvVec3*, std::uint3
 // wheels' hold on the ground, acceleration -4..1 m/s2 along the way the board rolls. 1, 0 = Skate's own. Returns 1 when set.
 // Export: sv_set_ride_weather (resolve by name).
 using SvSetRideWeatherFn = std::uint32_t(__cdecl*)(float, float);
+// sv_set_loose_board(brake, drag): optional export (vise-skate chain48; ABI stays 8). A board without its rider slows down by brake
+// 0..5 m/s2 plus drag 0..2 per second times its speed, wheels on the ground, for the next quarter second. Returns 1 when set.
+// Export: sv_set_loose_board (resolve by name).
+using SvSetLooseBoardFn = std::uint32_t(__cdecl*)(float, float);
 // sv_get_push_feet(out[4]), sv_set_push_pace(pace): optional exports (vise-skate chain44; ABI stays 8), for pushing in rhythm. Her feet against
 // the deck at the last physics step (left along the deck's z and y, right the same, m); returns the number of steps so far, 0 = nothing yet.
 // Pace 1..2 = how fast her stride goes for the next quarter second. Returns 1 when set.

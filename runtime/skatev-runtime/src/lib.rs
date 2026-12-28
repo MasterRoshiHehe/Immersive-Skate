@@ -2213,6 +2213,13 @@ pub extern "C" fn sv_set_ride_weather(grip: f32, acceleration: f32) -> u32 {
     skate_core::riding::weather::set(grip, acceleration) as u32
 }
 
+/// A board without its rider slows down by `brake` (0..=5 m/s2) and `drag` (0..=2 per second) while its wheels are on the ground, for the
+/// next quarter second; said anew each frame while it is loose. Returns 1 when taken.
+#[unsafe(no_mangle)]
+pub extern "C" fn sv_set_loose_board(brake: f32, drag: f32) -> u32 {
+    skate_core::riding::loose::set(brake, drag) as u32
+}
+
 /// Her stride goes `pace` (1..=2) times as fast for the next quarter second; said anew each frame while she pushes in rhythm.
 /// Returns 1 when taken.
 #[unsafe(no_mangle)]

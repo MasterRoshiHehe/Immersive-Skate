@@ -245,6 +245,7 @@ pub(super) fn advance(
     // SkateV velocity boost (patch 0050): after every state's own velocity
     // writes and forces, before the shared solve integrates them.
     super::bridge::boost::apply(physics, skater)?;
+    super::bridge::loose::apply(physics, skater.player_state.current());
     bevy::log::info_span!("fixed_collision_and_solve").in_scope(|| solve::advance(physics, skater, skater.ground.steering.targets))?;
     super::offboard_audit_trace::stage(tick, "solve", physics, skater, controls);
     #[cfg(test)]

@@ -17,6 +17,7 @@ pub mod steering;
 pub mod straighten;
 mod vector;
 pub mod stride;
+pub mod loose;
 pub mod weather;
 pub mod push_behaviors;
 pub mod ground_contact_response;

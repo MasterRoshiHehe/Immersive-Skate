@@ -17,6 +17,7 @@ pub mod camera_type;
 pub mod gestures;
 pub mod preferences;
 pub mod boost;
+pub mod loose;
 pub use super::host_bodies::{CHARACTER_GROUP, HostBody, HostImpactLog, HostImpulse, VEHICLE_GROUP};
 
 /// Synthetic HOST regression for the shared moving-entity query boundary.

@@ -86,7 +86,7 @@ pub(crate) fn com_seed(carry: &mut Option<([f32; 3], u64)>, tick: u64, mut seed:
 
 /// States where the board rolls or flies freely (no rail, bail, off-board
 /// or scripted motion that would overwrite or fight the change).
-fn free_riding(state: PhysicalStateId) -> bool {
+pub(super) fn free_riding(state: PhysicalStateId) -> bool {
     matches!(
         state,
         PhysicalStateId::PhysicsGround

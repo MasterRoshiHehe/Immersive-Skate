@@ -138,7 +138,7 @@
 
 namespace {
 
-constexpr const char* kVersion = "0.15.1-chain13";  // 0.15.1 (2026-12-19): board deck collision on by default while skating (deck_coll_skating=1; toggle stays in the ini and controls). // 0.15.0 (2026-12-19): instant replay, free-flight park editing, ride tuning (PR #3, geneticd), keybind conflict fixes, Skate 3 park pieces generated at setup from your own Skate 3 copy (8 pieces). // 0.14.0 (2026-12-14): X jump boost without a grab, 30 s air-time backstop (no 5 s reset), boosts in the air and on rails (60 m/s cap), Speed / Jump boost rows in Settings, fall guard ignores falls with ground below, bridge sites (drawbridges always world collision, remembered pose), long bridge leaves keep the rider; needs bridges.tsv from the setup's world data. // 0.13.1 (2026-12-14): skate menu drawn only while LB is held and remembers its page, bowl coping edge fix, audio survives a pause. // 0.13.0 (2026-12-11): hybrid collision default (live map + world-cache tiles), props cover, forgiving falls, jump boost 25, new LB key list, bridge fixes. // 0.12.1 (2026-12-11): board deck collision off by default while skating. // 0.12.0 (2026-12-11): wipeout modes (normal / forgiving / off), floor pushes at once + 3 s throttle, phone blocked on LB, movers, VISE 0.4.0 hot-reload paths. // 0.11.0 (2026-12-10): gun mode, NPC body-part contact + rumble, collision rows, prop shape decoder fix. // 0.10.1 (2026-12-10): body collision auto, LB card latch, board back on the rack archetype, first stable release. // 0.10.0 (2026-12-09 overnight): vehicle-only ragdoll, hold-LB quick menu + boosts, anim-review bone-count fix + placement modes, rail editor (object rails), ramps, edges pass 2 (off), gameplay-cam sync (PORT.md sections 37-43). // 0.9.1 (2026-12-09): board-in-hand lifecycle start / put-away, bail remount fix, transition costs (PORT.md section 35). // 0.9.0 (2026-12-09): hit reactions (reactions.cpp) + bail handoff to Leonida ragdoll (PORT.md section 32). // 0.8.8 (2026-12-09): garment re-anchoring per limb, cloth diag, prop hide (PORT.md section 29). // 2026-12-09: phone blocked while skating + 2 s after (d-pad up). // 0.8.7 (2026-12-09): lip rails not carved under (bowl lip bumps; PORT.md 28b). // 0.8.6 (2026-12-08): hide park rails (rails editor; PORT.md section 28). // 0.8.5 (2026-12-08): bake cleanup, collision view rework + layer toggles (PORT.md section 27).  // 0.8.4 (2026-12-08): bake\prebake\ cells from the decoded .zbn collision (PORT.md section 26). // 0.8.2 (2026-12-08): rail clearance, radio bake rows, custom rails (PORT.md section 24)
+constexpr const char* kVersion = "0.15.1-chain14";  // 0.15.1 (2026-12-19): board deck collision on by default while skating (deck_coll_skating=1; toggle stays in the ini and controls). // 0.15.0 (2026-12-19): instant replay, free-flight park editing, ride tuning (PR #3, geneticd), keybind conflict fixes, Skate 3 park pieces generated at setup from your own Skate 3 copy (8 pieces). // 0.14.0 (2026-12-14): X jump boost without a grab, 30 s air-time backstop (no 5 s reset), boosts in the air and on rails (60 m/s cap), Speed / Jump boost rows in Settings, fall guard ignores falls with ground below, bridge sites (drawbridges always world collision, remembered pose), long bridge leaves keep the rider; needs bridges.tsv from the setup's world data. // 0.13.1 (2026-12-14): skate menu drawn only while LB is held and remembers its page, bowl coping edge fix, audio survives a pause. // 0.13.0 (2026-12-11): hybrid collision default (live map + world-cache tiles), props cover, forgiving falls, jump boost 25, new LB key list, bridge fixes. // 0.12.1 (2026-12-11): board deck collision off by default while skating. // 0.12.0 (2026-12-11): wipeout modes (normal / forgiving / off), floor pushes at once + 3 s throttle, phone blocked on LB, movers, VISE 0.4.0 hot-reload paths. // 0.11.0 (2026-12-10): gun mode, NPC body-part contact + rumble, collision rows, prop shape decoder fix. // 0.10.1 (2026-12-10): body collision auto, LB card latch, board back on the rack archetype, first stable release. // 0.10.0 (2026-12-09 overnight): vehicle-only ragdoll, hold-LB quick menu + boosts, anim-review bone-count fix + placement modes, rail editor (object rails), ramps, edges pass 2 (off), gameplay-cam sync (PORT.md sections 37-43). // 0.9.1 (2026-12-09): board-in-hand lifecycle start / put-away, bail remount fix, transition costs (PORT.md section 35). // 0.9.0 (2026-12-09): hit reactions (reactions.cpp) + bail handoff to Leonida ragdoll (PORT.md section 32). // 0.8.8 (2026-12-09): garment re-anchoring per limb, cloth diag, prop hide (PORT.md section 29). // 2026-12-09: phone blocked while skating + 2 s after (d-pad up). // 0.8.7 (2026-12-09): lip rails not carved under (bowl lip bumps; PORT.md 28b). // 0.8.6 (2026-12-08): hide park rails (rails editor; PORT.md section 28). // 0.8.5 (2026-12-08): bake cleanup, collision view rework + layer toggles (PORT.md section 27).  // 0.8.4 (2026-12-08): bake\prebake\ cells from the decoded .zbn collision (PORT.md section 26). // 0.8.2 (2026-12-08): rail clearance, radio bake rows, custom rails (PORT.md section 24)
 constexpr float kPi = 3.14159265358979f;
 constexpr float kDegToRad = kPi / 180.0f;
 constexpr float kRadToDeg = 180.0f / kPi;
@@ -814,6 +814,7 @@ struct Plugin {
     const vise_host_api_v1* host = nullptr;
     vise_handle_t tick{};
     vise_handle_t script{};  // instead of tick when VISE has no tick slot left
+    vise_handle_t hurt_event{};  // "hurt_hit" of the "I'm Bleeding" script
     Config cfg;
     std::wstring ini_path, bin_dir;
     Runtime run;
@@ -2569,6 +2570,8 @@ struct Cfg {
     float feet_tol = 0.6f;     // 2026-12-09 lifecycle: feet within this of the probed map ground = on the ground
     bool remount = true;
     bool health = true;  // ini gta_falls_health: a fall costs a little health (fall_core.hpp)
+    bool cap = true;     // ini gta_falls_cap: the ground's own damage is held to the same cost in ordinary falls
+    float hard_mps = 8;  // ini gta_falls_hard_mps: from this speed a fall is a crash and Leonida's damage stays
     fall::Cost cost;
 };
 struct St {
@@ -2590,6 +2593,11 @@ struct St {
     ULONGLONG rag_end = 0;
     bool raised = false;
     int hp = 0;  // health when the fall began; 0 = nothing (left) to take
+    fall::Cap cap;
+    float top_speed = 0;  // fastest of this fall, from just before it began
+    fall::Recent recent;
+    float ep_top = 0;     // the same for the wipeout episode
+    int bullets = 0;
     // 2026-12-09 vehicle-ragdoll: the current wipeout episode (first Wipeout tick .. first non-Wipeout tick)
     bool ep = false, ep_logged = false, ep_handed = false;
     ULONGLONG ep_t = 0, ep_ride = 0;  // first Wipeout tick; g->active_since of its ride
@@ -2639,6 +2647,13 @@ void init(const std::wstring& ini) {
             LOGI("falls: GTA ragdoll and get-up for every fall (ini gta_falls=1, over bail_handoff and bail_handoff_on)");
         }
         c.health = ini_num(ini, "gta_falls_health", 1) != 0;
+        c.cap = ini_num(ini, "gta_falls_cap", 1) != 0;
+        c.hard_mps = std::clamp(static_cast<float>(ini_num(ini, "gta_falls_hard_mps", 8)), 0.0f, 100.0f);
+        if (c.cap)
+            LOGI("falls: GTA's own damage held to 2-8 %% below %.1f m/s, never below half; faster is a crash and counts in "
+                 "full, as do gunshots, people, cars and fire (ini gta_falls_cap, gta_falls_hard_mps)", c.hard_mps);
+        else
+            LOGI("falls: GTA's own damage left as it is (ini gta_falls_cap=0)");
         c.veh_window_ms = std::clamp(static_cast<int>(ini_num(ini, "bail_vehicle_window_ms", 600)), 0, 5000);
         c.veh_defer_ms = std::clamp(static_cast<int>(ini_num(ini, "bail_vehicle_defer_ms", 250)), 0, 2000);
         c.veh_min_closing = std::clamp(static_cast<float>(ini_num(ini, "bail_vehicle_min_closing", 2.5)), 0.0f, 50.0f);
@@ -2674,6 +2689,63 @@ int health(const vise::NativeHandle& ped, bool full) {
     const char* what = full ? "GET_ENTITY_MAX_HEALTH" : "GET_ENTITY_HEALTH";
     return nat(full ? 0x92E8F3C3EA28A89Full : 0x158C3F087DC97878ull, c, what) ? c.return_i32(0) : 0;
 }
+void set_health(const vise::NativeHandle& ped, int to) {
+    vise::NativeCall c;
+    c.push_handle(ped);
+    c.push_i32(to);
+    c.push_handle(vise::NativeHandle{});
+    c.push_bool(true);  // not while she is invincible
+    c.push_bool(false);
+    nat(0x742054EA53D89812ull, c, "SET_ENTITY_HEALTH");
+}
+
+// "I'm Bleeding" (hurt.luau) clears the game's damage marks after each hit it looks at, up to ten times a second. When it
+// ran before us this tick, its event says that a person did it; a car is then only known by being there.
+std::atomic<bool> person_hit{false};
+void VISE_CALL on_hurt_hit(void*, vise_str_view_t, vise_str_view_t) { person_hit = true; }
+
+int bullets(const vise::NativeHandle& ped) {
+    vise::NativeCall c;
+    c.push_handle(ped);
+    c.push_bool(false);
+    c.push_bool(false);
+    return nat(0x5B021AE768FCC610ull, c, "_GET_NUMBER_OF_BULLETS_IMPACTED_ENTITY") ? c.return_i32(0) : -1;
+}
+// What besides the ground may have taken health this tick; null = nothing.
+const char* other_cause(const vise::NativeHandle& ped, bool person, bool shot) {
+    if (shot) return "a bullet";
+    if (person) return "a person";
+    const auto mark = [&](uint64_t hash, const char* what) {
+        vise::NativeCall c;
+        c.push_handle(ped);
+        return !nat(hash, c, what) || c.return_bool(0);  // no answer: not known, so left alone
+    };
+    if (mark(0xD2AD278166CB163Bull, "HAS_ENTITY_BEEN_DAMAGED_BY_ANY_PED")) return "a person";
+    if (mark(0x219A3BDC96A283D9ull, "HAS_ENTITY_BEEN_DAMAGED_BY_ANY_VEHICLE")) return "a car";
+    if (mark(0x2308366D5BBABA6Dull, "_IS_ENTITY_BEING_DAMAGED_BY_FIRE")) return "fire";
+    if (dynamic::moving_vehicle_near(ped, 6.0f, 2.0f)) return "a moving car right there";
+    return nullptr;
+}
+void cap_damage(const vise::NativeHandle& ped, float speed, ULONGLONG now) {
+    St& b = B();
+    if (std::isfinite(speed)) b.top_speed = std::max(b.top_speed, speed);
+    const bool person = person_hit.exchange(false);
+    if (!b.cfg.cap || b.cap.base <= 0) return;
+    const int hits = bullets(ped);
+    const bool shot = hits < 0 || hits > b.bullets;
+    b.bullets = hits;
+    const int hp = health(ped, false), full = health(ped, true), was = b.cap.seen, others = b.cap.others;
+    const char* why = hp <= 0 || hp >= was ? nullptr
+                      : b.top_speed >= b.cfg.hard_mps ? "a crash at speed" : other_cause(ped, person, shot);
+    const int to = b.cap.step(b.cfg.cost, hp, full, b.top_speed, why != nullptr, now);
+    if (to > 0) set_health(ped, to);
+    if (to > 0)
+        LOGI("bail #%u: the ground took %d (%d -> %d of %d) at up to %.1f m/s: set to %d", b.count, was - hp, was, hp,
+             full, b.top_speed, to);
+    else if (b.cap.others != others && was - hp > 1)
+        LOGI("bail #%u: %d lost (%d -> %d of %d) at up to %.1f m/s, left as it is: %s", b.count, was - hp, was, hp, full,
+             b.top_speed, why ? why : "taken back after a give-back");
+}
 void take_health(const vise::NativeHandle& ped) {
     St& b = B();
     const int before = std::exchange(b.hp, 0);
@@ -2681,15 +2753,7 @@ void take_health(const vise::NativeHandle& ped) {
     const int now = health(ped, false), full = health(ped, true);
     const float v = std::sqrt(b.vel.x * b.vel.x + b.vel.y * b.vel.y + b.vel.z * b.vel.z);
     const int want = fall::health_after(b.cfg.cost, before, now, full, v);
-    if (want > 0) {
-        vise::NativeCall c;
-        c.push_handle(ped);
-        c.push_i32(want);
-        c.push_handle(vise::NativeHandle{});
-        c.push_bool(true);  // not while she is invincible
-        c.push_bool(false);
-        nat(0x742054EA53D89812ull, c, "SET_ENTITY_HEALTH");
-    }
+    if (want > 0) set_health(ped, want);
     LOGI("bail #%u: health %d of %d before the fall at %.1f m/s, %d after it%s -> %d", b.count, before, full, v, now,
          want > 0 ? ", taking a little" : " (nothing more to take)", health(ped, false));
 }
@@ -2811,6 +2875,7 @@ bool check(const SvOutput& o, const vise::NativeHandle& ped, ULONGLONG now) {
     }
     const SvVec3 prev_v = b.prev_v;
     b.prev_v = o.velocity;
+    b.recent.add(len(o.velocity), now);
     b.prev_p = p;
     b.prev_t = now;
     const char* st = o.state_utf8;
@@ -2835,6 +2900,7 @@ bool check(const SvOutput& o, const vise::NativeHandle& ped, ULONGLONG now) {
         if (!fin(v0) || (fin(prev_v) && len(prev_v) > len(v0))) v0 = prev_v;
         if (!fin(v0)) v0 = fin(dvel) ? dvel : SvVec3{0, 0, 0};
         b.ep_v = v0;
+        b.ep_top = b.recent.top(now);
     }
     if (b.ep_handed || b.phase != Phase::idle) return false;
     if (react::hulk_on()) {  // 2026-12-09 nativebump: Hulk never hands a bail to GTA
@@ -2935,6 +3001,10 @@ bool check(const SvOutput& o, const vise::NativeHandle& ped, ULONGLONG now) {
     b.rag_end = 0;     // 2026-12-09 lifecycle
     b.raised = false;
     b.hp = health(ped, false);
+    b.cap.start(b.hp, health(ped, true));
+    b.top_speed = std::max(b.ep_top, len({hv.x, hv.y, hv.z}));
+    b.bullets = bullets(ped);
+    person_hit = false;
     bool ret = false;
     const bool called = react::request_ragdoll(ped, b.cfg.type, b.cfg.ragdoll_ms, b.cfg.ragdoll_ms, ret);
     b.req_ret = ret;
@@ -2958,13 +3028,15 @@ void begin_remount(const vise::Vec3& pos, float gz, ULONGLONG now, const char* w
     const vise::Vec3 spot{pos.x, pos.y, gz};
     const Sampler& s = g->smp;
     const float from_sample = s.have ? std::hypot(spot.x - s.last_cx, spot.y - s.last_cy) : 1e9f;
-    if (from_sample > b.cfg.resample_m || s.st == SampleState::probing)
+    // A sample already running around this spot (started while she lay there) is the one to wait for.
+    const bool running = s.st == SampleState::probing;
+    if (running ? std::hypot(spot.x - s.cx, spot.y - s.cy) > b.cfg.resample_m : from_sample > b.cfg.resample_m)
         sample_begin("bail remount", &spot, gz + g->cfg.follow_up);
     fine::force_pass(spot.x, spot.y, spot.z);
     Guard& w = b.wg;
     w.spot = spot;
     w.wait_t0 = now;
-    w.next_check = now + 250;
+    w.next_check = now + 50;
     w.wait_gen = g->smp.generation;
     w.pushes_seen = g->push_count;
     w.next_push = now + 1500;
@@ -2973,7 +3045,7 @@ void begin_remount(const vise::Vec3& pos, float gz, ULONGLONG now, const char* w
     LOGI("bail #%u: %s after %llu ms at (%.2f, %.2f), ground %.2f (%.1f m from the last coarse sample%s): remount once the "
          "world under the spot is valid (at most %.0f s)",
          b.count, why, now - b.t0, spot.x, spot.y, gz, from_sample,
-         from_sample > b.cfg.resample_m ? ": resampling" : "", g->cfg.restart_wait_s);
+         running ? ": sampling already" : from_sample > b.cfg.resample_m ? ": resampling" : "", g->cfg.restart_wait_s);
 }
 
 // Every tick (tick_body, after skate_tick).
@@ -3040,6 +3112,18 @@ void tick() {
         // comment). A ragdoll that never started counts as over once the request is 1 s old.
         if (rag) b.rag_end = 0;
         else if (!b.rag_end && (b.ragdolled || el > 1000)) b.rag_end = now;
+        // She lies still: sample the world around her now (about 2 s), so it is ready when the get-up ends.
+        if (b.still_since && now - b.still_since >= 250 && gok && b.cfg.remount) {
+            const Sampler& s = g->smp;
+            const bool running = s.st == SampleState::probing;
+            const float off = running ? std::hypot(pos.x - s.cx, pos.y - s.cy)
+                              : s.have ? std::hypot(pos.x - s.last_cx, pos.y - s.last_cy) : 1e9f;
+            if (off > b.cfg.resample_m * 0.5f) {  // half: room for a few steps after the get-up
+                const vise::Vec3 spot{pos.x, pos.y, gz};
+                sample_begin("bail, lying still", &spot, gz + g->cfg.follow_up);
+            }
+        }
+        if (b.hp) cap_damage(ped, sp, now);
         if (b.hp && b.rag_end) take_health(ped);
         const ULONGLONG since_rag = b.rag_end ? now - b.rag_end : 0;
         const bool up_stuck = up && b.rag_end && since_rag > static_cast<ULONGLONG>(b.cfg.getup_max_ms);
@@ -3077,7 +3161,7 @@ void tick() {
     }
     // Phase::wait_world
     if (now < b.wg.next_check) return;
-    b.wg.next_check = now + 250;
+    b.wg.next_check = now + 50;
     {  // 2026-12-09 lifecycle: the player walked away from the spot: remount where they are now (resampled there)
         const vise::Vec3 pos = coords(ped);
         if (std::isfinite(pos.x + pos.y) && std::hypot(pos.x - b.wg.spot.x, pos.y - b.wg.spot.y) > 3.0f) {
@@ -6297,6 +6381,8 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info) {
         trick_hud::init(host, p->ini_path, p->cfg.data_root);  // ini + asset loader thread (no natives)
         if (p->run.live()) trick_hud::bind(p->run.mod, p->run.rt);
         audio_out::start(host, p->ini_path, p->bin_dir, p->run.mod, p->run.live() ? p->run.rt : nullptr);
+        if (const vise_status_t es = api.subscribe_event("hurt_hit", &bail::on_hurt_hit, nullptr, &p->hurt_event); es != VISE_OK)
+            LOGW("falls: no hurt_hit events (%s): a punch during a fall may count as the fall", vise_status_name(es));
         vise_status_t st = api.register_tick(&on_tick, nullptr, &p->tick);
         if (st == VISE_ERR_OUT_OF_MEMORY) {
             st = api.register_script(&tick_script, nullptr, &p->script);
@@ -6317,6 +6403,7 @@ VISE_PLUGIN_SHUTDOWN(const vise_host_api_v1* host) {
         const vise_host_api_v1* h = host ? host : p->host;
         if (h && vise_handle_valid(p->tick)) vise::Host(h).unregister_tick(p->tick);
         if (h && vise_handle_valid(p->script)) vise::Host(h).unregister_script(p->script);
+        if (h && vise_handle_valid(p->hurt_event)) vise::Host(h).unsubscribe_event(p->hurt_event);
         editor_mouse::stop();
         native_ride::stop_writer();  // join the ini writer before the .asi can unload
         forge::shutdown();  // 2026-12-09 forge: logs if the editor was up (no natives at unload)

@@ -164,7 +164,9 @@ Three fall modes, switched live:
 
 When you do fall, Leonida takes over: ragdoll, get-up, and a little health lost (2 to 8 % by speed, never below half). You are
 then standing with the board in your hand. Falls in the first 3 seconds after you start stay Skate 3's own.
-ini: `gta_falls=0` for Skate 3's falls, `gta_falls_health=0` for no health loss.
+ini: `gta_falls=0` for Skate 3's falls, `gta_falls_health=0` for no health loss of our own,
+`gta_falls_cap=0` for Leonida's full damage in every fall. Otherwise only a crash at 8 m/s (29 km/h) or faster keeps it
+(`gta_falls_hard_mps`), and an ordinary fall is held to the same 2 to 8 %.
 
 Switch with the skate menu > **Settings**, first row **Fall mode**, press **A**. The mode you start with is set in
 the ini (`wipeouts`).

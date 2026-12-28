@@ -2423,6 +2423,21 @@ bool nearest_vehicle(const SvVec3& p, float& dist, float& speed, uint32_t& id) {
     }
     return any;
 }
+bool moving_vehicle_near(const vise::NativeHandle& player, float radius, float min_speed) {
+    alignas(16) uint64_t buf[8] = {};
+    vise::NativeCall c;
+    c.push_handle(player);
+    c.push_u64(reinterpret_cast<uint64_t>(buf));
+    std::vector<vise::NativeHandle> hs;
+    if (!nat(nh::GET_PED_NEARBY_VEHICLES, c, "GET_PED_NEARBY_VEHICLES") || !read_array(buf, hs, 128)) return false;
+    const vise::Vec3 me = coords(player);
+    for (const auto& h : hs) {
+        const vise::Vec3 p = coords(h);
+        const float d = std::sqrt((p.x - me.x) * (p.x - me.x) + (p.y - me.y) * (p.y - me.y) + (p.z - me.z) * (p.z - me.z));
+        if (d <= radius && react::speed(h) >= min_speed) return true;
+    }
+    return false;
+}
 bool configured() { return S().cfg.on; }
 bool enabled() { return S().cfg.on && S().toggle.load(); }
 

@@ -102,6 +102,8 @@ struct VehContact {
 void set_skater_velocity(const SvVec3& v);
 // Vehicle contacts read at or after `since` (oldest first), at most the ring size (256).
 void vehicle_contacts(ULONGLONG since, std::vector<VehContact>& out);
+// A vehicle within `radius` m of the player's origin going at least `min_speed` m/s. Asks the game: also works on foot.
+bool moving_vehicle_near(const vise::NativeHandle& player, float radius, float min_speed);
 // Nearest tracked vehicle to `p` (origin distance) for the bail log: false when none is tracked.
 bool nearest_vehicle(const SvVec3& p, float& dist, float& speed, uint32_t& id);
 

@@ -67,6 +67,34 @@ int main() {
     for (int i = 0; i < 200; ++i) if (const int n = fall::health_after(c, hp, hp, 100, 20.0f); n > 0) hp = n;
     CK(hp == 50);  // 200 bad falls never kill her
 
+    fall::Cap k;
+    k.start(170, 170);
+    CK(k.step(c, 170, 170, 12, false, 0) == -1 && k.step(c, 128, 170, 12, false, 10) == 162);  // 42 lost: 8 stay lost
+    CK(k.step(c, 128, 170, 12, false, 20) == -1 && k.step(c, 162, 170, 12, false, 40) == -1);  // shows up late
+    CK(k.step(c, 140, 170, 12, false, 900) == 162 && k.given == 56);                         // a second knock is free
+    CK(k.step(c, 162, 170, 12, false, 910) == -1 && k.step(c, 121, 170, 12, true, 920) == -1);  // shot: stays
+    CK(k.step(c, 100, 170, 12, false, 1500) == 121 && k.others == 41);                       // the ground again
+    k.start(100, 100);
+    CK(k.step(c, 70, 100, 20, false, 0) == 92 && k.step(c, 70, 100, 20, true, 10) == -1);  // shot just after
+    k.start(100, 100);
+    CK(k.step(c, 60, 100, 20, false, 5) == 92 && k.step(c, 92, 100, 20, false, 10) == -1);
+    CK(k.step(c, 65, 100, 20, false, 100) == -1 && k.step(c, 65, 100, 20, false, 310) == -1);  // held at 65 %: no fight
+    CK(k.step(c, 65, 100, 20, false, 2000) == -1 && k.others == 27);
+    k.start(30, 100);
+    CK(k.step(c, 10, 100, 20, false, 5) == 30);  // under half: the ground is free
+    k.start(100, 100);
+    for (int i = 1; i <= 20; ++i) CK(k.step(c, 100 - i, 100, 20, false, i * 100) == -1);  // bleeding goes on
+    k.start(100, 100);
+    CK(k.step(c, 97, 100, 20, false, 5) == -1);                                              // less than planned
+    CK(k.step(c, 120, 140, 20, false, 9) == -1 && k.step(c, 60, 140, 20, false, 1000) == 112);  // a bigger bar
+    k.start(100, 100);
+    CK(k.step(c, 0, 100, 20, false, 5) == -1 && k.step(c, 50, 100, 20, false, 9) == -1);  // dead stays dead
+    fall::Recent rec;  // the run of 2026-12-25: 9 m/s into a car, 3.6 m/s when the fall began
+    for (int i = 0; i < 100; ++i) rec.add(i < 90 ? 9.0f : 3.6f, 1000 + i * 33);
+    CK(rec.top(1000 + 99 * 33) == 9.0f && rec.top(1000 + 89 * 33 + 701) == 3.6f && rec.top(90000) == 0.0f);
+    k.start(0, 0);
+    CK(k.step(c, 0, 0, 20, false, 5) == -1);
+
     CK(push::fitness(0, 0) == 0.0f && push::fitness(3, 0) == 1.0f && push::fitness(3, 3) == 1.0f);
     CK(push::fitness(2, 0) > 0.66f && push::fitness(2, 0) < 0.67f && push::fitness(-5, 0) == 0.0f);
     auto ride = [](float gain, bool pushing, bool ground, float start, float vz = 0.0f) {

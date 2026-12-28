@@ -3,11 +3,11 @@
 What you need, what the setup wizard does, what it downloads, and the same setup by hand. For players the short
 version is in the [README](../README.md). Building the plugin from source: [building.md](building.md).
 
-Version 0.14.0. Built for and tested only on GTA VI **Xbox Series build 1.0.2.1** run on PC
+Version 0.14.0. Built for and tested only on Leonida **Xbox Series build 1.0.2.1** run on PC
 through a runtime that loads VISE (larp, vodka, ...).
 
 - **Offline, single-player use only.** Nothing here touches online play.
-- **No game files in this repository**: no binaries, assets, dumps or data extracted from GTA VI or Skate 3. You must
+- **No game files in this repository**: no binaries, assets, dumps or data extracted from Leonida or Skate 3. You must
   own the games. Everything built from game data (the board model, collision, rail and ramp tables, thumbnails) is
   generated **locally by `setup.ps1` from your own copy** into the ignored `generated/` folder, and stays there.
 - Unofficial fan project, unaffiliated with Rockstar Games, Take-Two Interactive or Electronic Arts.
@@ -16,7 +16,7 @@ through a runtime that loads VISE (larp, vodka, ...).
 
 | What | Version / where | Used for |
 |---|---|---|
-| GTA VI game dump | Xbox Series **1.0.2.1** (`game_scarlett_master.exe`, image size 0x0B06D000, timestamp 1794606036) + its `.rpf` archives, your own copy | read (never written) by the generators |
+| Leonida game dump | Xbox Series **1.0.2.1** (`game_scarlett_master.exe`, image size 0x0B06D000, timestamp 1794606036) + its `.rpf` archives, your own copy | read (never written) by the generators |
 | a runtime + VISE | VISE installed into your runtime (larp, vodka, ...); its folder holding `vise_core.dll` is the install target (tested with upstream 0f79f01, v0.3.2+) | loads the plugin; `vise-vfs` streams the board model |
 | VISE checkout | [letilav0/VISE](https://github.com/letilav0/VISE) | SDK headers `sdk/include` (`vise.h`, `vise_game.hpp`) |
 | Skate 3 | Skate 3 for Xbox 360 as an ISO (e.g. `Skate3.iso`, a dump of your own disc) or its extracted folder, converted by `setup.ps1 -SkateData` into `SkateDataDir` (`assets\`, `audio\`; a folder converted earlier by SK8V's own setup works too) | the simulation, sounds, trick fonts (without it: layer mode) |
@@ -32,7 +32,7 @@ through a runtime that loads VISE (larp, vodka, ...).
 install). In the release zip the player wizard is `Setup.cmd`.
 
 - **Player setup** (the default): for the release zip, whose `bin\` holds the prebuilt plugin (`vise-skate.asi`,
-  `SkateVRuntime.dll`, `xex_image.exe`, `skate-xma.exe`). Pick the GTA VI folder and your Skate 3 ISO (both
+  `SkateVRuntime.dll`, `xex_image.exe`, `skate-xma.exe`). Pick the Leonida folder and your Skate 3 ISO (both
   usually found for you; the VISE folder is found while the game runs, or for a runtime with a known folder), check the Downloads page,
   press **Install**. No compilers (the generators are `bin\vise-skate-gen.exe`). Python is only for converting Skate 3: if no Python 3.12+ with numpy + Pillow is found, the official embeddable Python
   (~31 MB, downloaded on the Downloads page) is unpacked into `python\` (`tools/get-python.ps1`). **Advanced** holds the Skate data folder, world data (on), regenerate,
@@ -121,7 +121,7 @@ skate-park prebake cells are retired: they overrode the world cache; `bake_preba
 
 **Skate 3 data: `.\setup.ps1 -SkateData`.** Converts Skate 3 for Xbox 360, dumped from your own disc (`SkateDisc`: the ISO, e.g. `Skate3.iso`, or its
 extracted folder) into `SkateDataDir` (`assets\`: physics, skater, HUD; `audio\`: sample cache and tuning), with
-`tools/skate3/prepare-skate.py` (the Skate half of SK8V's `prepare.py`, no GTA V needed): disc, convert, audio,
+`tools/skate3/prepare-skate.py` (the Skate half of SK8V's `prepare.py`, no Leonida V needed): disc, convert, audio,
 audio-tuning, each resumable. It unpacks the donor engine's conversion tools
 ([SK8-ENGINE/skate-3-rust-engine](https://github.com/SK8-ENGINE/skate-3-rust-engine) at the pinned `cb79689`; run in
 place, not copied) and builds the `skate-xma` audio decoder from SK8V's source (LGPL-2.1+, not vendored) into

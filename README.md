@@ -1,7 +1,7 @@
 # vise-skate
 
-Skate 3 skateboarding in **GTA VI** story mode. You ride with Skate 3's feel (pushing, flick tricks, grinds, falls)
-on GTA VI's streets, and the city is solid: roads, curbs, stairs, walls, cars and people.
+Skate 3 skateboarding in **Leonida** story mode. You ride with Skate 3's feel (pushing, flick tricks, grinds, falls)
+on Leonida's streets, and the city is solid: roads, curbs, stairs, walls, cars and people.
 
 - Offline, single-player only. Nothing here touches online play.
 - No game files are included. You need your own copies of both games; setup builds everything from them on your PC.
@@ -11,7 +11,7 @@ on GTA VI's streets, and the city is solid: roads, curbs, stairs, walls, cars an
 
 You need:
 
-- GTA VI (Xbox Series version **1.0.2.1**) running on PC through a runtime (larp, vodka, ...), with
+- Leonida (Xbox Series version **1.0.2.1**) running on PC through a runtime (larp, vodka, ...), with
   [VISE](https://github.com/letilav0/VISE) installed
 - **Skate 3 for Xbox 360** as an ISO file (`Skate3.iso`, a copy of your own disc)
 - an Xbox-style controller (skating has no keyboard or mouse controls)
@@ -21,7 +21,7 @@ Install:
 
 1. Download the zip from the **[latest release](https://github.com/xdyujx/vise-skate/releases/latest)** and unzip it.
 2. Double-click **Setup.cmd**.
-3. Check the GTA VI folder, the Skate 3 ISO and your **VISE folder**, then press **Next**. The VISE folder is the
+3. Check the Leonida folder, the Skate 3 ISO and your **VISE folder**, then press **Next**. The VISE folder is the
    folder of your runtime that holds `vise_core.dll` and `plugins\`. Setup finds it while the game runs (larp's also
    when it is closed); otherwise press **Browse** and pick it. More: [docs/setup.md](docs/setup.md).
 4. Close the game. On the **Downloads** page, get what is listed, then press **Install**.

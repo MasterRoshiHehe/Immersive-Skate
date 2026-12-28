@@ -47,7 +47,7 @@ release did not read back yet), `teleporting`, `bail_active`, `bails_skate` / `b
 0 Marker .. 4 Debug), `frame`, `ticks`, `pad_ms_left`. -1 = a native read failed.
 
 What the virtual pad reaches: everything that reads the plugin's pad (Skate riding, Y to step on, chords, LB card,
-quick menu, gun mode). **Not GTA's own controls** (walking, GTA's weapon wheel, GTA's aim / fire): GTA reads the pad
+quick menu, gun mode). **Not Leonida's own controls** (walking, Leonida's weapon wheel, Leonida's aim / fire): Leonida reads the pad
 itself. Use `native` (e.g. PAD::SET_CONTROL_VALUE_NEXT_FRAME 0x045C4FA1175DA798, one frame per call) for those.
 
 ## CLI: `tools/test/vise-test-bridge.ps1`

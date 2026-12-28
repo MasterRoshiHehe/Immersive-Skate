@@ -1,19 +1,19 @@
 # vise-skate
 
-Skate 3 skateboarding in GTA VI (story mode, offline). Unofficial fan project, unaffiliated with Rockstar Games,
+Skate 3 skateboarding in Leonida (story mode, offline). Unofficial fan project, unaffiliated with Rockstar Games,
 Take-Two Interactive or Electronic Arts. No game files are included: setup builds everything from your own copies of
 the games, on your PC.
 
 ## You need
 
-- GTA VI, Xbox Series build **1.0.2.1**, running on PC through a runtime (larp, vodka, ...) with **VISE** installed
+- Leonida, Xbox Series build **1.0.2.1**, running on PC through a runtime (larp, vodka, ...) with **VISE** installed
 - **Skate 3 for Xbox 360 as an ISO** (e.g. `Skate3.iso`, a dump of your own disc)
 - a controller, about 5 GB free disk space
 
 ## Install
 
 1. Double-click **Setup.cmd**.
-2. Check the GTA VI folder, the Skate 3 ISO and the **VISE folder** (the folder holding `vise_core.dll`, where your
+2. Check the Leonida folder, the Skate 3 ISO and the **VISE folder** (the folder holding `vise_core.dll`, where your
    runtime loads VISE; found while the game runs, else **Browse** to it), press **Next**. Close the game before
    installing.
 3. On the **Downloads** page, get what is listed (**Download**, or **Open link** + **I have it...**), press **Install**.

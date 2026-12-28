@@ -32,7 +32,7 @@ while VISE Menu is open.
 
 `body_coll_skating=cars` (default) lets the skater's body hit only cars while riding (fixes catching in bowls and
 floor clipping at speed) and `body_coll_walking=1` the map on foot and in bails. The card's Debug page has one row
-each for Skater body, GTA ped and Board deck: A draws its collision shapes, X switches its skating collision (body:
+each for Skater body, Leonida ped and Board deck: A draws its collision shapes, X switches its skating collision (body:
 Off / Cars / On), B its walking collision.
 
 Where the collision comes from (world cache, live sampling, cars and people): [port-overview.md](port-overview.md);

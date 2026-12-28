@@ -1,6 +1,6 @@
 # vise-skate controls
 
-How to ride, find your way around and build with vise-skate (Skate 3 skating in GTA VI). Everything here works with a
+How to ride, find your way around and build with vise-skate (Skate 3 skating in Leonida). Everything here works with a
 controller. Button names are the ones printed on an Xbox pad: **LB / RB** (bumpers), **LT / RT** (triggers),
 **A B X Y**, **D-pad**, **L3 / R3** (click a stick), **Back** (the View button). Skating itself has no keyboard
 controls; keyboard keys are listed only where they exist.
@@ -101,7 +101,7 @@ controls pause while it is open. It also closes when you pause. The menu opened 
 | **Park editor (free camera)** | Opens the park editor (ramps are in its palette) | See [build a skate park](#build-a-skate-park) |
 | **Debug** | Collision checks, logs, the world label camera and the rails editor | See below |
 
-**Debug** has: three collision rows (Skater body, GTA ped, Board deck: **A** shows it, **X** / **B** / **Y** change
+**Debug** has: three collision rows (Skater body, Leonida ped, Board deck: **A** shows it, **X** / **B** / **Y** change
 whether it collides while skating / walking / falling; on these three rows **B** does not go back), "Show Skate
 collision" and layer checkboxes (world, static objects, dynamic objects, rails, cars and NPCs), "Mark aimed" (aim at
 an object; **A** = solid, right shape, **X** = solid, wrong shape, **Y** = not solid; the verdict is saved as a note
@@ -223,7 +223,7 @@ Resuming from flight or returning to an editor marker resets momentum and clears
 
 The park editor is a free camera with a palette (ramps, rails, ledges, bowls, park pieces and more).
 
-**The palette is empty for now.** The GTA VI props it used to hold were removed (they were not good enough); Skate 3
+**The palette is empty for now.** The Leonida props it used to hold were removed (they were not good enough); Skate 3
 pieces will come later. Layouts that mention a removed piece still load: that piece is skipped (one line in the log).
 Pieces you add yourself from the world (see the label editor below) still appear. After updating, run `setup.ps1 -From gen-ramps`
 once so the old pieces leave the palette.
@@ -374,7 +374,7 @@ worth changing:
 | `lifecycle` | `1` | `1`: start on foot with the board in hand (press Y). `0`: start on the board |
 | `camera_type` | `high` | Start camera: `high` or `low` |
 | `presentation_flags` | `1` | Add `8` (so `9`) to start in goofy stance |
-| `camera` | `1` | `0` uses GTA's camera instead of Skate 3's |
+| `camera` | `1` | `0` uses Leonida's camera instead of Skate 3's |
 | `board_model` | `skateboard` | Start board (the Boards page choice overrides it) |
 | `board_on_stop` | `ground` | When skating ends by itself, leave the board on the ground or `delete` it |
 | `pad_menu_start_dpad` | `left` | `right` swaps the start/stop and next-page D-pad directions |

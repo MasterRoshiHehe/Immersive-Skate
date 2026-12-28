@@ -1,8 +1,8 @@
 # vise-skate: how the port works
 
-vise-skate runs **SK8V**'s Skate 3 engine (a Rust rewrite, `SkateVRuntime.dll`, C ABI 8) inside GTA VI 1.0.2.1 as a
-**VISE** plugin. SK8V was written for GTA V: a ScriptHookV host feeds the runtime the world and the pad, and places
-the ped, board and camera from its output. vise-skate replaces that host for GTA VI and keeps the runtime.
+vise-skate runs **SK8V**'s Skate 3 engine (a Rust rewrite, `SkateVRuntime.dll`, C ABI 8) inside Leonida 1.0.2.1 as a
+**VISE** plugin. SK8V was written for Leonida V: a ScriptHookV host feeds the runtime the world and the pad, and places
+the ped, board and camera from its output. vise-skate replaces that host for Leonida and keeps the runtime.
 
 Source comments cite "PORT.md section N": that is the project's full development log (not in this repository). This
 page is its condensed overview.
@@ -10,7 +10,7 @@ page is its condensed overview.
 ## Architecture
 
 ```
-GTA VI script thread (VISE tick, ~41 Hz)                    SkateVRuntime.dll (SK8V + GTA VI port, runtime/)
+Leonida script thread (VISE tick, ~41 Hz)                    SkateVRuntime.dll (SK8V + Leonida port, runtime/)
 vise-skate.asi tick                                         worker thread, fixed 60 Hz
   host world: heightfield / walls / rails / world cache --->  sv_set_host_world(triangles)
   cars, peds, props as dynamic bodies                  --->  sv_set_dynamic_bodies / sv_set_ped_parts
@@ -35,10 +35,10 @@ everything except skating itself (sampling, pad, hold, menus) still runs.
 | Area | Files | What |
 |---|---|---|
 | Driver | `plugin_entry.cpp`, `transition.cpp` | ini, runtime load + ABI check, start / stop, hold / place, per-tick driver, VISE Menu pages |
-| Pose | `skeleton.cpp`, `pose.cpp`, `cloth.cpp`, `garments.cpp`, `secmo.cpp`, `ainj.cpp`, `bonewatch.cpp` | Skate's skeleton pose written onto the GTA ped (and its garment skeletons) |
+| Pose | `skeleton.cpp`, `pose.cpp`, `cloth.cpp`, `garments.cpp`, `secmo.cpp`, `ainj.cpp`, `bonewatch.cpp` | Skate's skeleton pose written onto the Leonida ped (and its garment skeletons) |
 | Board | `board.cpp` | the board prop (a rewritten shop-rack model, streamed by vise-vfs) and the board picker (other props as boards) |
 | Camera | `camera.cpp` | script camera from the runtime's camera, gameplay-camera sync |
-| Controls | `controls.cpp`, `controls_table.hpp` | GTA control suppression while skating (action id table of the exe: hashes + names) |
+| Controls | `controls.cpp`, `controls_table.hpp` | Leonida control suppression while skating (action id table of the exe: hashes + names) |
 | Audio | `audio_out.cpp` | Skate 3 sounds through a separate Windows audio output |
 | Host world | `world_fine.cpp`, `world_walls.cpp`, `world_edges.cpp` + `edges_core.cpp`, `world_rails.cpp`, `rail_clearance.cpp` | live sampling (ground heightfield, fine lattice for stairs / curbs, wall rays, skatable edges), grind rails, rail clearance volumes |
 | Baked world | `world_cache.cpp` + `world_cache_core.hpp`, `world_bake.cpp`, `bake_tool.cpp`, `bake_clean.cpp`, `bake_panel.cpp` | the world cache (exact map collision tiles, built offline from the game's `.zbn`: the world collision source) streamed near the player; cells baked in game |
@@ -69,9 +69,9 @@ The old ss_24 park prebake cells (`gen_skate_park_prebake.py`, `bake_prebake`) a
 world cache. The loader stays in `world_bake.cpp`, off by default (`bake_prebake=0`).
 
 Model keys are the low 64 bits of MurmurHash3 x64_128 of the lowercase model name; control hashes are joaat of the
-`INPUT_*` names. `zbn.py` decodes GTA VI's phBound composites (static map bounds and the bounds embedded in props).
+`INPUT_*` names. `zbn.py` decodes Leonida's phBound composites (static map bounds and the bounds embedded in props).
 
-## GTA VI specifics the code relies on
+## Leonida specifics the code relies on
 
 Entity handles and `Vector3` are 16 bytes (2 cells); headings and camera rotations are radians; model keys are
 64-bit; the player is held frozen with collision and gravity off while the runtime moves it; `GET_CLOSEST_VEHICLE`

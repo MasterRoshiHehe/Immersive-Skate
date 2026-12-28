@@ -4,7 +4,7 @@ For developers. Requirements, the setup wizard and `setup.ps1` (which builds eve
 [setup.md](setup.md). How the plugin works: [port-overview.md](port-overview.md).
 
 vise-skate is a [VISE](https://github.com/letilav0/VISE) plugin (`vise-skate.asi`) that runs
-[SK8V](https://github.com/becaring/SK8V)'s Skate 3 engine runtime (`SkateVRuntime.dll`, vendored with our GTA VI
+[SK8V](https://github.com/becaring/SK8V)'s Skate 3 engine runtime (`SkateVRuntime.dll`, vendored with our Leonida
 changes in [`runtime/`](../runtime/) and built by `setup.ps1`) inside the game, with the game's own collision (the
 world cache), cars and pedestrians as obstacles.
 
@@ -12,9 +12,9 @@ world cache), cars and pedestrians as obstacles.
 
 No SK8V checkout is needed: `runtime/` holds SK8V 1.1.10's Rust runtime (`skatev-runtime`, `skate-aems`, `skate-hud`,
 `svwc`), the Skate engine it builds from (the mashup's `skate/` crates with SK8V's patches already applied, plus the
-six donor HUD modules) and the C header `runtime/include/skatev_runtime.h`, with the GTA VI changes: the runtime
+six donor HUD modules) and the C header `runtime/include/skatev_runtime.h`, with the Leonida changes: the runtime
 exports `sv_set_host_world` (host-world triangles; ABI stays 8) and `sv_add_velocity`, and engine patches
-`0050`-`0053` (velocity boost, bail reset on foot, GTA-style vertical look, Hulk host contacts). `setup.ps1` builds it
+`0050`-`0053` (velocity boost, bail reset on foot, Leonida-style vertical look, Hulk host contacts). `setup.ps1` builds it
 with cargo (`runtime/target/release/SkateVRuntime.dll`; same release profile as SK8V). `runtime/` is Apache-2.0
 ([runtime/LICENSE](../runtime/LICENSE), [runtime/NOTICE](../runtime/NOTICE) lists every source and change).
 

@@ -432,6 +432,7 @@ worth changing:
 | `skate_jump_height` | `0` | Height of that jump in metres; `0`: Skate 3's own |
 | `skate_jump_stretch` | `1` | Leonida's jump animation is slowed to last as long as that jump. `0`: at its own speed |
 | `step_on` | `1` | Y on the ground puts the board down and steps on, also from a run; then she is back at her running speed. In the air it is Skate 3's caveman. `0`: the running leap on the ground too |
+| `mount_gaits` | `1` | Y on the ground plays Skate 3's mount for the way she moves: standing, off her first step, walking, jogging / running, sprinting. `0`: always off a first step, as before |
 | `dpad_game` | `1` | On the board the D-pad (without LB) is Leonida's. `0`: only down (HUD) |
 | `gta_walk` | `1` | `1`: off the board you walk as in Leonida, board in hand. `0`: Skate 3's own walking |
 | `lifecycle` | `1` | `1`: start on foot with the board in hand (press Y). `0`: start on the board |

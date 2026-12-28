@@ -68,7 +68,7 @@ int main() {
         CK(presses >= 10 && presses <= 12 && last == Mount::Do::failed && end >= 4100 && end < 4200);
         CK(m.tick({}, 9999) == Mount::Do::nothing);
         // stepping on: she stands, the stick goes forward, then Y; the times are those Skate's own runtime took
-        m.begin(100, true), presses = 0, down = false;
+        m.begin(100, Gait::step), presses = 0, down = false;
         uint64_t stick = 0, stick_end = 0, y = 0;
         for (uint64_t t = 100; t < 6000 && m.on; t += 33) {
             const bool stands = t > 300 && t < 1750;
@@ -80,6 +80,23 @@ int main() {
             presses += d && !down, down = d;
         }
         CK(last == Mount::Do::done && stick >= 370 && stick <= 480 && y - stick >= 260 && y - stick <= 420 && stick_end >= y && presses >= 1 && rides >= 1750);
+        // every gait: Y falls where Skate's own runtime took it for that mount (ticks of 1/60 s after the stick)
+        const std::pair<Gait, std::pair<int, int>> when[] = {{Gait::stand, {0, 0}}, {Gait::step, {6, 46}}, {Gait::walk, {62, 999}}, {Gait::jog, {42, 58}}, {Gait::run, {42, 60}}, {Gait::sprint, {52, 999}}};
+        for (const auto& [g, w] : when)
+            for (uint64_t dt : {17, 50, 140}) {
+                m.begin(100, g);
+                uint64_t from = 0, at = 0;
+                for (uint64_t t = 100; t < 3000 && !at; t += dt) {
+                    const auto d = m.tick({false, t > 160, false}, t);
+                    if (m.push && !from) from = t;
+                    if (d == Mount::Do::press) at = t;
+                }
+                const int ticks = from ? static_cast<int>(at - from) * 60 / 1000 : 0;
+                CK(at && ticks >= w.first && ticks <= w.second && (g == Gait::stand) == !from);
+            }
+        CK(gait(0, 0, false) == Gait::stand && gait(0, 0, true) == Gait::step && gait(1.5f, 200, true) == Gait::step && gait(1.5f, 900, true) == Gait::walk);
+        CK(gait(3.6f, 100, true) == Gait::jog && gait(4.9f, 900, true) == Gait::run && gait(5.5f, 900, true) == Gait::sprint);
+        CK(head_start(Gait::jog, 3.6f) < -0.8f && head_start(Gait::jog, 3.6f) > -2.0f && head_start(Gait::sprint, 5.5f) > -3.5f && std::fabs(head_start(Gait::stand, 0)) < 0.2f);
     }
     {  // dismount
         auto run = [](std::vector<std::pair<Skate, int>> in, bool allowed = true) {

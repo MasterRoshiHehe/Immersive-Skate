@@ -142,7 +142,7 @@
 
 namespace {
 
-constexpr const char* kVersion = "0.15.1-chain24";  // 0.15.1 (2026-12-19): board deck collision on by default while skating (deck_coll_skating=1; toggle stays in the ini and controls). // 0.15.0 (2026-12-19): instant replay, free-flight park editing, ride tuning (PR #3, geneticd), keybind conflict fixes, Skate 3 park pieces generated at setup from your own Skate 3 copy (8 pieces). // 0.14.0 (2026-12-14): X jump boost without a grab, 30 s air-time backstop (no 5 s reset), boosts in the air and on rails (60 m/s cap), Speed / Jump boost rows in Settings, fall guard ignores falls with ground below, bridge sites (drawbridges always world collision, remembered pose), long bridge leaves keep the rider; needs bridges.tsv from the setup's world data. // 0.13.1 (2026-12-14): skate menu drawn only while LB is held and remembers its page, bowl coping edge fix, audio survives a pause. // 0.13.0 (2026-12-11): hybrid collision default (live map + world-cache tiles), props cover, forgiving falls, jump boost 25, new LB key list, bridge fixes. // 0.12.1 (2026-12-11): board deck collision off by default while skating. // 0.12.0 (2026-12-11): wipeout modes (normal / forgiving / off), floor pushes at once + 3 s throttle, phone blocked on LB, movers, VISE 0.4.0 hot-reload paths. // 0.11.0 (2026-12-10): gun mode, NPC body-part contact + rumble, collision rows, prop shape decoder fix. // 0.10.1 (2026-12-10): body collision auto, LB card latch, board back on the rack archetype, first stable release. // 0.10.0 (2026-12-09 overnight): vehicle-only ragdoll, hold-LB quick menu + boosts, anim-review bone-count fix + placement modes, rail editor (object rails), ramps, edges pass 2 (off), gameplay-cam sync (PORT.md sections 37-43). // 0.9.1 (2026-12-09): board-in-hand lifecycle start / put-away, bail remount fix, transition costs (PORT.md section 35). // 0.9.0 (2026-12-09): hit reactions (reactions.cpp) + bail handoff to Leonida ragdoll (PORT.md section 32). // 0.8.8 (2026-12-09): garment re-anchoring per limb, cloth diag, prop hide (PORT.md section 29). // 2026-12-09: phone blocked while skating + 2 s after (d-pad up). // 0.8.7 (2026-12-09): lip rails not carved under (bowl lip bumps; PORT.md 28b). // 0.8.6 (2026-12-08): hide park rails (rails editor; PORT.md section 28). // 0.8.5 (2026-12-08): bake cleanup, collision view rework + layer toggles (PORT.md section 27).  // 0.8.4 (2026-12-08): bake\prebake\ cells from the decoded .zbn collision (PORT.md section 26). // 0.8.2 (2026-12-08): rail clearance, radio bake rows, custom rails (PORT.md section 24)
+constexpr const char* kVersion = "0.15.1-chain25";  // 0.15.1 (2026-12-19): board deck collision on by default while skating (deck_coll_skating=1; toggle stays in the ini and controls). // 0.15.0 (2026-12-19): instant replay, free-flight park editing, ride tuning (PR #3, geneticd), keybind conflict fixes, Skate 3 park pieces generated at setup from your own Skate 3 copy (8 pieces). // 0.14.0 (2026-12-14): X jump boost without a grab, 30 s air-time backstop (no 5 s reset), boosts in the air and on rails (60 m/s cap), Speed / Jump boost rows in Settings, fall guard ignores falls with ground below, bridge sites (drawbridges always world collision, remembered pose), long bridge leaves keep the rider; needs bridges.tsv from the setup's world data. // 0.13.1 (2026-12-14): skate menu drawn only while LB is held and remembers its page, bowl coping edge fix, audio survives a pause. // 0.13.0 (2026-12-11): hybrid collision default (live map + world-cache tiles), props cover, forgiving falls, jump boost 25, new LB key list, bridge fixes. // 0.12.1 (2026-12-11): board deck collision off by default while skating. // 0.12.0 (2026-12-11): wipeout modes (normal / forgiving / off), floor pushes at once + 3 s throttle, phone blocked on LB, movers, VISE 0.4.0 hot-reload paths. // 0.11.0 (2026-12-10): gun mode, NPC body-part contact + rumble, collision rows, prop shape decoder fix. // 0.10.1 (2026-12-10): body collision auto, LB card latch, board back on the rack archetype, first stable release. // 0.10.0 (2026-12-09 overnight): vehicle-only ragdoll, hold-LB quick menu + boosts, anim-review bone-count fix + placement modes, rail editor (object rails), ramps, edges pass 2 (off), gameplay-cam sync (PORT.md sections 37-43). // 0.9.1 (2026-12-09): board-in-hand lifecycle start / put-away, bail remount fix, transition costs (PORT.md section 35). // 0.9.0 (2026-12-09): hit reactions (reactions.cpp) + bail handoff to Leonida ragdoll (PORT.md section 32). // 0.8.8 (2026-12-09): garment re-anchoring per limb, cloth diag, prop hide (PORT.md section 29). // 2026-12-09: phone blocked while skating + 2 s after (d-pad up). // 0.8.7 (2026-12-09): lip rails not carved under (bowl lip bumps; PORT.md 28b). // 0.8.6 (2026-12-08): hide park rails (rails editor; PORT.md section 28). // 0.8.5 (2026-12-08): bake cleanup, collision view rework + layer toggles (PORT.md section 27).  // 0.8.4 (2026-12-08): bake\prebake\ cells from the decoded .zbn collision (PORT.md section 26). // 0.8.2 (2026-12-08): rail clearance, radio bake rows, custom rails (PORT.md section 24)
 constexpr float kPi = 3.14159265358979f;
 constexpr float kDegToRad = kPi / 180.0f;
 constexpr float kRadToDeg = 180.0f / kPi;
@@ -5599,6 +5599,8 @@ struct St {
     // a stock clip that is playing
     const Clip* clip = nullptr;
     ULONGLONG clip_end = 0, next_dicts = 0;
+    ULONGLONG moving_since = 0;  // Leonida walks her since then; 0 = she stands
+    bool stick = false;          // the player pushes the left stick
     // the car she wants to get into
     vise::NativeHandle car{};
     ULONGLONG car_due = 0;
@@ -6184,8 +6186,17 @@ bool ground_ready(ULONGLONG now) {
     return false;
 }
 
-constexpr float kReadyS = 0.42f;    // from Triangle to the step, and a little of the way she goes on during it
-constexpr float kReadyRate = 3.0f;  // how much faster Skate runs meanwhile
+// How she gets on: Skate's mount for the way she moves (carry_core.hpp). `mount_gaits=0`: always off a first step.
+void moving(float mps, ULONGLONG now) {
+    St& s = S();
+    if (!(mps > 0.5f)) s.moving_since = 0;
+    else if (!s.moving_since) s.moving_since = now;
+}
+carry::Gait gait_now(float mps, ULONGLONG now) {
+    static const bool on = ini_num(g->ini_path, "mount_gaits", 1) != 0;
+    const St& s = S();
+    return on ? carry::gait(mps, s.moving_since ? now - s.moving_since : 0, s.stick) : carry::Gait::step;
+}
 void ghost_start(Do how, ULONGLONG now) {
     St& s = S();
     Runtime& r = g->run;
@@ -6198,13 +6209,21 @@ void ghost_start(Do how, ULONGLONG now) {
     g_start_z_override = NAN;
     const float sp = std::hypot(v.x, v.y);
     const bool ride = how == Do::ride;
+    carry::Gait gait = ride ? gait_now(sp, now) : carry::Gait::plain;
     float heading = heading_rad(s.ped);
     if (std::isfinite(sp) && sp > 1.0f) {  // where she will be when it leaves her hand
-        const float lead = (ride ? std::min(sp * kReadyS, 2.6f) : std::min(sp * 0.3f, 1.5f)) / sp;
-        const vise::Vec3 to{at.x + v.x * lead, at.y + v.y * lead, at.z};
-        fall::Vel n{};
-        const bool free = !ride || bail::ahead(s.ped, {at.x, at.y, gz}, v.x / sp, v.y / sp, n, lead * sp + 0.5f) == fall::Ahead::clear;
-        if (free && ground(to, z) && std::fabs(z - gz) < 0.5f) at = to, gz = z;
+        const float ux = v.x / sp, uy = v.y / sp;
+        const auto clear = [&](float m) {  // from there to her, or from her to there
+            const vise::Vec3 to{at.x + ux * m, at.y + uy * m, at.z};
+            const vise::Vec3& a = m < 0 ? to : at;
+            fall::Vel n{};
+            if (ride && bail::ahead(s.ped, {a.x, a.y, gz}, ux, uy, n, std::fabs(m) + 0.5f) != fall::Ahead::clear) return false;
+            if (!ground(to, z) || std::fabs(z - gz) >= 0.5f) return false;
+            return at = to, gz = z, true;
+        };
+        const float lead = ride ? carry::head_start(gait, sp) : std::min(sp * 0.3f, 1.5f);
+        // no room for a run-up behind her: off a first step, that one needs none
+        if (!clear(lead) && lead < 0) gait = carry::Gait::step, clear(carry::head_start(gait, sp));
         if (const float way = std::atan2(-v.x, v.y); ride && std::fabs(wrap_pi(way - heading)) < 1.05f) heading = way;
     }
     SvSpawn spn{};
@@ -6227,7 +6246,8 @@ void ghost_start(Do how, ULONGLONG now) {
     s.ready_up = true;  // the board stays in her hand
     s.skate_move = false;
     s.sim = now, s.ready_since = 0;
-    s.mount.begin(s.sim, true);
+    s.mount.begin(s.sim, gait);
+    LOGI("walk: Skate's mount %s", carry::plan(gait).name);
 }
 
 // Her step onto the board begins in Skate: from here on Skate has her. False = she is somewhere else by now.
@@ -6284,6 +6304,13 @@ void go_on(float dt, ULONGLONG now) {
     if (!guarded(f)) runtime_fault("sv_add_velocity"), s.go_on = 0;
 }
 
+// The pad that brings Skate's skater to the gait of this mount.
+void lead_pad(SvPad& pad) {
+    const carry::Plan& p = carry::plan(S().mount.how);
+    pad.left_y = static_cast<int16_t>(p.stick * 32767.0f);
+    if (p.sprint) pad.buttons = static_cast<uint16_t>(pad.buttons | kXA);
+}
+
 // Every tick, where skate_tick steps the ride.
 void ghost_tick(float dt) {
     St& s = S();
@@ -6299,7 +6326,7 @@ void ghost_tick(float dt) {
     in.pad.connected = 1;
     in.pad.packet = static_cast<uint32_t>(g->ticks);
     if (s.ready_up) {
-        in.dt_seconds = std::clamp(dt * kReadyRate, 0.0f, 0.14f);  // the runtime takes 0.15 s at a time
+        in.dt_seconds = std::clamp(dt * carry::plan(s.mount.how).rate, 0.0f, 0.14f);  // the runtime takes 0.15 s at a time
         SvLifecycleState l{};
         carry::Skate v;
         bool hold_on = false;
@@ -6322,7 +6349,7 @@ void ghost_tick(float dt) {
         if (!hold_on) s.sim += static_cast<uint64_t>(in.dt_seconds * 1000.0f + 0.5f);
         const carry::Mount::Do m = s.mount.tick(v, s.sim);
         if (m == carry::Mount::Do::press) in.pad.buttons = kXY;
-        if (s.mount.push) in.pad.left_y = 13107;
+        if (s.mount.push) lead_pad(in.pad);
         if (hold_on) in.dt_seconds = 0;
         if (now - s.ghost_since > 1500 || m == carry::Mount::Do::failed) {
             LOGW("walk: Skate was not ready to step on after %llu ms: the plain way", now - s.ghost_since);
@@ -6449,10 +6476,11 @@ void tick(const In& in, uint32_t& r, SvPad& run_pad, ULONGLONG now) {
         if (m == carry::Mount::Do::press || m == carry::Mount::Do::wait) {
             run_pad.buttons = m == carry::Mount::Do::press ? kXY : 0;
             run_pad.left_trigger = run_pad.right_trigger = 0;
-            if (s.mount.step && (!s.mount.pressed || skate_now - s.mount.pressed < carry::Mount::kPressMs)) {
+            if (s.mount.how != carry::Gait::plain && (!s.mount.pressed || skate_now - s.mount.pressed < carry::Mount::kPressMs)) {
                 // straight ahead: Skate's camera stands behind her at a start
-                run_pad.left_x = 0, run_pad.left_y = s.mount.push ? 13107 : 0;
+                run_pad.left_x = run_pad.left_y = 0;
                 run_pad.right_x = run_pad.right_y = 0;
+                if (s.mount.push) lead_pad(run_pad);
             }
         }
         const bool over = m == carry::Mount::Do::failed;
@@ -6490,6 +6518,8 @@ void tick(const In& in, uint32_t& r, SvPad& run_pad, ULONGLONG now) {
     want_clips(now);
     if (s.clip && now >= s.clip_end) clip_stop();
     pull_tick(now);
+    if (!s.ghost) s.stick = std::hypot(static_cast<float>(in.pad.left_x), static_cast<float>(in.pad.left_y)) > 10000.0f;
+    moving(react::speed(ped), now);
     if (s.kick_at && now >= s.kick_at) to_hand("kicked up", fetch::Way::kick);
     vise::Vec3 bp{}, me = coords(ped);
     const bool seen = s.where != Where::hand && board::where(bp);
@@ -6581,7 +6611,7 @@ void tick(const In& in, uint32_t& r, SvPad& run_pad, ULONGLONG now) {
         s.off.reset();
         const float mps = react::speed(ped);
         const bool step = !air && steps;
-        if (g->life_session && !air) s.mount.begin(now, step);
+        if (g->life_session && !air) s.mount.begin(now, step ? carry::Gait::step : carry::Gait::plain);
         LOGI("walk: %s the board %llu ms after the press (%.1f m/s)", step ? "stepping on" : "jumping on", now - s.asked, mps);
     } else {
         ghost_start(s.want, now);

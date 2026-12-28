@@ -74,6 +74,7 @@
 #include "camera.hpp"    // 2026-12-08: skate camera (runtime / host chase)
 #include "cardio.hpp"
 #include "carry_core.hpp"
+#include "hold_core.hpp"
 #include "step_off_core.hpp"
 #include "fall_core.hpp"
 #include "push_core.hpp"
@@ -139,7 +140,7 @@
 
 namespace {
 
-constexpr const char* kVersion = "0.15.1-chain16";  // 0.15.1 (2026-12-19): board deck collision on by default while skating (deck_coll_skating=1; toggle stays in the ini and controls). // 0.15.0 (2026-12-19): instant replay, free-flight park editing, ride tuning (PR #3, geneticd), keybind conflict fixes, Skate 3 park pieces generated at setup from your own Skate 3 copy (8 pieces). // 0.14.0 (2026-12-14): X jump boost without a grab, 30 s air-time backstop (no 5 s reset), boosts in the air and on rails (60 m/s cap), Speed / Jump boost rows in Settings, fall guard ignores falls with ground below, bridge sites (drawbridges always world collision, remembered pose), long bridge leaves keep the rider; needs bridges.tsv from the setup's world data. // 0.13.1 (2026-12-14): skate menu drawn only while LB is held and remembers its page, bowl coping edge fix, audio survives a pause. // 0.13.0 (2026-12-11): hybrid collision default (live map + world-cache tiles), props cover, forgiving falls, jump boost 25, new LB key list, bridge fixes. // 0.12.1 (2026-12-11): board deck collision off by default while skating. // 0.12.0 (2026-12-11): wipeout modes (normal / forgiving / off), floor pushes at once + 3 s throttle, phone blocked on LB, movers, VISE 0.4.0 hot-reload paths. // 0.11.0 (2026-12-10): gun mode, NPC body-part contact + rumble, collision rows, prop shape decoder fix. // 0.10.1 (2026-12-10): body collision auto, LB card latch, board back on the rack archetype, first stable release. // 0.10.0 (2026-12-09 overnight): vehicle-only ragdoll, hold-LB quick menu + boosts, anim-review bone-count fix + placement modes, rail editor (object rails), ramps, edges pass 2 (off), gameplay-cam sync (PORT.md sections 37-43). // 0.9.1 (2026-12-09): board-in-hand lifecycle start / put-away, bail remount fix, transition costs (PORT.md section 35). // 0.9.0 (2026-12-09): hit reactions (reactions.cpp) + bail handoff to Leonida ragdoll (PORT.md section 32). // 0.8.8 (2026-12-09): garment re-anchoring per limb, cloth diag, prop hide (PORT.md section 29). // 2026-12-09: phone blocked while skating + 2 s after (d-pad up). // 0.8.7 (2026-12-09): lip rails not carved under (bowl lip bumps; PORT.md 28b). // 0.8.6 (2026-12-08): hide park rails (rails editor; PORT.md section 28). // 0.8.5 (2026-12-08): bake cleanup, collision view rework + layer toggles (PORT.md section 27).  // 0.8.4 (2026-12-08): bake\prebake\ cells from the decoded .zbn collision (PORT.md section 26). // 0.8.2 (2026-12-08): rail clearance, radio bake rows, custom rails (PORT.md section 24)
+constexpr const char* kVersion = "0.15.1-chain17";  // 0.15.1 (2026-12-19): board deck collision on by default while skating (deck_coll_skating=1; toggle stays in the ini and controls). // 0.15.0 (2026-12-19): instant replay, free-flight park editing, ride tuning (PR #3, geneticd), keybind conflict fixes, Skate 3 park pieces generated at setup from your own Skate 3 copy (8 pieces). // 0.14.0 (2026-12-14): X jump boost without a grab, 30 s air-time backstop (no 5 s reset), boosts in the air and on rails (60 m/s cap), Speed / Jump boost rows in Settings, fall guard ignores falls with ground below, bridge sites (drawbridges always world collision, remembered pose), long bridge leaves keep the rider; needs bridges.tsv from the setup's world data. // 0.13.1 (2026-12-14): skate menu drawn only while LB is held and remembers its page, bowl coping edge fix, audio survives a pause. // 0.13.0 (2026-12-11): hybrid collision default (live map + world-cache tiles), props cover, forgiving falls, jump boost 25, new LB key list, bridge fixes. // 0.12.1 (2026-12-11): board deck collision off by default while skating. // 0.12.0 (2026-12-11): wipeout modes (normal / forgiving / off), floor pushes at once + 3 s throttle, phone blocked on LB, movers, VISE 0.4.0 hot-reload paths. // 0.11.0 (2026-12-10): gun mode, NPC body-part contact + rumble, collision rows, prop shape decoder fix. // 0.10.1 (2026-12-10): body collision auto, LB card latch, board back on the rack archetype, first stable release. // 0.10.0 (2026-12-09 overnight): vehicle-only ragdoll, hold-LB quick menu + boosts, anim-review bone-count fix + placement modes, rail editor (object rails), ramps, edges pass 2 (off), gameplay-cam sync (PORT.md sections 37-43). // 0.9.1 (2026-12-09): board-in-hand lifecycle start / put-away, bail remount fix, transition costs (PORT.md section 35). // 0.9.0 (2026-12-09): hit reactions (reactions.cpp) + bail handoff to Leonida ragdoll (PORT.md section 32). // 0.8.8 (2026-12-09): garment re-anchoring per limb, cloth diag, prop hide (PORT.md section 29). // 2026-12-09: phone blocked while skating + 2 s after (d-pad up). // 0.8.7 (2026-12-09): lip rails not carved under (bowl lip bumps; PORT.md 28b). // 0.8.6 (2026-12-08): hide park rails (rails editor; PORT.md section 28). // 0.8.5 (2026-12-08): bake cleanup, collision view rework + layer toggles (PORT.md section 27).  // 0.8.4 (2026-12-08): bake\prebake\ cells from the decoded .zbn collision (PORT.md section 26). // 0.8.2 (2026-12-08): rail clearance, radio bake rows, custom rails (PORT.md section 24)
 constexpr float kPi = 3.14159265358979f;
 constexpr float kDegToRad = kPi / 180.0f;
 constexpr float kRadToDeg = 180.0f / kPi;
@@ -831,6 +832,7 @@ struct Plugin {
     vise::Vec3 spawn_at{NAN, NAN, NAN};
     ULONGLONG active_since = 0;
     uint32_t stale_skips = 0;
+    blend::OldPlace old_place;
     blend::OldFall old_fall;
     bool stale_now = false;
     // 2026-12-09 lifecycle: this session started off the board (sv_lifecycle_enter); the runtime's lifecycle state
@@ -2318,6 +2320,14 @@ void start_skating(const char* why = "user", bool on_board = false) {
     g->spawn_at = {sp.position.x, sp.position.y, sp.position.z};
     g->stale_skips = 0;
     g->old_fall.start();
+    g->old_place.start();
+    {
+        vise::NativeCall c;
+        c.push_handle(ped);
+        c.push_i32(-1);
+        const vise::Vec3 v = nat(0x27306B56B7FA2D4Eull, c, "GET_ENTITY_VELOCITY") ? c.return_vec3(0) : vise::Vec3{};
+        pose::start_moving(v.x, v.y, v.z);
+    }
     bool held = false;
     {
         transition::Scope ts("start.hold_player");  // 2026-12-09 transition
@@ -3547,7 +3557,7 @@ void skate_tick(const SvPad& pad, float dt) {
     if (now - g->active_since < g->cfg.stale_output_ms && std::isfinite(g->spawn_at.x) && std::isfinite(p.x + p.y + p.z)) {
         const float dx = p.x - g->spawn_at.x, dy = p.y - g->spawn_at.y, dz = p.z - g->spawn_at.z;
         const float d = std::sqrt(dx * dx + dy * dy + dz * dz);
-        if (d > g->cfg.stale_output_m) {
+        if (g->old_place.stale(d, g->cfg.stale_output_m, now - g->active_since, g->cfg.stale_output_ms)) {
             if (g->stale_skips++ == 0)
                 LOGW("skating: output tick %llu has the skater at (%.2f, %.2f, %.2f), %.1f m from the spawn point %llu ms "
                      "after ACTIVE: ignored as stale (ped / fall guard not updated; ini stale_output_m / _ms)",
@@ -5349,7 +5359,9 @@ struct Clip {
     bool walks;             // upper body only, she keeps moving
     ULONGLONG let_go_ms;    // the board leaves the hand
 };
-constexpr Clip kPutDown{"gameplay@interaction_prop@pickup@med_duffle@default@stand@rh@ground", "base", false, 350};
+constexpr Clip kPutDown[2] = {{"gameplay@interaction_prop@pickup@med_duffle@default@stand@lh@ground", "base", false, 350},
+                              {"gameplay@interaction_prop@pickup@med_duffle@default@stand@rh@ground", "base", false, 350}};  // hold::Side
+// Leonida only has it for the right hand; the left arm is swung by hold_core.hpp
 constexpr Clip kThrow{"gameplay@sports@flyingdisc@proto@shots@quick_shots@med", "shot_fwd_0", true, 150};
 
 struct In {
@@ -5384,6 +5396,10 @@ struct St {
     // the car she wants to get into
     vise::NativeHandle car{};
     ULONGLONG car_due = 0;
+    int side = hold::left;       // the hand with the board: left for a regular stance, right for goofy
+    ULONGLONG swing_at = 0;      // the left arm throws since
+    ULONGLONG phone_at = 0;      // she looks at her phone since
+    bool other_hand = false;     // the phone has the board's hand
     ULONGLONG passed_on = 0;  // Triangle was held for something else: the game gets it as a fresh press
 };
 St& S() {
@@ -5424,7 +5440,7 @@ void want_clips(ULONGLONG now) {
     St& s = S();
     if (now < s.next_dicts) return;
     s.next_dicts = now + 1000;
-    for (const Clip* c : {&kPutDown, &kThrow})
+    for (const Clip* c : {&kPutDown[0], &kPutDown[1], &kThrow})
         if (!loaded(*c) && dict(*c, 0xF280EAF2AC80BB34ull, "DOES_ANIM_DICT_EXIST", true)) dict(*c, 0xCDE06B4B579D5D52ull, "REQUEST_ANIM_DICT", false);
 }
 void clip_stop() {
@@ -5497,8 +5513,11 @@ void hold_weapon(uint32_t w) {
     nat(0xAB6883F352096D4Dull, u, "SET_CURRENT_PED_WEAPON");
 }
 
+int board_side() { return (camera::g_goofy.load() != 0) != S().other_hand ? hold::right : hold::left; }
+
 void to_hand(const char* why, bool fly) {
     St& s = S();
+    s.side = board_side();
     if (s.where == Where::off) s.gun = 0;
     ghost_stop(why);
     if (s.where == Where::off || s.where == Where::ride) s.keys.reset();
@@ -5513,8 +5532,8 @@ void to_hand(const char* why, bool fly) {
         s.gun = w;
         hold_weapon(stow::kUnarmed);  // the board takes that hand
     }
-    board::carry(fly);
-    LOGI("walk: board in hand, GTA's own walking (%s)", why);
+    board::carry(s.side, fly);
+    LOGI("walk: board under her %s arm, GTA's own walking (%s)", s.side == hold::right ? "right" : "left", why);
 }
 
 void put_away(const char* why) {
@@ -5525,6 +5544,37 @@ void put_away(const char* why) {
     s.where = Where::off;
     s.want = Do::nothing;
     LOGI("walk: board put away (%s)", why);
+}
+
+// The arm with the board, every tick (pose::set_hold); Leonida has it back while she needs both hands.
+void hold_arm(ULONGLONG now) {
+    St& s = S();
+    pose::Hold h;
+    const bool swinging = s.swing_at && now - s.swing_at < hold::kThrowMs;
+    if (!swinging) s.swing_at = 0;
+    const bool held = (s.where == Where::hand || (s.ghost && !s.let_go)) && g->skate == SkateState::off;
+    if (held || (swinging && s.where == Where::loose)) {
+        const vise::NativeHandle ped = player_ped();
+        const bool busy = react::is_ragdoll(ped) || react::getting_up(ped) || ent_bool(0xB74019DCAC1734B0ull, ped, "IS_PED_CLIMBING") ||
+                          ent_bool(0x0A8CF4A1EE838F2Eull, ped, "IS_PED_VAULTING") || ent_bool(0x0E3B205C046D5EFDull, ped, "IS_PED_FALLING") ||
+                          ent_bool(0xED6A4B3D621CD89Cull, ped, "IS_PED_SWIMMING");
+        h.side = s.side;
+        h.fingers = held ? 1.0f : 0.0f;
+        h.arm = busy || s.clip ? 0.0f : swinging ? 1.0f : 0.85f;
+        h.swing_deg = swinging ? hold::throw_swing(now - s.swing_at) : 0.0f;
+        if (s.where == Where::hand && s.want == Do::nothing && !busy) {
+            // the phone: when her free hand hangs down it must be in the board's hand, so the board changes hands
+            const bool phone = ent_bool(0x7D0DA88AD501AD08ull, ped, "IS_PED_RUNNING_MOBILE_PHONE_TASK");
+            if (!phone) s.phone_at = 0, s.other_hand = false;
+            else if (!s.phone_at) s.phone_at = now;
+            else if (now - s.phone_at > 700 && now - s.phone_at < 1500 && !s.other_hand && board::palm_height(1 - s.side) < 0.1f) {
+                s.other_hand = true;
+                LOGI("walk: the phone needs the board's hand");
+            }
+            if (s.side != board_side()) to_hand("the other hand", true);
+        }
+    }
+    pose::set_hold(h);
 }
 
 void after_fall() { to_hand("up again after a fall", true); }
@@ -5710,7 +5760,11 @@ void tick(const In& in, uint32_t& r, SvPad& run_pad, ULONGLONG now) {
         v.riding = l.phase == SV_LIFECYCLE_RIDING && l.board_possession == 0u && !foot && l.skate_state / 100u != 3u && l.skate_state != 702u;
         v.standing = l.skate_state == 500u && l.board_possession == 1u;
         v.apart = l.skate_state == 500u && l.board_possession == 2u;
+        v.down = g->out.board_position.z - g->out.skater_position.z < 0.25f;
         const carry::Mount::Do m = s.mount.tick(v, now);
+        if (m == carry::Mount::Do::done)
+            LOGI("walk: on the board %llu ms after the start, press %d, %llu ms after it", now - s.mount.since,
+                 s.mount.presses, now - s.mount.pressed);
         if (m == carry::Mount::Do::press || m == carry::Mount::Do::wait) {
             run_pad.buttons = m == carry::Mount::Do::press ? kXY : 0;
             run_pad.left_trigger = run_pad.right_trigger = 0;
@@ -5722,7 +5776,7 @@ void tick(const In& in, uint32_t& r, SvPad& run_pad, ULONGLONG now) {
         if (d == carry::Dismount::Do::hand || over) {
             pose::end_softly();
             stop_skating("off the board", true);
-            to_hand("off the board", false);
+            to_hand("off the board", true);
         }
         return;
     }
@@ -5770,7 +5824,7 @@ void tick(const In& in, uint32_t& r, SvPad& run_pad, ULONGLONG now) {
         s.passed_on = now;
         return;
     case Do::fetch:
-        if (within && still) clip_play(kPutDown, now);
+        if (within && still) clip_play(kPutDown[s.side], now);
         to_hand("fetched", true);
         return;
     case Do::ride:
@@ -5779,9 +5833,11 @@ void tick(const In& in, uint32_t& r, SvPad& run_pad, ULONGLONG now) {
         break;
     case Do::drop:
     case Do::toss: {
-        const Clip& c = what == Do::drop ? kPutDown : kThrow;
-        const bool plays = (c.walks || still) && clip_play(c, now);
-        s.let_go_at = now + (plays ? c.let_go_ms : 0);
+        const Clip& c = what == Do::drop ? kPutDown[s.side] : kThrow;
+        const bool swing = what == Do::toss && s.side == hold::left;
+        const bool plays = !swing && (c.walks || still) && clip_play(c, now);
+        if (swing) s.swing_at = now;
+        s.let_go_at = now + (swing ? hold::kThrowLetGo : plays ? c.let_go_ms : 0);
         s.want = what, s.asked = now, s.resampled = false;
         break;
     }
@@ -6291,6 +6347,7 @@ void tick_body() {
         wi.ride_ok = !stepping_off && !stop_now && !flight.on && !rideclip::playing && !rideclip::handed_off && !game_pause &&
                      !photo_guard::live.active && !camera::g_gun.load();
         walk::tick(wi, r, run_pad, now);
+        walk::hold_arm(now);
     }
     if (r & kRStatus) log_status();
     if (r & kRHold) {

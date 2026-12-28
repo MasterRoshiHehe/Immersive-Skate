@@ -5,6 +5,7 @@
 // (extracted/_analysis/decomp/story000); [guess] = not seen working in game yet.
 
 #include "board.hpp"
+#include "hold_core.hpp"
 #include "reactions.hpp"
 
 #include "pose.hpp"
@@ -359,12 +360,11 @@ struct State {
     const char* action = nullptr;
     bool life_ok = false;   // in_hand() read the runtime's lifecycle state this tick (phase / possession current)
     float offset[3] = {};         // the drawn board against Skate's (ride mode only)
-    ULONGLONG fly_t0 = 0;         // carry: flying to the hand since
-    vise::Vec3 fly_from{};
-    // carry: how the board sits in the hand, measured once while she stands still (her arm hangs down then) and kept
-    bool grip_known = false;
-    float grip[3][3] = {};
-    ULONGLONG still_since = 0;
+    int hand = hold::left;        // carry: the hand that holds it (hold::Side)
+    // the board goes over to where it now belongs instead of jumping there; the start is kept relative to her
+    ULONGLONG glide_t0 = 0;
+    vise::Vec3 glide_from{};
+    float glide_q[4] = {0, 0, 0, 1};
     ULONGLONG hand_check = 0;     // carry: next look whether it still is attached
     bool far_stay = false;  // possession 3 with board_hidden_stay: the entity is left where Skate hid the board
     // 2026-12-09 boardload: vise-vfs state of the skateboard override, read incrementally from vise.log
@@ -848,14 +848,17 @@ M3 rot_z(float a) {
     return {{{c, -sn, 0}, {sn, c, 0}, {0, 0, 1}}};
 }
 
+bool glide_apply(vise::Vec3& at, vise::Vec3& rot);
 void place() {
     State& s = S();
     if (!s.have_target) return;
     vise::NativeCall c;
     c.push_handle(s.ent);
     const bool ride = s.want == Mode::ride;
-    c.push_vec3({s.target.x + (ride ? s.offset[0] : 0.0f), s.target.y + (ride ? s.offset[1] : 0.0f),
-                 s.target.z + (ride ? s.offset[2] : 0.0f)});
+    vise::Vec3 at{s.target.x + (ride ? s.offset[0] : 0.0f), s.target.y + (ride ? s.offset[1] : 0.0f),
+                  s.target.z + (ride ? s.offset[2] : 0.0f)}, rot = s.target_rot;
+    glide_apply(at, rot);
+    c.push_vec3(at);
     c.push_bool(false);
     c.push_bool(false);
     c.push_bool(false);
@@ -863,7 +866,7 @@ void place() {
     nat(nh::SET_ENTITY_COORDS_NO_OFFSET, c, "SET_ENTITY_COORDS_NO_OFFSET");
     vise::NativeCall r;
     r.push_handle(s.ent);
-    r.push_vec3(s.target_rot);
+    r.push_vec3(rot);
     r.push_i32(2);
     r.push_bool(true);
     nat(nh::SET_ENTITY_ROTATION, r, "SET_ENTITY_ROTATION");
@@ -1761,6 +1764,8 @@ constexpr float kGripModel[3] = {kDeckCentre[0], -0.085f, kDeckCentre[2] + 0.25f
 constexpr float kBoxLo[3] = {kDeckCentre[0] - 0.13f, -0.1257f, kDeckCentre[2] - 0.41f};
 constexpr float kBoxHi[3] = {kDeckCentre[0] + 0.13f, -0.034f, kDeckCentre[2] + 0.41f};
 constexpr float kR2D = 180.0f / kPi;
+constexpr int kHandBone[2] = {34606, 22798}, kPalmBones[2] = {37709, 7966};  // SKEL_ / PH_, left and right
+constexpr float kDeckHalf = 0.108f, kDeckUnder = -0.0464f;                   // half the deck's width; its underside, model y
 
 vise::Vec3 sub(const vise::Vec3& a, const vise::Vec3& b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
 float dot(const vise::Vec3& a, const vise::Vec3& b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
@@ -1807,7 +1812,7 @@ float ped_heading(const vise::NativeHandle& ped) {
 struct HandFrame {
     vise::Vec3 o{}, ax[3]{};
     bool ok = false;
-    float worst_len = 0, worst_cos = 0, det = 0;
+    float worst_len = 0, worst_cos = 0, det = 0, scale = 1;  // scale: the ped's, offsets on her bones grow with it
 };
 HandFrame hand_frame(const vise::NativeHandle& ped, int id16) {
     HandFrame f;
@@ -1825,6 +1830,7 @@ HandFrame hand_frame(const vise::NativeHandle& ped, int id16) {
     f.worst_cos = std::max({std::fabs(dot(a[0], a[1])), std::fabs(dot(a[0], a[2])), std::fabs(dot(a[1], a[2]))});
     f.det = dot(cross(a[0], a[1]), a[2]);
     f.ok = f.worst_len < 0.15f && f.worst_cos < 0.15f && f.det > 0.5f;
+    if (f.ok) f.scale = std::cbrt(f.det);
     // Gram-Schmidt (x kept, y made orthogonal, z = x cross y)
     const vise::Vec3 x = scl(a[0], 1.0f / std::max(len(a[0]), 1e-6f));
     vise::Vec3 y = sub(a[1], scl(x, dot(a[1], x)));
@@ -1902,15 +1908,81 @@ M3 fix_m3() {
     return f;
 }
 
+// Under her arm (hold_core.hpp): the entity in the hand bone's frame, metres.
+void under_arm(int hand, float scale, M3& rel, vise::Vec3& off) {
+    const State& s = S();
+    const ModelDef& md = cur_model();
+    const M3 fx = fix_m3();
+    float at[3], half = kDeckHalf, under = 0;
+    M3 side{};
+    hold::grip(hand, side.m, at, scale);
+    rel = mul(side, fx);
+    if (s.cur != 0) {
+        float wide = 0, thick = 0;
+        for (int k = 0; k < 3; ++k) wide += std::fabs(fx.m[0][k]) * md.size[k], thick += std::fabs(s.mup[k]) * md.size[k];
+        half = std::min(0.5f * wide, 0.3f), under = std::min(thick, 0.06f);
+    }
+    float g[3];  // the lower edge's underside, model space
+    for (int k = 0; k < 3; ++k) g[k] = md.deck[k] + fx.m[0][k] * half * hold::lower_edge(hand) - s.mup[k] * under;
+    if (s.cur == 0) g[1] = kDeckUnder;
+    const vise::Vec3 r = apply(rel, g);
+    off = {at[0] - r.x, at[1] - r.y, at[2] - r.z};
+}
+M3 axes_m3(const HandFrame& f) {
+    M3 h{};
+    for (int r = 0; r < 3; ++r)
+        for (int j = 0; j < 3; ++j) h.m[r][j] = comp(f.ax[j], r);
+    return h;
+}
+
+// From where the board is now to where the next place() / hand puts it.
+void glide_begin() {
+    State& s = S();
+    s.glide_t0 = 0;
+    vise::Vec3 at{}, ax[3];
+    const vise::Vec3 me = ent_coords(player_ped());
+    if (s.st != St::live || s.hidden || !ent_axes(s.ent, at, ax) || !finite(me) || dist(at, me) > 40.0f) return;
+    float m[3][3];
+    for (int r = 0; r < 3; ++r)
+        for (int j = 0; j < 3; ++j) m[r][j] = comp(ax[j], r);
+    hold::quat_of(m, s.glide_q);
+    s.glide_from = sub(at, me);
+    s.glide_t0 = GetTickCount64();
+}
+// s.target and s.target_rot -> the same, still partly at the start. false = it has arrived.
+bool glide_apply(vise::Vec3& at, vise::Vec3& rot) {
+    State& s = S();
+    constexpr float kGlideMs = 350.0f;
+    if (!s.glide_t0) return false;
+    const float t = static_cast<float>(GetTickCount64() - s.glide_t0) / kGlideMs;
+    const vise::Vec3 me = ent_coords(player_ped());
+    if (!(t < 1.0f) || !finite(me)) return s.glide_t0 = 0, false;
+    const float w = t * t * (3.0f - 2.0f * t);
+    float q[4];
+    M3 m{};
+    hold::quat_of(s.target_w, q);
+    blend::nlerp(s.glide_q, q, w, q);
+    hold::matrix_of(q, m.m);
+    rot = euler_yxz(m);
+    float d[3];
+    pose::start_drift(d);  // her body runs on for a moment at a start: the board stays with it
+    at = {me.x + d[0] + s.glide_from.x + (at.x - me.x - s.glide_from.x) * w,
+          me.y + d[1] + s.glide_from.y + (at.y - me.y - s.glide_from.y) * w,
+          me.z + s.glide_from.z + (at.z - me.z - s.glide_from.z) * w};
+    return true;
+}
+
 }  // namespace
 
 void hand_attach(const SvOutput* out) {
     State& s = S();
     const vise::NativeHandle ped = player_ped();
     if (!ped.valid()) return;
-    const int32_t bone = bone_index(ped, s.cfg.hand_bone);
+    const bool carried = s.want == Mode::carry;
+    const int hand_id = carried ? kHandBone[s.hand] : s.cfg.hand_bone;
+    const int32_t bone = bone_index(ped, hand_id);
     if (bone < 0) {
-        BLOGW("in hand: GET_PED_BONE_INDEX(player, %d) = %d: no such bone, board hidden instead", s.cfg.hand_bone, bone);
+        BLOGW("in hand: GET_PED_BONE_INDEX(player, %d) = %d: no such bone, board hidden instead", hand_id, bone);
         s.cfg.in_hand_mode = 0;
         return;
     }
@@ -1919,7 +1991,7 @@ void hand_attach(const SvOutput* out) {
     const float hd = ped_heading(ped);
     const M3 want = side_carry_world(std::isfinite(hd) ? hd : 0.0f);
     std::memcpy(s.attach_w, want.m, sizeof(s.attach_w));
-    const HandFrame hf = hand_frame(ped, s.cfg.hand_bone);
+    const HandFrame hf = hand_frame(ped, hand_id);
     // 2026-12-09 boardhand: `want` is the side carry of the ref frame (= the skateboard's model frame); the entity's
     // model frame is ref * fix (identity for the skateboard), so every model gets the same carry pose.
     const M3 fx = fix_m3();
@@ -1932,17 +2004,6 @@ void hand_attach(const SvOutput* out) {
         rel = mul(mul(transpose(h), want), fx);
         how = "measured hand frame";
     }
-    if (s.want == Mode::carry) {
-        const M3 side = hf.ok ? mul(rel, transpose(fx)) : kStaticCarryInHand;
-        if (!s.grip_known && hf.ok && s.still_since) {
-            s.grip_known = true;
-            std::memcpy(s.grip, side.m, sizeof(s.grip));
-        }
-        M3 kept = kStaticCarryInHand;
-        if (s.grip_known) std::memcpy(kept.m, s.grip, sizeof(s.grip));
-        rel = mul(kept, fx);
-        how = s.grip_known ? "the grip measured while she stood still" : "static guess until she stands still";
-    }
     vise::Vec3 rot_rad = euler_yxz(rel);
     float grip[3];
     grip_model(grip);
@@ -1951,6 +2012,12 @@ void hand_attach(const SvOutput* out) {
     constexpr float d2r = kPi / 180.0f;
     if (!s.cfg.hand_off_auto) off = {s.cfg.hand_off[0], s.cfg.hand_off[1], s.cfg.hand_off[2]};
     if (!s.cfg.hand_rot_auto) rot_rad = {s.cfg.hand_rot[0] * d2r, s.cfg.hand_rot[1] * d2r, s.cfg.hand_rot[2] * d2r};
+    if (carried) {
+        under_arm(s.hand, hf.scale, rel, off);
+        off = scl(off, 1.0f / hf.scale);  // the game scales it with her
+        rot_rad = euler_yxz(rel);
+        how = s.hand == hold::right ? "under the right arm" : "under the left arm";
+    }
     vise::NativeCall c;
     c.push_handle(s.ent);
     c.push_handle(ped);
@@ -1975,7 +2042,7 @@ void hand_attach(const SvOutput* out) {
           "(%.1f, %.1f, %.1f) deg = (%.3f, %.3f, %.3f) rad order 2); %s%s%s; hand frame |len-1| max %.3f, |cos| max "
           "%.3f, det %.2f -> %s; runtime board_position (%.2f, %.2f, %.2f). For the ini: board_hand_offset=%.3f, %.3f, "
           "%.3f / board_hand_rot=%.1f, %.1f, %.1f",
-          cur_model().id, grip[0], grip[1], grip[2], bone, s.cfg.hand_bone, off.x, off.y, off.z, rot_rad.x * kR2D, rot_rad.y * kR2D, rot_rad.z * kR2D, rot_rad.x,
+          cur_model().id, grip[0], grip[1], grip[2], bone, hand_id, off.x, off.y, off.z, rot_rad.x * kR2D, rot_rad.y * kR2D, rot_rad.z * kR2D, rot_rad.x,
           rot_rad.y, rot_rad.z, how, s.cfg.hand_off_auto ? "" : ", offset from the ini",
           s.cfg.hand_rot_auto ? "" : ", rotation from the ini", hf.worst_len, hf.worst_cos, hf.det,
           hf.ok ? "bone-local offsets confirmed" : "NOT orthonormal", bp.x, bp.y, bp.z, off.x, off.y, off.z,
@@ -2005,9 +2072,26 @@ void hand_readback(const SvOutput* out) {
     const bool on = attached_to(s.ent, ped);
     vise::Vec3 at{}, ax[3];
     const bool axes = ent_axes(s.ent, at, ax);
-    const vise::Vec3 palm = bone_coords(ped, kPalmBone, {0, 0, 0});
+    const bool carried = s.want == Mode::carry;
+    vise::Vec3 palm = bone_coords(ped, kPalmBone, {0, 0, 0});
     float gm[3];
     grip_model(gm);  // 2026-12-09 boardhand: per model
+    if (carried) {  // against the hand as it is now
+        const HandFrame hf = hand_frame(ped, kHandBone[s.hand]);
+        M3 rel{};
+        vise::Vec3 off{};
+        under_arm(s.hand, hf.scale, rel, off);
+        const M3 h = axes_m3(hf), w = mul(mul(h, rel), transpose(fix_m3()));
+        std::memcpy(s.attach_w, w.m, sizeof(s.attach_w));
+        const float o[3] = {off.x, off.y, off.z};
+        const vise::Vec3 d = apply(h, o);
+        palm = {hf.o.x + d.x, hf.o.y + d.y, hf.o.z + d.z};
+        gm[0] = gm[1] = gm[2] = 0;
+        const vise::Vec3 deck = col(w.m, 1), nose = col(w.m, 2);
+        BLOGI("in hand: the %s hand is %.2f m above her middle; the board's side looks %.0f deg up, its nose %.0f deg up",
+              s.hand == hold::right ? "right" : "left", hf.o.z - ent_coords(ped).z, std::asin(std::clamp(deck.z, -1.0f, 1.0f)) * kR2D,
+              std::asin(std::clamp(nose.z, -1.0f, 1.0f)) * kR2D);
+    }
     const vise::Vec3 grip = ent_offset(s.ent, {gm[0], gm[1], gm[2]});
     const float grip_d = dist(palm, grip);
     // the entity's deck up / nose = model axes mup / mnose (model y / z for the skateboard)
@@ -2022,7 +2106,7 @@ void hand_readback(const SvOutput* out) {
     const SvVec3 bp = out ? out->board_position : SvVec3{NAN, NAN, NAN};
     const bool pass = on && grip_d < 0.05f && up_w < 10.0f && nose_w < 10.0f;
     BLOGI("in hand readback (carry %u, fixed hand attach, model '%s'): IS_ENTITY_ATTACHED_TO_ENTITY %d, board at (%.2f, "
-          "%.2f, %.2f); palm (PH_R_Hand) to the grip point %.3f m; vs the side carry: deck up err %.1f deg, nose err %.1f "
+          "%.2f, %.2f); hand to the grip point %.3f m; vs the side carry: deck up err %.1f deg, nose err %.1f "
           "deg; vs the runtime's carried board: deck up err %.1f deg, nose err %.1f deg, board_position (%.2f, %.2f, "
           "%.2f) %.2f m away -> %s (targets < 5 cm, < 10 deg vs the side carry)",
           s.carries, cur_model().id, on ? 1 : 0, at.x, at.y, at.z, grip_d, up_w, nose_w, up_rt, nose_rt, bp.x, bp.y, bp.z,
@@ -2080,7 +2164,7 @@ const char* carry_tick(const SvOutput* out) {
     const bool first = s.carry == State::Carry::none;
     if (first) {
         ++s.carries;
-        if (s.attached) hand_detach("Skate has her now");
+        if (s.attached) glide_begin(), hand_detach("Skate has her now");
         s.carry_ticks = 0, s.carry_bad = 0, s.carry_good = 0, s.carry_measured = false;
     }
     ++s.carry_ticks;
@@ -2156,7 +2240,7 @@ bool where(vise::Vec3& at) {
     return finite(at);
 }
 
-void carry(bool fly) {
+void carry(int hand, bool fly) {
     State& s = S();
     if (!s.cfg.enabled) return;
     if (s.st == St::failed) s.st = St::none;
@@ -2165,49 +2249,49 @@ void carry(bool fly) {
     set_offset(0, 0, 0);
     s.carry = State::Carry::none;
     s.hand_check = 0;
-    s.fly_t0 = 0;
-    if (fly && !s.attached && where(s.fly_from)) s.fly_t0 = GetTickCount64();
+    s.glide_t0 = 0;
+    if (fly) glide_begin();
+    if (s.attached) hand_detach("into the other hand");
+    s.hand = hand == hold::right ? hold::right : hold::left;
     begin(Mode::carry);
-    BLOGI("carry: board '%s' %s", kModels[s.sel].id, s.fly_t0 ? "comes back to her hand" : "in her hand (GTA's own walking)");
+    BLOGI("carry: board '%s' %s her %s hand (GTA's own walking)", kModels[s.sel].id, s.glide_t0 ? "goes into" : "in",
+          s.hand == hold::right ? "right" : "left");
+}
+float palm_height(int hand) {
+    const vise::NativeHandle ped = player_ped();
+    return bone_coords(ped, kPalmBones[hand == hold::right ? 1 : 0], {0, 0, 0}).z - ent_coords(ped).z;
 }
 
-// Mode::carry, every tick: attached to the right hand, which Leonida's animation moves.
+// Mode::carry, every tick: attached to the hand, which Leonida's animation (and pose::set_hold) moves.
 const char* carry_hand_tick(ULONGLONG now) {
     State& s = S();
     const vise::NativeHandle ped = player_ped();
-    if (s.fly_t0) {
-        constexpr float kFlyMs = 300.0f;
-        const float t = static_cast<float>(now - s.fly_t0) / kFlyMs;
-        const vise::Vec3 to = bone_coords(ped, kPalmBone, {0, 0, 0});
-        if (t < 1.0f && finite(to) && s.have_target) {
-            const float w = t * t * (3.0f - 2.0f * t);
-            s.target = {s.fly_from.x + (to.x - s.fly_from.x) * w, s.fly_from.y + (to.y - s.fly_from.y) * w,
-                        s.fly_from.z + (to.z - s.fly_from.z) * w};
-            place();
-            return "coming back";
-        }
-        s.fly_t0 = 0;
-    }
     if (s.cfg.in_hand_mode == 0) {  // no usable hand bone, or switched off in the ini
         if (!s.hidden) set_visible(s.ent, false);
         s.hidden = true;
         return "carried, hidden";
     }
+    if (s.glide_t0) {
+        const HandFrame hf = hand_frame(ped, kHandBone[s.hand]);
+        if (hf.ok) {
+            M3 rel{};
+            vise::Vec3 off{};
+            under_arm(s.hand, hf.scale, rel, off);
+            const M3 h = axes_m3(hf), w = mul(h, rel);
+            const float o[3] = {off.x, off.y, off.z};
+            const vise::Vec3 d = apply(h, o);
+            s.target = {hf.o.x + d.x, hf.o.y + d.y, hf.o.z + d.z};
+            s.target_rot = euler_yxz(w);
+            std::memcpy(s.target_w, w.m, sizeof(s.target_w));
+            s.have_target = true;
+            place();
+            if (s.glide_t0) return "on its way to her hand";
+        }
+        s.glide_t0 = 0;
+    }
     if (s.attached && now >= s.hand_check) {
         s.hand_check = now + 1000;
         if (s.attach_check <= 0 && !attached_to(s.ent, ped)) s.attached = false;  // the game let go of it: again
-    }
-    if (!s.grip_known) {
-        if (!(react::speed(ped) < 0.3f) || react::is_ragdoll(ped) || react::getting_up(ped)) s.still_since = 0;
-        else if (!s.still_since) s.still_since = now;
-        const bool settled = s.still_since && now - s.still_since > 700;
-        if (!settled) {  // not measured yet: hand_attach must not take this pose for the grip
-            const ULONGLONG since = std::exchange(s.still_since, 0);
-            if (!s.attached) hand_attach(nullptr);
-            s.still_since = since;
-        } else if (s.attached) {
-            hand_detach("measuring the grip");
-        }
     }
     if (!s.attached) hand_attach(nullptr);
     hand_readback(nullptr);
@@ -2217,7 +2301,6 @@ const char* carry_hand_tick(ULONGLONG now) {
 void on_start() {
     State& s = S();
     if (!s.cfg.enabled) return;
-    s.fly_t0 = 0;
     set_offset(0, 0, 0);
     if (s.st == St::live && s.want == Mode::test) BLOGI("test board becomes the ride board");
     if (s.st == St::failed) s.st = St::none;  // try again on every start
@@ -2403,7 +2486,7 @@ void tick(const SvOutput* out, HMODULE rt_mod, const void* rt) {
                     mode = "free (stays)";
                 } else {
                     s.far_stay = false;
-                    if (s.attached) hand_detach("riding again");
+                    if (s.attached) glide_begin(), hand_detach("riding again");
                     if (s.carry != State::Carry::none)
                         BLOGI("in hand (carry %u) ended after %d ticks (%s)", s.carries, s.carry_ticks,
                               held                 ? "board_in_hand off"

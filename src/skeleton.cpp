@@ -1851,13 +1851,16 @@ bool inject(uintptr_t S, uintptr_t src, uintptr_t idx, const PoseFrame& f, uint3
             else if (!bind && (qq < 0.8f || qq > 1.2f)) ++cat[kInjValue];
             else {
                 if (bind) ++cat[kInjBind];  // counted, and written
-                if (weight < 1.0f && !bind) blend::nlerp(tq, e.lq, weight, tq);
+                const float share = weight * e.w;
+                if (share < 1.0f && !bind) blend::nlerp(tq, e.lq, share, tq);
                 else for (int k = 0; k < 4; ++k) tq[k] = e.lq[k];
                 ++cat[kInjOk];
                 ++done;
             }
         }
-        if (code[1] != kInjOk || !tr_in) {
+        if (e.inject == 2) {
+            done += done;  // the turn is all of it
+        } else if (code[1] != kInjOk || !tr_in) {
             ++cat[code[1] != kInjOk ? code[1] : kInjMisaligned];
         } else {
             float* tt = reinterpret_cast<float*>(src + uintptr_t(x[0] & 0x7FFFu) * 4);
@@ -1917,7 +1920,7 @@ void pre_writer(uintptr_t S, uintptr_t src, uintptr_t idx, uintptr_t ret) noexce
         const uint64_t fade = g_fade_at.load(std::memory_order_relaxed), now = GetTickCount64();
         const float weight = fade ? carry::fade_out(now > fade ? now - fade : 0, g_fade_ms.load(std::memory_order_relaxed)) : 1.0f;
         if (f.skel == S && f.n != 0 && weight > 0.0f && (fade || now - f.made_ms <= kStaleMs)) {
-            if (g_ra.load(std::memory_order_relaxed)) {  // 0.8.0b: the game's anchor-relative garment transforms
+            if (g_ra.load(std::memory_order_relaxed) && !f.inject_only) {  // 0.8.0b: the game's anchor-relative garment transforms
                 uint32_t total = 0;
                 std::memcpy(&total, reinterpret_cast<const void*>(S + 0x1D4), 4);
                 refresh_table(idx, total);
@@ -1942,7 +1945,7 @@ void post_writer(uintptr_t S) noexcept {
         }
         take_front();
         const PoseFrame& f = g_h.frames[g_h.front];
-        if (f.skel != S || f.n == 0) {
+        if (f.skel != S || f.n == 0 || f.inject_only) {
             g_h.empty.fetch_add(1, std::memory_order_relaxed);
         } else if (g_fade_at.load(std::memory_order_relaxed)) {  // the writer composed the blend; clothes follow it
             if (g_inj_valid) reanchor_apply(S);
@@ -2229,7 +2232,11 @@ void hook_fade(uint32_t ms) {
 }
 uintptr_t hook_target() { return g_h.skel.load(); }
 
-PoseFrame& hook_back_frame() { return g_h.frames[g_h.back]; }
+PoseFrame& hook_back_frame() {
+    PoseFrame& f = g_h.frames[g_h.back];
+    f.inject_only = false;
+    return f;
+}
 
 void hook_publish() {
     g_h.frames[g_h.back].made_ms = GetTickCount64();

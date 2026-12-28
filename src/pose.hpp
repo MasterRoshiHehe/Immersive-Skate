@@ -95,6 +95,15 @@ bool player_pose(skel::Pose& out);
 // no target) and the per-second pose tick timing (consumed by perf()).
 void set_publish(bool on);  // menu (atomic only)
 bool publish();
+// Leonida walks her, the board under her arm (hold_core.hpp): this arm hangs still and its fingers close round the board. Goes
+// over from and into Leonida's own animation by itself; side -1 = nothing held. Tick only, every tick.
+struct Hold {
+    int side = -1;
+    float arm = 0, fingers = 0, swing_deg = 0;
+};
+void set_hold(const Hold& h);
+void start_moving(float x, float y, float z);  // the next start: how fast she moves in Leonida, m/s
+void start_drift(float out[3]);  // how far the start's movement has the body off its place now, world
 void end_softly();  // the next stop goes over from Skate's last pose into Leonida's (she stepped off the board)
 struct Perf {
     uint64_t ticks = 0, skate_ticks = 0, resolves = 0, cached = 0, entries = 0;

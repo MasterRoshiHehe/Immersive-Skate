@@ -132,8 +132,9 @@ struct PoseEntry {
     int16_t slot = -1;
     int16_t parent_slot = -1;  // -1 = the root record
     uint8_t mode = kPoseFollow;
-    uint8_t inject = 0;        // 0.7.2 pose_mode=output: write lq/lt into the anim output before the writer runs
+    uint8_t inject = 0;        // 0.7.2 pose_mode=output: write lq/lt into the anim output before the writer runs; 2 = lq only
     int16_t bone = -1;         // global bone index (row of the writer's index table)
+    float w = 1.0f;            // injection: our share, the rest stays the game's
     float q[4] = {0, 0, 0, 1};
     float t[3] = {};
     float lq[4] = {0, 0, 0, 1};  // 0.7.2: the local (parent-relative) rotation / translation for the anim output
@@ -156,6 +157,7 @@ struct PoseFrame {
     uintptr_t skel = 0;  // only this skeleton is posed
     uint32_t slots = 0, total = 0;  // must match S+0x1D8 / S+0x1D4 at apply time
     uint32_t n = 0;                 // entries, parents before children
+    bool inject_only = false;       // the game's writer composes it all: nothing is redone after it
     uint64_t made_ms = 0;           // set by hook_publish; frames older than 400 ms are not applied
     PoseEntry e[kMaxBones];
 };

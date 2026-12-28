@@ -44,11 +44,19 @@ int main() {
         bool down = false;
         Mount::Do last = Mount::Do::nothing;
         for (uint64_t t = 100; t < 6000 && m.on; t += 16) {
-            last = m.tick({t > 600, t > 200 && t <= 600, false}, t);
+            last = m.tick({t > 500, t > 200 && t <= 500, false}, t);
             const bool d = last == Mount::Do::press;
             presses += d && !down, down = d;
         }
-        CK(presses == 1 && last == Mount::Do::done);
+        CK(presses == 1 && m.presses == 1 && last == Mount::Do::done);
+        m.begin(100), presses = 0, down = false;  // the first two come too early, the third puts the board down
+        uint64_t rides = 0;
+        for (uint64_t t = 100; t < 6000 && m.on; t += 16) {
+            last = m.tick({t > 1400, t > 130 && t <= 1400, false, t > 900}, rides = t);
+            const bool d = last == Mount::Do::press;
+            presses += d && !down, down = d;
+        }
+        CK(presses == 3 && last == Mount::Do::done && rides < 1420);
         m.begin(100), presses = 0, down = false;  // Skate never takes it: tries again, then gives up
         uint64_t end = 0;
         for (uint64_t t = 100; t < 9000 && m.on; t += 16) {
@@ -56,7 +64,7 @@ int main() {
             const bool d = last == Mount::Do::press;
             presses += d && !down, down = d;
         }
-        CK(presses == 4 && last == Mount::Do::failed && end >= 4100 && end < 4200);
+        CK(presses >= 10 && presses <= 12 && last == Mount::Do::failed && end >= 4100 && end < 4200);
         CK(m.tick({}, 9999) == Mount::Do::nothing);
     }
     {  // dismount

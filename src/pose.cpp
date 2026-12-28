@@ -4,6 +4,7 @@
 #include "pose.hpp"
 
 #include "skeleton.hpp"
+#include "hold_core.hpp"
 #include "start_blend.hpp"
 
 #ifndef WIN32_LEAN_AND_MEAN
@@ -176,6 +177,7 @@ struct State {
     blend::Start start;            // Leonida's pose at the ride's first frame, going over into Skate's
     bool start_pending = false;
     uint32_t start_ms = 350;       // ini pose_start_blend_ms (0 = off)
+    float arm_out = hold::kOutDeg;  // ini carry_arm_out_deg: how far the arm with the board stays off her side
     uint32_t end_ms = 250;         // ini pose_end_blend_ms: Skate's last pose over into Leonida's after she steps off
     bool end_soft = false;         // the next stop is such a stepping off
     ULONGLONG end_until = 0;
@@ -1182,7 +1184,8 @@ void start_blend(const skel::Pose& p, const skel::Entity& ent, ULONGLONG now) {
             g_s.start_ok[i] = 1, ++n;
         }
         g_s.start.begin(now, g_s.order, g_s.start_parent, g_s.start_pose, g_s.start_ok, at);
-        PLOG("pose: start: %u bones go from GTA's pose to Skate's in %u ms", n, g_s.start_ms);
+        PLOG("pose: start: %u bones go from GTA's pose to Skate's in %u ms, moving on at %.1f m/s", n, g_s.start_ms,
+             std::hypot(g_s.start.speed[0], g_s.start.speed[1]));
     }
     for (size_t i = 0; i < nb; ++i) {
         std::memcpy(g_s.start_pose[i].q, &g_s.rq[i * 4], 4 * sizeof(float));
@@ -2128,6 +2131,7 @@ void init(const std::wstring& ini_path, const std::wstring& skate_dir, LogFn log
     g_s.diag_secs = std::clamp(ini_int("pose_diag_seconds", 0), 0, 600);
     g_s.start_ms = static_cast<uint32_t>(std::clamp(ini_int("pose_start_blend_ms", 350), 0, 2000));
     g_s.end_ms = static_cast<uint32_t>(std::clamp(ini_int("pose_end_blend_ms", 250), 0, 1000));
+    g_s.arm_out = std::clamp(static_cast<float>(ini_int("carry_arm_out_deg", static_cast<int>(hold::kOutDeg))), 0.0f, 40.0f);
     g_s.diag_start_on = ini_int("pose_diag_start", 0) != 0;  // 2026-12-09 lifecycle
     g_s.log_verbose = ini_int("log_verbose", 0) != 0;        // 2026-12-10 review S10: "pose hook: last 1 s" lines
     g_s.scale_skeleton = ini_int("pose_scale_skeleton", 1) != 0;
@@ -2201,6 +2205,98 @@ void request_test() { g_s.test_req.store(true); }
 void request_report() { g_s.report_req.store(true); }
 bool report_pending() { return g_s.report_req.load(); }
 
+// ---- the board under her arm (hold_core.hpp) ----
+struct Held {
+    Hold want;
+    int side = -1;
+    float arm = 0, fingers = 0;
+    ULONGLONG last = 0;
+    bool on = false, told = false;
+    // of the skeleton the plan was made for
+    uint32_t rebuild = 0;
+    int bone[2][3] = {}, tip[2][12] = {}, clav[2] = {};
+    float clav_q[2][4] = {}, to_right[3] = {};
+    bool ok = false;
+} g_hold;
+
+bool hold_plan() {
+    Held& h = g_hold;
+    if (h.rebuild == g_rebuilds + 1) return h.ok;
+    h.rebuild = g_rebuilds + 1;
+    h.ok = false;
+    std::vector<blend::Xf> bind(g_s.bones.size());
+    for (int i : g_s.order) {
+        const skel::Bone& b = g_s.bones[i];
+        blend::Xf l;
+        std::memcpy(l.q, b.bq, sizeof(l.q)), std::memcpy(l.t, b.bt, sizeof(l.t));
+        bind[i] = b.parent < 0 ? l : blend::under(bind[b.parent], l);
+    }
+    auto find = [&](const char* name) {
+        for (size_t i = 0; i < g_s.bones.size(); ++i)
+            if (std::strcmp(g_s.bones[i].name, name) == 0) return g_s.bones[i].slot >= 0 ? static_cast<int>(i) : -1;
+        return -1;
+    };
+    for (int s = 0; s < 2; ++s) {
+        char n[64];
+        const char* part[3] = {"UpperArm", "Forearm", "Hand"};
+        for (int k = 0; k < 3; ++k) {
+            std::snprintf(n, sizeof(n), "SKEL_%c_%s", s ? 'R' : 'L', part[k]);
+            if ((h.bone[s][k] = find(n)) < 0) return PWARN("pose: hold: no %s: the arm stays GTA's", n), false;
+        }
+        for (int k = 0; k < 12; ++k) {
+            std::snprintf(n, sizeof(n), "SKEL_%c_Finger%d%d", s ? 'R' : 'L', k / 3 + 1, k % 3 + 1);
+            h.tip[s][k] = find(n);
+        }
+        h.clav[s] = g_s.bones[h.bone[s][0]].parent;
+        if (h.clav[s] < 0) return false;
+        std::memcpy(h.clav_q[s], bind[h.clav[s]].q, sizeof(h.clav_q[s]));
+    }
+    for (int k = 0; k < 3; ++k) h.to_right[k] = bind[h.bone[1][0]].t[k] - bind[h.bone[0][0]].t[k];
+    return h.ok = true;
+}
+
+void hold_tick(const TickIn& in) {
+    Held& h = g_hold;
+    const ULONGLONG now = GetTickCount64();
+    const float step = std::min(0.1f, static_cast<float>(now - h.last) / 1000.0f) / 0.2f;  // all of it in 200 ms
+    h.last = now;
+    if (h.arm <= 0.0f && h.fingers <= 0.0f) h.side = h.want.side;
+    const bool same = h.side >= 0 && h.want.side == h.side;  // the other hand: this one lets go first
+    h.arm = hold::toward(h.arm, same ? h.want.arm : 0.0f, step);
+    h.fingers = hold::toward(h.fingers, same ? h.want.fingers : 0.0f, step);
+    skel::Pose p;
+    hold::Arm a;
+    const bool any = h.side >= 0 && (h.arm > 0.0f || h.fingers > 0.0f);
+    if (!any || !g_s.output_mode || !resolve(in, p) || !hold_plan() || !hook_ready() ||
+        !hold::arm(h.side, h.clav_q[h.side], h.to_right, g_s.arm_out, h.want.swing_deg, a)) {
+        if (std::exchange(h.on, false)) skel::hook_set_target(0), skel::hook_clear();
+        return;
+    }
+    skel::PoseFrame& f = skel::hook_back_frame();
+    f.skel = p.skel, f.slots = p.slots, f.total = p.total, f.n = 0;
+    f.inject_only = true;
+    auto put = [&](int bone, const float* q, float w) {
+        if (bone < 0 || w <= 0.0f) return;
+        skel::PoseEntry& e = f.e[f.n++];
+        e = skel::PoseEntry{};
+        e.slot = g_s.bones[bone].slot, e.parent_slot = g_s.pslot[bone], e.bone = static_cast<int16_t>(bone);
+        e.inject = 2, e.w = w;
+        std::memcpy(e.lq, q, sizeof(e.lq));
+    };
+    const float* arm_q[3] = {a.upper, a.fore, a.hand};
+    for (int k = 0; k < 3; ++k) put(h.bone[h.side][k], arm_q[k], h.arm);
+    for (int k = 0; k < 12; ++k) {
+        if (h.tip[h.side][k] < 0) continue;
+        float q[4];
+        hold::finger(k % 3, g_s.bones[h.tip[h.side][k]].bq, q);
+        put(h.tip[h.side][k], q, h.fingers);
+    }
+    skel::hook_set_target(p.skel);
+    skel::hook_publish();
+    if (!std::exchange(h.on, true) && !std::exchange(h.told, true))
+        PLOG("pose: hold: the %s arm holds the board: %u bones, arm %.0f deg out", h.side ? "right" : "left", f.n, g_s.arm_out);
+}
+
 void tick(const TickIn& in) {
     if (in.report && g_s.report_req.exchange(false)) {
         skel::Pose p;
@@ -2232,12 +2328,22 @@ void tick(const TickIn& in) {
     } else if (en && g_s.prewarm && in.model && in.rt && !in.skating && !transition::busy()) {
         prewarm_tick(in);  // 2026-12-09 transition: idle, no transition window open
     }
+    if (need) g_hold.arm = g_hold.fingers = 0, g_hold.on = false;  // the hook is Skate's
+    else if (!g_s.end_until && (g_hold.want.side >= 0 || g_hold.on)) hold_tick(in);
     stats_tick();
 }
 
+void set_hold(const Hold& h) { g_hold.want = h; }
 void set_publish(bool on) { g_s.publish.store(on); }
 bool publish() { return g_s.publish.load(); }
 void end_softly() { g_s.end_soft = true; }
+void start_moving(float x, float y, float z) {
+    const bool fits = std::isfinite(x + y + z) && std::hypot(x, y) < 9.0f;
+    g_s.start.speed[0] = fits ? x : 0.0f, g_s.start.speed[1] = fits ? y : 0.0f, g_s.start.speed[2] = 0.0f;
+}
+void start_drift(float out[3]) {
+    for (int k = 0; k < 3; ++k) out[k] = g_s.start.on ? g_s.start.drift[k] : 0.0f;
+}
 
 void perf(Perf& o) {
     o.ticks = g_s.n_tick;

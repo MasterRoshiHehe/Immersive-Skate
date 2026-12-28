@@ -57,6 +57,27 @@ int main() {
     auto p = skate;
     s.apply(10, 350, order, p, ok, at(-1000, 58, 4, 0));
     CK(!s.on && dist(p[3], skate[3]) == 0);
+    // running at 3 m/s when it starts: the first frames go on at that speed, the end is Skate's place
+    s = {};
+    s.speed[0] = 3.0f;
+    s.begin(0, order, parent, game, ok, ent0);
+    float x0 = 0, x1 = 0;
+    for (uint64_t t = 0; t <= 360; t += 10) {
+        auto q = game;
+        s.apply(t, 350, order, q, ok, ent0);
+        const float x = under(ent0, q[0]).t[0];
+        if (t == 0) x0 = x;
+        if (t == 20) x1 = x;
+        CK(std::fabs(x - under(ent0, game[0]).t[0] - s.drift[0]) < 2e-3f);
+    }
+    std::printf("running start: %.1f m/s in the first frame, left at the end %.3f m\n", (x1 - x0) / 0.02f, s.drift[0]);
+    CK((x1 - x0) / 0.02f > 2.4f && s.drift[0] == 0.0f);
+    // far away before the start's first output near it = old; after it = she ran there
+    OldPlace o;
+    o.start();
+    CK(o.stale(5.7f, 4, 0, 1500) && !o.stale(0.1f, 4, 33, 1500) && !o.stale(4.1f, 4, 900, 1500));
+    o.start();
+    CK(!o.stale(9.0f, 4, 1600, 1500));
     // the old fall
     OldFall f;
     CK(!f.stale("WipeoutGround", 0, 1500));  // no start: a real fall

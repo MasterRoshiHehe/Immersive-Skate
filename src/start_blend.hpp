@@ -57,6 +57,8 @@ struct Start {
     std::vector<int> ancestor;  // the nearest posed bone above, -1 = none
     std::vector<uint8_t> have;
     std::vector<Xf> want, now_;
+    float speed[3] = {0, 0, 0};  // how she moved in Leonida, m/s: the start pose goes on that way and slows down
+    float drift[3] = {0, 0, 0};  // how far that moves the body now, world
 
     // `game` = Leonida's pose (model space) for the bones with ok[i], `parent` = every bone's parent, `ent` = the ped in the
     // world. order = parents first.
@@ -72,20 +74,27 @@ struct Start {
             from[i] = ancestor[i] >= 0 ? within(game[ancestor[i]], game[i]) : under(ent, game[i]);
         }
         t0 = now, on = true;
+        for (float& d : drift) d = 0.0f;
     }
     // Moves Skate's pose (model space, in place) back toward the start pose; does nothing once `ms` have passed.
     void apply(uint64_t now, uint32_t ms, const std::vector<int>& order, std::vector<Xf>& pose, const std::vector<uint8_t>& ok,
                const Xf& ent) {
+        for (float& d : drift) d = 0.0f;
         if (!on) return;
         if (now - t0 >= ms || pose.size() != from.size()) return void(on = false);
         const float x = static_cast<float>(now - t0) / static_cast<float>(ms), w = x * x * (3.0f - 2.0f * x);
+        const float ahead = static_cast<float>(ms) / 1000.0f * (x - x * x * 0.5f);
+        for (int k = 0; k < 3; ++k) drift[k] = speed[k] * ahead * (1.0f - w);
         want = pose, now_ = pose;
         for (int i : order) {
             if (!have[i] || !ok[i]) continue;
             const int a = ancestor[i];
             if (a >= 0 && !ok[a]) continue;
             const Xf to = a >= 0 ? within(want[a], want[i]) : want[i];
-            const Xf was = a >= 0 ? from[i] : within(ent, from[i]);
+            Xf start = from[i];
+            if (a < 0)
+                for (int k = 0; k < 3; ++k) start.t[k] += speed[k] * ahead;
+            const Xf was = a >= 0 ? start : within(ent, start);
             if (a < 0 && std::hypot(to.t[0] - was.t[0], to.t[1] - was.t[1], to.t[2] - was.t[2]) > kMaxMove) return void(on = false);
             Xf m;
             nlerp(was.q, to.q, w, m.q);
@@ -98,6 +107,17 @@ struct Start {
 
 // The runtime's first outputs after a start can still be the fall before it. True while the output is a wipeout and no
 // other state has come since the start (at most `ms`).
+// Outputs far from the start point are from before the start, until the first one near it: after that she has simply
+// moved on (running with the board she is 4 m away in a second).
+struct OldPlace {
+    bool arrived = false;
+    void start() { arrived = false; }
+    bool stale(float metres, float limit, uint64_t since_active, uint64_t ms) {
+        if (metres <= limit) arrived = true;
+        return !arrived && since_active < ms;
+    }
+};
+
 struct OldFall {
     bool fresh = true, said = false;  // said: logged this start
     void start() { fresh = said = false; }

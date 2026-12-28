@@ -44,7 +44,8 @@ void prewarm();
 // Leonida's own walking with the board in her hand (carry_core.hpp). carry: into the hand now, or flying there from where it is.
 // While carried, tick() gets no `out`; the first `out` (Skate has the board) takes it from the hand. set_offset moves
 // the drawn board off Skate's path (Leonida space). Tick only.
-void carry(bool fly);
+void carry(int hand, bool fly);  // hold::Side
+float palm_height(int hand);  // above her middle, m
 void set_offset(float x, float y, float z);
 bool where(vise::Vec3& at);  // the board entity's place; false: none, or put away
 

@@ -55,22 +55,26 @@ struct Skate {
     bool riding = false;    // on the board (rolling, in the air, on a rail)
     bool standing = false;  // on foot, board in hand
     bool apart = false;     // on foot, the board rolls or lies somewhere
+    bool down = false;      // the board has gone from her hand to the ground: she is getting on
 };
 
 // Skate starts her on foot with the board in hand; its own mount (Y) puts her on it.
 struct Mount {
-    static constexpr uint64_t kPressMs = 100, kRetryMs = 1000, kGiveUpMs = 4000;
+    static constexpr uint64_t kPressMs = 100, kAgainMs = 350, kRetryMs = 1000, kGiveUpMs = 4000;
     enum class Do { nothing, wait, press, done, failed };  // wait / press: the pad is ours
     bool on = false;
     uint64_t since = 0, pressed = 0;
-    void begin(uint64_t now) { *this = {true, now, 0}; }
+    int presses = 0;
+    void begin(uint64_t now) { *this = {true, now, 0, 0}; }
     void cancel() { *this = {}; }
     Do tick(const Skate& s, uint64_t now) {
         if (!on) return Do::nothing;
-        if (s.riding) return cancel(), Do::done;
+        if (s.riding) return on = false, Do::done;
         if (now - since >= kGiveUpMs) return cancel(), Do::failed;
         if (pressed && now - pressed < kPressMs) return Do::press;
-        if (s.standing && (!pressed || now - pressed >= kRetryMs)) return pressed = now ? now : 1, Do::press;
+        // Skate does not take a press in the first moments after it was started: again soon, until the board goes down
+        if (s.standing && (!pressed || now - pressed >= (s.down ? kRetryMs : kAgainMs)))
+            return ++presses, pressed = now ? now : 1, Do::press;
         return Do::wait;
     }
 };

@@ -304,6 +304,7 @@ struct State {
     std::map<std::pair<uint64_t, uint64_t>, Track> tracks;
     std::unordered_map<uint32_t, std::pair<uint64_t, uint64_t>> by_id;
     std::unordered_map<uint64_t, Dims> dims;
+    int dims_left = 0;  // first reads left this tick
     uint32_t next_id = 1;
     ULONGLONG next_scan = 0, next_log = 0;
     bool sent_nonzero = false;
@@ -581,9 +582,14 @@ void scan(const vise::NativeHandle& player, ULONGLONG now) {
     list(nh::GET_PED_NEARBY_PEDS, true, kKindPed);
 }
 
+// A first read costs about a millisecond and a start meets some twenty new models at once: a few per tick, the rest are
+// "not ok" until their turn (their entity gets its body then).
 const Dims& model_dims(uint64_t model) {
     State& s = S();
+    static const Dims later{};
+    if (s.dims_left <= 0 && !s.dims.count(model)) return later;
     auto [it, fresh] = s.dims.try_emplace(model);
+    if (fresh) --s.dims_left;
     if (fresh) {
         Out16 lo{}, hi{};
         vise::NativeCall c;
@@ -2486,6 +2492,7 @@ bool tick(const vise::NativeHandle& player, bool skating, HMODULE rt_mod, void* 
         s.next_scan = 0;
         DLOGI("on: gathering vehicles and peds around the player");
     }
+    s.dims_left = 3;
     LARGE_INTEGER t0, t1;
     QueryPerformanceCounter(&t0);
     // Update every tracked entity; detect the ones that stopped existing.

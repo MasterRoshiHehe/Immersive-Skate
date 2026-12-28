@@ -32,7 +32,8 @@ struct State {
     tr::ArenaScanner scanner;
     bool ready = false, seen = false;
     tr::SkillValue last{};
-    double clock = 0.0, next_poll = 0.0;
+    double clock = 0.0, next_poll = 0.0, next_record = 0.0;
+    bool lucia = false;
     int day = -1;
     Due told = Due::no;
 };
@@ -140,8 +141,15 @@ void tick(bool playable, bool on_board, float speed, float dt) {
     if (!playable) return;
 
     if (s.clock >= s.next_poll) {
-        s.ready = playing_lucia() && (s.scanner.poll(s.clock, 1u << kLucia, true, ops()) & (1u << kLucia)) != 0;
-        s.next_poll = s.clock + (s.ready ? 1.0 : 0.1);
+        s.next_poll = s.clock + 1.0;
+        s.lucia = playing_lucia();
+        s.day = s.lucia ? game_day() : -1;
+    }
+    if (!s.lucia) return;
+    if (s.clock >= s.next_record) {
+        // Checking the story memory may be slow (it is large): rarely once the record is found, and more rarely on foot.
+        s.ready = (s.scanner.poll(s.clock, 1u << kLucia, true, ops()) & (1u << kLucia)) != 0;
+        s.next_record = s.clock + (!s.ready ? 0.1 : on_board ? 10.0 : 30.0);
         tr::SkillValue now{};
         if (s.ready && s.scanner.read_skill(kLucia, tr::Skill::Cardio, now, ops())) {
             if (!s.seen)
@@ -155,7 +163,6 @@ void tick(bool playable, bool on_board, float speed, float dt) {
         } else {
             s.ready = false;
         }
-        if (s.ready) s.day = game_day();
     }
     if (!s.ready || s.day < 0) return;
 

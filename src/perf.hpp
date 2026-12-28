@@ -31,6 +31,7 @@ enum Sub : int {
     kView,       // collision debug view (projection)
     kBake,
     kMenu,       // menu / chords / ui
+    kCardio,     // training record
     kCount
 };
 
@@ -51,7 +52,8 @@ struct Scope {
 
 // Once per tick, at its start: GET_FRAME_TIME and the QPC interval since the last tick start (seconds).
 void tick_begin(float frame_time, float wall_dt);
-// Once per tick, at its end: the whole tick's cost is measured from tick_begin.
+// Once per tick, at its end: the whole tick's cost is measured from tick_begin. A tick over 12 ms is logged with where
+// the time went (at most one line per 10 s, with the count since the last line), profile on or off.
 void tick_end();
 
 // 2026-12-09 transition (transition.cpp): this tick's section times in ms (valid after tick_end until the next

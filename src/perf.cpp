@@ -18,7 +18,7 @@ namespace perf {
 namespace {
 
 constexpr const char* kNames[kCount] = {"step", "sample", "walls", "fine",  "rails", "dynamic", "push", "pose",
-                                        "board", "audio", "legend", "suppress", "view", "bake", "menu/ui"};
+                                        "board", "audio", "legend", "suppress", "view", "bake", "menu/ui", "cardio"};
 
 struct Acc {
     int64_t sum = 0, max = 0;
@@ -86,6 +86,27 @@ void tick_end() {
         g.sub[i].sum += g.tick_sub[i];
         g.sub[i].max = std::max(g.sub[i].max, g.tick_sub[i]);
     }
+    static uint32_t slow = 0;
+    static ULONGLONG next_slow = 0;
+    const double ms = 1000.0 / g.freq;
+    if (static_cast<double>(d) * ms < 12.0) return;
+    ++slow;
+    const ULONGLONG t = GetTickCount64();
+    if (t < next_slow || !g.host) return;
+    next_slow = t + 10000;
+    char b[64];
+    std::snprintf(b, sizeof(b), "[skate] slow tick: %.1f ms (%u so far):", static_cast<double>(d) * ms, slow);
+    std::string line = b;
+    int64_t rest = d;
+    for (int i = 0; i < kCount; ++i) {
+        rest -= g.tick_sub[i];
+        const double v = static_cast<double>(g.tick_sub[i]) * ms;
+        if (v < 0.3) continue;
+        std::snprintf(b, sizeof(b), " %s %.1f", kNames[i], v);
+        line += b;
+    }
+    std::snprintf(b, sizeof(b), " | not in a section %.1f", static_cast<double>(rest) * ms);
+    vise::Host(g.host).log(VISE_LOG_INFO, line + b);
 }
 
 // 2026-12-09 transition

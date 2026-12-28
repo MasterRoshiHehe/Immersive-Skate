@@ -107,8 +107,8 @@ int wmain(int, wchar_t** argv) {
     day = 7;
     ride(90);
     CK(same_but(3));  // full level: never past the record's limit, level untouched
-    rec[1]->cardio = {2, 0, 0};  // the game raises the level itself
-    ride(3);
+    rec[1]->cardio = {2, 0, 0};  // the game raises the level itself; the record is read every 10 s
+    ride(12);
     CK(rec[1]->cardio.level == 2 && rec[1]->cardio.sessions == 1);
     *reinterpret_cast<char**>(image + tr::kArenaBaseRva) = nullptr;  // story memory gone (loading)
     day = 8;

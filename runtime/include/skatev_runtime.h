@@ -410,6 +410,10 @@ using SvSetDifficultyFn = std::uint32_t(__cdecl*)(void*, std::uint32_t);
 // would take the deck past 60 m/s; the outcome is in the runtime log. Returns 1 when queued (0: null, non-finite or > 50 m/s).
 // Export: sv_add_velocity (resolve by name).
 using SvAddVelocityFn = std::uint32_t(__cdecl*)(void*, const SvVec3*, std::uint32_t);
+// sv_set_ride_weather(grip, acceleration): optional export (vise-skate chain41; ABI stays 8). grip 0.2..1 = share of the
+// wheels' hold on the ground, acceleration -4..1 m/s2 along the way the board rolls. 1, 0 = Skate's own. Returns 1 when set.
+// Export: sv_set_ride_weather (resolve by name).
+using SvSetRideWeatherFn = std::uint32_t(__cdecl*)(float, float);
 
 // sv_get_collision_shapes(rt, out, capacity): optional export (GTA VI port,
 // 2026-12-09, debug view; ABI stays 8; read-only). The board's and the

@@ -85,6 +85,7 @@
 #include "view_core.hpp"
 #include "effort_core.hpp"
 #include "ground_core.hpp"
+#include "weather_core.hpp"
 #include "skater_setup.hpp"
 #include "floor_gaps.hpp"
 #include "start_blend.hpp"
@@ -150,7 +151,7 @@
 
 namespace {
 
-constexpr const char* kVersion = "0.15.1-chain40";  // 0.15.1 (2026-12-19): board deck collision on by default while skating (deck_coll_skating=1; toggle stays in the ini and controls). // 0.15.0 (2026-12-19): instant replay, free-flight park editing, ride tuning (PR #3, geneticd), keybind conflict fixes, Skate 3 park pieces generated at setup from your own Skate 3 copy (8 pieces). // 0.14.0 (2026-12-14): X jump boost without a grab, 30 s air-time backstop (no 5 s reset), boosts in the air and on rails (60 m/s cap), Speed / Jump boost rows in Settings, fall guard ignores falls with ground below, bridge sites (drawbridges always world collision, remembered pose), long bridge leaves keep the rider; needs bridges.tsv from the setup's world data. // 0.13.1 (2026-12-14): skate menu drawn only while LB is held and remembers its page, bowl coping edge fix, audio survives a pause. // 0.13.0 (2026-12-11): hybrid collision default (live map + world-cache tiles), props cover, forgiving falls, jump boost 25, new LB key list, bridge fixes. // 0.12.1 (2026-12-11): board deck collision off by default while skating. // 0.12.0 (2026-12-11): wipeout modes (normal / forgiving / off), floor pushes at once + 3 s throttle, phone blocked on LB, movers, VISE 0.4.0 hot-reload paths. // 0.11.0 (2026-12-10): gun mode, NPC body-part contact + rumble, collision rows, prop shape decoder fix. // 0.10.1 (2026-12-10): body collision auto, LB card latch, board back on the rack archetype, first stable release. // 0.10.0 (2026-12-09 overnight): vehicle-only ragdoll, hold-LB quick menu + boosts, anim-review bone-count fix + placement modes, rail editor (object rails), ramps, edges pass 2 (off), gameplay-cam sync (PORT.md sections 37-43). // 0.9.1 (2026-12-09): board-in-hand lifecycle start / put-away, bail remount fix, transition costs (PORT.md section 35). // 0.9.0 (2026-12-09): hit reactions (reactions.cpp) + bail handoff to Leonida ragdoll (PORT.md section 32). // 0.8.8 (2026-12-09): garment re-anchoring per limb, cloth diag, prop hide (PORT.md section 29). // 2026-12-09: phone blocked while skating + 2 s after (d-pad up). // 0.8.7 (2026-12-09): lip rails not carved under (bowl lip bumps; PORT.md 28b). // 0.8.6 (2026-12-08): hide park rails (rails editor; PORT.md section 28). // 0.8.5 (2026-12-08): bake cleanup, collision view rework + layer toggles (PORT.md section 27).  // 0.8.4 (2026-12-08): bake\prebake\ cells from the decoded .zbn collision (PORT.md section 26). // 0.8.2 (2026-12-08): rail clearance, radio bake rows, custom rails (PORT.md section 24)
+constexpr const char* kVersion = "0.15.1-chain41";  // 0.15.1 (2026-12-19): board deck collision on by default while skating (deck_coll_skating=1; toggle stays in the ini and controls). // 0.15.0 (2026-12-19): instant replay, free-flight park editing, ride tuning (PR #3, geneticd), keybind conflict fixes, Skate 3 park pieces generated at setup from your own Skate 3 copy (8 pieces). // 0.14.0 (2026-12-14): X jump boost without a grab, 30 s air-time backstop (no 5 s reset), boosts in the air and on rails (60 m/s cap), Speed / Jump boost rows in Settings, fall guard ignores falls with ground below, bridge sites (drawbridges always world collision, remembered pose), long bridge leaves keep the rider; needs bridges.tsv from the setup's world data. // 0.13.1 (2026-12-14): skate menu drawn only while LB is held and remembers its page, bowl coping edge fix, audio survives a pause. // 0.13.0 (2026-12-11): hybrid collision default (live map + world-cache tiles), props cover, forgiving falls, jump boost 25, new LB key list, bridge fixes. // 0.12.1 (2026-12-11): board deck collision off by default while skating. // 0.12.0 (2026-12-11): wipeout modes (normal / forgiving / off), floor pushes at once + 3 s throttle, phone blocked on LB, movers, VISE 0.4.0 hot-reload paths. // 0.11.0 (2026-12-10): gun mode, NPC body-part contact + rumble, collision rows, prop shape decoder fix. // 0.10.1 (2026-12-10): body collision auto, LB card latch, board back on the rack archetype, first stable release. // 0.10.0 (2026-12-09 overnight): vehicle-only ragdoll, hold-LB quick menu + boosts, anim-review bone-count fix + placement modes, rail editor (object rails), ramps, edges pass 2 (off), gameplay-cam sync (PORT.md sections 37-43). // 0.9.1 (2026-12-09): board-in-hand lifecycle start / put-away, bail remount fix, transition costs (PORT.md section 35). // 0.9.0 (2026-12-09): hit reactions (reactions.cpp) + bail handoff to Leonida ragdoll (PORT.md section 32). // 0.8.8 (2026-12-09): garment re-anchoring per limb, cloth diag, prop hide (PORT.md section 29). // 2026-12-09: phone blocked while skating + 2 s after (d-pad up). // 0.8.7 (2026-12-09): lip rails not carved under (bowl lip bumps; PORT.md 28b). // 0.8.6 (2026-12-08): hide park rails (rails editor; PORT.md section 28). // 0.8.5 (2026-12-08): bake cleanup, collision view rework + layer toggles (PORT.md section 27).  // 0.8.4 (2026-12-08): bake\prebake\ cells from the decoded .zbn collision (PORT.md section 26). // 0.8.2 (2026-12-08): rail clearance, radio bake rows, custom rails (PORT.md section 24)
 constexpr float kPi = 3.14159265358979f;
 constexpr float kDegToRad = kPi / 180.0f;
 constexpr float kRadToDeg = 180.0f / kPi;
@@ -3056,6 +3057,69 @@ void log_skate_own(St& b, const char* why, const Verdict* vd, ULONGLONG now) {
          later ? "; a vehicle impact later in this wipeout still hands off" : "", mode_name(b.cfg.mode));
 }
 
+// ---- water: the game's own surface (sea, canals, pools; waves count), not wet ground or puddles ----
+constexpr float kWaterM = 0.1f;  // this deep over the wheels
+// GET_WATER_HEIGHT (v3, ptr f32 -> b) looks down from the point and is true where water stands above the ground there;
+// TEST_VERTICAL_PROBE_AGAINST_ALL_WATER (v3, i32 flags, ptr f32 -> 0 nothing, 1 water, 2 ground) also knows water that has a shape
+// of its own. Far under a surface with map between (a tunnel, a cellar) is not in the water.
+bool in_water(const vise::NativeHandle& ped, float x, float y, float low, float& surface) {
+    static const bool on = ini_num(g->ini_path, "water", 1) != 0;
+    if (!on || !std::isfinite(x + y + low)) return false;
+    const auto over = [&](float h) {
+        if (!std::isfinite(h) || !(h > low + kWaterM) || h > low + 200) return false;
+        fall::Vel n{};
+        if (h > low + 0.5f && line(ped, {x, y, low + 0.2f}, {x, y, h}, 1, nullptr, n)) return false;
+        return surface = h, true;
+    };
+    Out16 h{};
+    vise::NativeCall a, b;
+    a.push_vec3({x, y, low + 0.3f});
+    a.push_u64(reinterpret_cast<uint64_t>(&h));
+    if (nat(0xD77EC09603574DC0ull, a, "GET_WATER_HEIGHT") && a.return_bool(0) && over(h.v[0])) return true;
+    h = {};
+    b.push_vec3({x, y, low + 1.2f});
+    b.push_i32(1);
+    b.push_u64(reinterpret_cast<uint64_t>(&h));
+    return nat(0xE1CEBD1DD4CBAE05ull, b, "TEST_VERTICAL_PROBE_AGAINST_ALL_WATER") && b.return_i32(0) == 1 && over(h.v[0]);
+}
+
+// She or the board touches water: the ride ends in this tick whatever Skate is doing, Leonida's ragdoll takes her in with her
+// speed, and Leonida's swimming follows. The board goes on alone and can be pulled back as after any fall.
+bool splash(const SvOutput& o, const vise::NativeHandle& ped, ULONGLONG now) {
+    St& b = B();
+    const SvVec3 p = o.skater_position, q = o.board_position;
+    float surface = NAN;
+    const bool her = in_water(ped, p.x, p.y, p.z, surface);
+    if (!her && !(std::hypot(q.x - p.x, q.y - p.y) < 3.0f && in_water(ped, q.x, q.y, q.z, surface))) return false;
+    SvVec3 v = fin(o.velocity) ? o.velocity : SvVec3{0, 0, 0};
+    if (fin(b.prev_v) && now - b.prev_t < 250 && len(b.prev_v) > len(v)) v = b.prev_v;
+    if (const float l = len(v); l > b.cfg.max_speed) v = {v.x * b.cfg.max_speed / l, v.y * b.cfg.max_speed / l, v.z * b.cfg.max_speed / l};
+    const bool rolls = walk::board_stays() && b.cfg.remount;
+    if (b.phase != Phase::idle) end("into the water", false);
+    ++b.count;
+    LOGI("bail #%u: %s in the water, surface %.2f, she at (%.2f, %.2f, %.2f), the board at %.2f, state '%s': GTA has her, (%.1f, %.1f, %.1f) m/s",
+         b.count, her ? "she is" : "the board is", surface, p.x, p.y, p.z, q.z, o.state_utf8, v.x, v.y, v.z);
+    stop_skating("in the water", false, rolls);
+    if (rolls) walk::board_rolls_on(o);
+    b.ped = ped;
+    b.vel = {v.x, v.y, v.z};
+    b.spin = {};
+    b.carried = false;
+    b.t0 = now;
+    b.still_since = b.rag_end = 0;
+    b.next_log = now + 1000;
+    b.ragdolled = b.missing_logged = b.raised = false;
+    b.last_wait.clear();
+    b.hp = 0;  // water costs nothing
+    b.ep = false;
+    b.req_ret = false;
+    react::request_ragdoll(ped, b.cfg.type, 1200, 1200, b.req_ret);
+    react::set_velocity(ped, b.vel);
+    b.readback_in = 2;
+    b.phase = Phase::ragdoll;
+    return true;
+}
+
 // In skate_tick while ACTIVE (after the stale check and the marker step, before the ped is placed). True = the
 // handoff started (skating was stopped; the caller returns).
 bool check(const SvOutput& o, const vise::NativeHandle& ped, ULONGLONG now, bool y) {
@@ -3388,7 +3452,8 @@ void tick() {
         const ULONGLONG since_rag = b.rag_end ? now - b.rag_end : 0;
         const bool up_stuck = up && b.rag_end && since_rag > static_cast<ULONGLONG>(b.cfg.getup_max_ms);
         const bool settled =
-            el >= static_cast<ULONGLONG>(b.cfg.min_ms) && !rag && b.rag_end && (!up || up_stuck) && on_foot;
+            el >= static_cast<ULONGLONG>(b.cfg.min_ms) && !rag && b.rag_end &&
+            (((!up || up_stuck) && on_foot) || ent_bool(0xED6A4B3D621CD89Cull, ped, "IS_PED_SWIMMING"));
         (void)near_ground;  // logged only: the spot choice below uses the feet height
         if (now >= b.next_log) {
             b.next_log = now + 1000;
@@ -3817,6 +3882,75 @@ void ground_tick(const SvPad& pad, float dt, ULONGLONG now) {
     if (!guarded(f)) runtime_fault("sv_add_velocity");
 }
 
+// Wet roads and wind (weather_core.hpp): less hold and a little drag on wet ground, wind that pushes back or helps. Both are the
+// game's own numbers, read only; under a roof (a line straight up to the map) it is dry and calm. ini wet_ground, wind.
+namespace wx {
+using SetFn = SvSetRideWeatherFn;
+constexpr uint64_t kWindSpeed = 0xFBEEAF5B004818B1ull;  // GET_WIND_SPEED -> f32
+
+bool read(uintptr_t at, void* to, size_t n) {
+    SIZE_T got = 0;
+    return at >= 0x10000u && ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void*>(at), to, n, &got) && got == n;
+}
+
+void tick(float dt, ULONGLONG now) {
+    static const SetFn set = reinterpret_cast<SetFn>(GetProcAddress(g->run.mod, "sv_set_ride_weather"));
+    static weather::Ride ride = [] {
+        weather::Ride r;
+        r.wet_by = static_cast<float>(std::clamp(ini_num(g->ini_path, "wet_ground", 1), 0.0, 2.0));
+        r.wind_by = static_cast<float>(std::clamp(ini_num(g->ini_path, "wind", 1), 0.0, 2.0));
+        return r;
+    }();
+    static weather::In in;
+    static ULONGLONG next = 0, next_log = 0;
+    static float grip = 1, pull = 0, game_wind = 0;
+    static bool wet_off = false, wind_off = false, told = false;
+    static int odd = 0;
+    if (!told) {
+        told = true;
+        if (!set) LOGW("weather: off, this SkateVRuntime.dll has no sv_set_ride_weather");
+        else LOGI("weather: wet ground x%.2f, wind x%.2f", ride.wet_by, ride.wind_by);
+    }
+    if (!set || (ride.wet_by <= 0 && ride.wind_by <= 0)) return;
+    const uint32_t ss = g->life_have ? g->life.skate_state : 0;
+    const bool down = ss >= 100u && ss <= 102u && !g->stale_now, air = ss == 200u || ss == 201u;
+    if (now >= next) {
+        next = now + 250;
+        const uintptr_t image = board::game_image();
+        if (!wet_off && !weather::read_wet(read, image, in.wet)) in.wet = 0, wet_off = true, LOGW("weather: the wetness of the roads can't be read: off");
+        if (!wind_off) {
+            vise::NativeCall c;
+            if (!weather::read_wind(read, image, in.air) || !nat(kWindSpeed, c, "GET_WIND_SPEED")) odd = 20;
+            else game_wind = c.return_f32(0), odd = weather::agrees(in.air, game_wind) ? 0 : odd + 1;
+            if (odd) in.air = {};
+            if (odd >= 20) wind_off = true, LOGW("weather: the way the wind blows can't be read (GET_WIND_SPEED %.1f m/s): wind off", game_wind);
+        }
+        if (in.wet > 0 || weather::length(in.air) > weather::kCalm) {
+            const SvVec3 p = g->out.board_position;
+            fall::Vel normal{};
+            in.roof = bail::line(player_ped(), {p.x, p.y, p.z + .6f}, {p.x, p.y, p.z + 60}, 1, nullptr, normal);
+        } else {
+            in.roof = false;
+        }
+    }
+    in.vx = g->out.velocity.x, in.vy = g->out.velocity.y;
+    ride.tick(in, dt);
+    const float want_grip = down || air ? ride.grip : 1, want_pull = down ? ride.pull : 0;
+    const auto moved = [](float a, float b, float rest) { return a != b && (a == rest || std::fabs(a - b) > .01f); };
+    if (moved(want_grip, grip, 1) || moved(want_pull, pull, 0)) {
+        uint32_t ok = 0;
+        auto f = [&] { ok = set(want_grip, want_pull); };
+        if (!guarded(f)) return runtime_fault("sv_set_ride_weather");
+        if (ok) grip = want_grip, pull = want_pull;
+    }
+    if (now >= next_log && down && (grip != 1 || pull != 0 || in.roof)) {
+        next_log = now + 10000;
+        LOGI("weather: road %.0f%% wet, wind %.1f m/s (%.1f, %.1f)%s: grip %.2f, %+.2f m/s2 at %.1f m/s", in.wet * 100.0f, game_wind, in.air.x, in.air.y,
+             in.roof ? ", under a roof" : "", grip, pull, std::hypot(in.vx, in.vy));
+    }
+}
+}  // namespace wx
+
 void skate_tick(const SvPad& pad, float dt) {
     Runtime& r = g->run;
     if (g->skate == SkateState::off) {
@@ -3960,7 +4094,7 @@ void skate_tick(const SvPad& pad, float dt) {
     }
     rideprefs::apply(r,g->skate == SkateState::activating);
     skaters::push(r, g->skate == SkateState::activating);
-    if (g->skate == SkateState::active) cardio_speed_tick(pad, now), ground_tick(pad, dt, now);
+    if (g->skate == SkateState::active) cardio_speed_tick(pad, now), ground_tick(pad, dt, now), wx::tick(dt, now);
     if (g->skate == SkateState::activating) {
         g->skate = SkateState::active;
         g->active_since = now;
@@ -4024,6 +4158,7 @@ void skate_tick(const SvPad& pad, float dt) {
             sample_begin("teleport (marker return?)", &c, ms.probe_z);
         }
     }
+    if (bail::splash(o, ped, now)) return;
     if (bail::check(o, ped, now, (pad.buttons & kXY) != 0)) return;  // 2026-12-09 bail handoff: Wipeout -> Leonida ragdoll (skating stopped)
     if (std::isfinite(p.x + p.y + p.z)) {
         // SK8V (no pose hook): GTA ped forward is opposite Skate's skater heading; degrees -> radians.
@@ -6838,6 +6973,8 @@ void tick(const In& in, uint32_t& r, SvPad& run_pad, ULONGLONG now) {
     Do what = s.keys.tick(k, s.where, now);
     float feet = 0, ground = 0;
     if (pressed && in_air(ped, feet, ground)) what = Do::ride, s.keys.y_since = 0;  // no car or door up there: at once
+    if (float h = NAN; what == Do::ride && (ent_bool(0xED6A4B3D621CD89Cull, ped, "IS_PED_SWIMMING") || bail::in_water(ped, me.x, me.y, me.z - g->cfg.ped_z_offset, h)))
+        what = Do::nothing, LOGI("walk: not onto the board in the water");
     const bool still = !(react::speed(ped) > 0.7f);
     switch (what) {
     case Do::nothing: break;
@@ -6934,6 +7071,7 @@ void void_net_tick() {
     const bool lost = have && now >= quiet && at.z < safe.z - 1.0f && std::hypot(at.x - safe.x, at.y - safe.y) < 80.0f &&
                       react::velocity(ped).z < -2.0f && !ent_bool(0xED6A4B3D621CD89Cull, ped, "IS_PED_SWIMMING") &&
                       (at.z < -25.0f || ground_probe(at.x, at.y, safe.z + 3.0f, z, nullptr) || ground_probe(at.x, at.y, safe.z + 80.0f, z, nullptr));
+    if (float h = NAN; lost && bail::in_water(ped, at.x, at.y, at.z, h)) return void(since = 0);  // sinking, not yet swimming
     if (!lost) return void(since = 0);
     if (!since) since = now;
     if (now - since < 180) return;

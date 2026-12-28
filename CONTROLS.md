@@ -168,6 +168,18 @@ It also has Skate's own sound for each of them. Placed ramps, cars and rails rol
 Skate app > **Settings** > **Grass and dirt**: no effect, Light, Normal, Strong. ini, each 1 = normal, 0 = off: `ground_rough`,
 `ground_loose`, `ground_grass`, `ground_sand`, `ground_shake` (the view trembles by a pixel or two); `ground_surfaces=0` = one sound for everything, as before.
 
+### water
+
+The moment she or the board touches the sea, a canal or a pool, the ride ends: Leonida's ragdoll takes her in, then she swims. The
+board goes on without her; pull it back as after any fall. Puddles do not count. ini: `water=0` turns it off.
+
+### wet roads and wind
+
+On wet roads the wheels hold less: wider turns, longer powerslides, and the board loses a little speed while it rolls. It
+follows how wet the game's roads are, so it stays after the rain and goes as they dry; under a roof it is dry.
+Riding into a strong wind slows her, wind from behind helps a little. A light wind (below 5 m/s) does nothing.
+ini: `wet_ground` and `wind`, 1 = normal, 0 = off, up to 2.
+
 ### pushing, stamina and sweat
 
 Pushing uses Leonida's stamina: a calm push costs about 1 %, hammering the button twice that, a trick about 1 % (manuals,

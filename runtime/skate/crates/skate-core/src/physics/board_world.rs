@@ -462,8 +462,8 @@ impl BoardWorld {
                         position_on_b: pair.b,
                         normal: manifold.normal,
                         restitution: material.restitution,
-                        static_friction: material.static_friction,
-                        dynamic_friction: material.dynamic_friction,
+                        static_friction: crate::riding::weather::friction(material.static_friction),
+                        dynamic_friction: crate::riding::weather::friction(material.dynamic_friction),
                         tag: entry.tag,
                     };
                     let Some(slot) = self.buffer.allocate(&mut publish) else {

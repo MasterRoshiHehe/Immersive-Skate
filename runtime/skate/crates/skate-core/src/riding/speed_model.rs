@@ -146,6 +146,7 @@ pub fn update(
             .evaluate(input.surface_speed)
             .mul_add(dt, -target);
     }
+    target = super::weather::roll(target, dt);
     state.target_speed = if target >= 0.0 { target } else { 0.0 };
     let mut error = clamp(state.target_speed - speed, -bound, bound);
     if settings.override_enabled

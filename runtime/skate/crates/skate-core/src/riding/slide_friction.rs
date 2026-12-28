@@ -43,5 +43,5 @@ pub fn calculate(s: &SlideFrictionSettings, i: &SlideFrictionInput) -> [f32; 8] 
     for n in 0..4 {
         output[n] = (i.side_axis[n] * side_speed) * scalar;
     }
-    output
+    super::weather::hold(output)
 }

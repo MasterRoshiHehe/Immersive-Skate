@@ -16,6 +16,7 @@ pub mod speed_wobble;
 pub mod steering;
 pub mod straighten;
 mod vector;
+pub mod weather;
 pub mod push_behaviors;
 pub mod ground_contact_response;
 pub mod collision_response;

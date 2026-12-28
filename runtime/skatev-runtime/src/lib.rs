@@ -2205,3 +2205,10 @@ pub extern "C" fn sv_set_grind_assist(level:u32)->u32 {
 pub extern "C" fn sv_set_ride_tuning(gravity:u32,flip:u32)->u32 {
     skate_host::ride_tuning::set(gravity,flip) as u32
 }
+
+/// Single active ride. Wet ground and wind: `grip` 0.2..=1 of the wheels' sideways hold, `acceleration` -4..=1 m/s2 along the way
+/// she rolls (wheels down only). 1, 0 = the original ride. Returns 1 when taken.
+#[unsafe(no_mangle)]
+pub extern "C" fn sv_set_ride_weather(grip: f32, acceleration: f32) -> u32 {
+    skate_core::riding::weather::set(grip, acceleration) as u32
+}

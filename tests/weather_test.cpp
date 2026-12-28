@@ -1,0 +1,92 @@
+// Wet ground and wind (src/weather_core.hpp): the game's numbers -> grip and pull.
+#include "../src/weather_core.hpp"
+#include <cstdio>
+#include <cstring>
+#include <map>
+using namespace weather;
+static int bad = 0;
+#define CK(...) do { if (!(__VA_ARGS__)) { ++bad; std::printf("FAIL %d: %s\n", __LINE__, #__VA_ARGS__); } } while (0)
+
+static std::map<uintptr_t, uint32_t> mem;  // 4 bytes each
+static bool rd(uintptr_t at, void* to, size_t n) {
+    for (size_t i = 0; i < n; i += 4) {
+        const auto it = mem.find(at + i);
+        if (it == mem.end()) return false;
+        std::memcpy(static_cast<char*>(to) + i, &it->second, 4);
+    }
+    return true;
+}
+static void put(uintptr_t at, float v) { std::memcpy(&mem[at], &v, 4); }
+static void put4(uintptr_t at, float x, float y, float z) { put(at, x), put(at + 4, y), put(at + 8, z), put(at + 12, 0); }
+static Ride after(In in, float s = 3, float wet_by = 1, float wind_by = 1) {
+    Ride r;
+    r.wet_by = wet_by, r.wind_by = wind_by;
+    for (float t = 0; t < s; t += 1 / 60.f) r.tick(in, 1 / 60.f);
+    return r;
+}
+
+int main() {
+    constexpr uintptr_t image = 0x140000000, object = 0x20000000;
+    float w = 9;
+    Air a;
+    CK(!read_wet(rd, 0, w) && !read_wet(rd, image, w) && !read_wind(rd, image, a));
+    put(image + kRoadWet, .7f);
+    CK(read_wet(rd, image, w) && w == .7f);
+    put(image + kRoadWet, 40), w = 9;
+    CK(!read_wet(rd, image, w) && w == 9);
+    put(image + kRoadWet, NAN);
+    CK(!read_wet(rd, image, w));
+    mem[image + kWindFixed] = 0, mem[image + kWindObject] = 0, mem[image + kWindObject + 4] = 0;
+    CK(!read_wind(rd, image, a));
+    mem[image + kWindObject] = static_cast<uint32_t>(object);
+    put4(object + kWindMain, 3, 4, 0), put4(object + kWindGust, 1, 0, 0);
+    CK(read_wind(rd, image, a) && a.x == 4 && a.y == 4 && a.z == 0);
+    CK(agrees(a, 5.66f) && !agrees(a, 12) && !agrees(a, NAN));
+    mem[image + kWindFixed] = 0x80, put4(image + kWindSet, 0, 1, 0), put(image + kWindSetBy, 14);
+    CK(read_wind(rd, image, a) && a.x == 0 && a.y == 14);
+
+    // Dry and calm: exactly nothing, whatever way and speed.
+    for (float v = 0; v < 15; v += .5f)
+        for (float t = 0; t < 6.3f; t += .3f) {
+            In in;
+            in.vx = v, in.air = {4.9f * std::cos(t), 4.9f * std::sin(t), 0}, in.wet = .04f;
+            const Ride r = after(in, .5f);
+            CK(r.grip == 1 && r.pull == 0);
+        }
+    In storm;
+    storm.vx = 8, storm.air = {-15, 0, 0};
+    CK(std::fabs(after(storm).pull + .78f) < .01f);
+    storm.air = {15, 0, 0};
+    const float behind = after(storm).pull;
+    CK(behind > .01f && behind < .1f);
+    storm.vx = 3;
+    CK(after(storm).pull > .25f && after(storm).pull <= .4f);
+    storm.vx = 0;
+    CK(after(storm).pull == 0);
+    storm.vx = 8, storm.air = {0, 18, 0};
+    CK(after(storm).pull == 0);
+    storm.air = {-60, 0, 0};
+    CK(after(storm).pull == -1.5f && after(storm, 3, 1, 0).pull == 0);
+    storm.roof = true, storm.wet = 1;
+    CK(after(storm).pull == 0 && after(storm).grip == 1);
+    // Harder against stronger wind, never forward by a headwind.
+    float before = 0;
+    for (float s = 5; s < 30; ++s) {
+        const Air head{-s, 0, 0};
+        const float p = push(head, 8, 0);
+        CK(p <= before);
+        before = p;
+    }
+    In rain;
+    rain.vx = 8, rain.wet = 1;
+    CK(std::fabs(after(rain).grip - .55f) < 1e-4f && std::fabs(after(rain).pull + .25f) < 1e-4f);
+    CK(after(rain, 3, 0).grip == 1 && after(rain, 3, 0).pull == 0 && after(rain, 3, 9).grip == .3f);
+    CK(after(rain, .5f).grip > .7f);  // eased in
+    // Out of the rain, into a garage: dry again, exactly.
+    Ride r = after(rain);
+    rain.roof = true;
+    for (int i = 0; i < 90; ++i) r.tick(rain, 1 / 60.f);
+    CK(r.grip == 1 && r.pull == 0);
+    std::printf(bad ? "%d bad\n" : "weather ok\n", bad);
+    return bad != 0;
+}

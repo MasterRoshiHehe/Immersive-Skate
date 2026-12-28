@@ -144,6 +144,54 @@ int main() {
         }
         CK(was == 0 && heard(NAN, 0, 0, 0).left == 0 && heard(1, 1, 1, NAN).right == 0);
     }
+    {  // LT is Leonida's: no drop, no fetch; while it is held Triangle and RT are too, and one still down afterwards is no press
+        Buttons b;
+        Target t;
+        uint64_t now = 1000;
+        auto step = [&](bool y, uint8_t lt, uint8_t rt, Where w, bool full = false) {
+            Keys k;
+            now += 16;
+            k.y = y, k.lt = lt, k.rt = rt, k.lt_ours = false, k.triggers = !full, k.busy = t.tick(lt, now);
+            return b.tick(k, w, now);
+        };
+        step(false, 0, 0, Where::hand);
+        for (int i = 0; i < 30; ++i) CK(step(i > 5 && i < 9, 255, i > 12 ? 255 : 0, Where::hand) == Do::nothing && t.on);
+        for (int i = 0; i < 40; ++i) CK(step(false, 0, 255, Where::hand) == Do::nothing);
+        CK(!t.on);
+        step(false, 0, 0, Where::hand);
+        CK(step(false, 0, 255, Where::hand) == Do::toss);
+        step(false, 0, 0, Where::loose);
+        CK(step(false, 0, 255, Where::loose) == Do::fetch);
+        step(true, 0, 0, Where::hand);
+        CK(step(false, 0, 0, Where::hand) == Do::ride);
+        CK(step(false, 25, 0, Where::hand) == Do::nothing && !t.on);
+        step(false, 40, 0, Where::hand), step(false, 25, 0, Where::hand);
+        CK(t.held); step(false, 10, 0, Where::hand);
+        CK(!t.held && t.on);
+        for (int i = 0; i < 30; ++i) step(false, 0, 0, Where::left);
+        for (int i = 0; i < 9; ++i) CK(step(false, 0, 255, Where::hand, true) == Do::nothing);
+        CK(step(false, 0, 255, Where::hand) == Do::nothing);  // still down when the can is gone: no throw
+    }
+    {  // the other way: LT + Square throws unless she targets someone, RT is Leonida's in her hand and gets the board back from the ground
+        Buttons b;
+        Keys k;
+        k.lt_ours = false, k.x_throws = true;
+        uint64_t now = 1000;
+        b.tick(k, Where::hand, now);
+        k.x = true;
+        CK(b.tick(k, Where::hand, now += 16) == Do::nothing);  // no LT: her jump
+        k.x = false, b.tick(k, Where::hand, now += 16);
+        k.lt = 255, k.busy = true, k.x = true;
+        CK(b.tick(k, Where::hand, now += 16) == Do::nothing);  // someone targeted
+        k.free_target = true;
+        CK(b.tick(k, Where::hand, now += 16) == Do::nothing);  // the same press
+        k.x = false, b.tick(k, Where::hand, now += 16), k.x = true;
+        CK(b.tick(k, Where::hand, now += 16) == Do::toss);
+        k = {}, k.lt_ours = false, k.x_throws = true, b.tick(k, Where::hand, now += 16), k.rt = 255;
+        CK(b.tick(k, Where::hand, now += 16) == Do::nothing);
+        k.rt = 0, b.tick(k, Where::loose, now += 16), k.rt = 255;
+        CK(b.tick(k, Where::loose, now += 16) == Do::fetch);
+    }
     CK(fade_out(0, 250) == 1.0f && fade_out(250, 250) == 0.0f && fade_out(0, 0) == 0.0f && std::fabs(fade_out(125, 250) - 0.5f) < 1e-4f);
     std::printf("failures %d\n", fails);
     return fails;

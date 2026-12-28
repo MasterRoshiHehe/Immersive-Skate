@@ -25,7 +25,10 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
 #include <string>
+
+#include "view_core.hpp"
 
 namespace camera {
 namespace {
@@ -57,6 +60,9 @@ constexpr uint64_t CUT_GAMEPLAY_CAM_TO_RELATIVE_HEADING_AND_PITCH = 0x19A22EB794
 constexpr uint64_t PLAYER_PED_ID = 0x6471F11FF69D8A77ull;       // -> h
 constexpr uint64_t GET_ENTITY_HEADING = 0x91D0AAF83DCF226Aull;  // h -> f32 radians
 constexpr uint64_t GET_GAMEPLAY_CAM_ROT = 0xA7D6A859FDAD2D4Aull;        // i32 order -> v3 radians
+constexpr uint64_t GET_FINAL_RENDERED_CAM_COORD = 0x13D4BE90ACAD1FDAull;  // -> v3
+constexpr uint64_t GET_GAMEPLAY_CAM_COORD = 0xF467A691A6ACDFDFull;        // -> v3
+constexpr uint64_t IS_IN_FULL_FIRST_PERSON_MODE = 0x6BA55EF6A2A154F5ull;  // -> b, the view mode she is set to; no arguments
 constexpr uint64_t GET_FINAL_RENDERED_CAM_ROT = 0x7A22D9359FD97A42ull;  // i32 order -> v3 radians (x pitch, z yaw)
 }  // namespace nh
 
@@ -83,6 +89,10 @@ struct Cfg {
     bool sync_gameplay = true;  // 2026-12-09 gameplay-cam sync
     int sync_ms = 100;
     bool sync_every_frame = true;  // Leonida's minimap turns with its gameplay camera: synced every 100 ms it turned in steps
+    bool eyes = true;        // skate_first_person: her eyes' view while Leonida is in first person
+    bool eyes_over = false;  // skate_first_person_flips: also while she is upside down
+    float eyes_fov = 0;      // skate_first_person_fov: across, 16:9, degrees; 0 = Native First Person's
+    std::wstring dir;        // where this plugin sits
 };
 
 struct Pose {
@@ -132,6 +142,13 @@ struct State {
     int32_t dead_cam = 0;
     ULONGLONG dead_at = 0;
     bool prewarmed = false;
+    // first person (view_core.hpp): the camera is posed in eyes(), after her body is
+    bool fp = false, fp_was = false, fp_on = false, fp_from = false;
+    float fp_dt = 0, fp_v = 59, fp_place[3] = {};
+    view::Look look;
+    view::Eyes eye;
+    view::Over over;
+    ULONGLONG fp_log = 0;
 };
 std::atomic<int> g_vcycle{0};  // menu presses not yet taken by the tick
 
@@ -319,7 +336,7 @@ void start_render() {
     State& s = S();
     transition::Scope ts("camera.render");
     set_active(true);
-    const bool ease = !s.eased && s.cfg.ease_ms > 0;
+    const bool ease = !s.eased && s.cfg.ease_ms > 0 && !s.fp;  // an ease into her eyes would fly through her
     render(true, ease, ease ? s.cfg.ease_ms : 0);
     s.render_on = true;
     s.eased = true;
@@ -370,6 +387,64 @@ void apply(const Pose& p) {
     f.push_i32(s.cam);
     f.push_f32(std::clamp(p.fov, 20.0f, 120.0f));
     nat(nh::SET_CAM_FOV, f, "SET_CAM_FOV");
+}
+
+bool read3(uint64_t hash, const char* what, float out[3]) {
+    vise::NativeCall c;
+    if (!nat(hash, c, what)) return false;
+    const vise::Vec3 v = c.return_vec3(0);
+    out[0] = v.x, out[1] = v.y, out[2] = v.z;
+    return std::isfinite(v.x + v.y + v.z);
+}
+
+// The mod's own setting (degrees across at 16:9), so the view is as wide on the board as it is on foot.
+float eyes_fov(const Cfg& c) {
+    float across = c.eyes_fov;
+    if (across <= 0) {
+        across = 90;
+        std::ifstream f(c.dir + L"NativeFirstPerson.ini");
+        for (std::string line; std::getline(f, line);) {
+            float v = 0;
+            if (std::sscanf(line.c_str(), " fov_on_foot = %f", &v) == 1 && v >= 70 && v <= 150) across = v;
+        }
+    }
+    return 2 * std::atan(std::tan(std::clamp(across, 50.0f, 150.0f) * kDeg / 2) * 9 / 16) / kDeg;
+}
+
+// Leonida says whether she is in first person (Native First Person switches exactly that); the phone keeps what was there before it.
+void eyes_choose(const SvOutput& o, float dt) {
+    State& s = S();
+    if (!s.cfg.eyes) return;
+    if (!g_phone.load()) {
+        vise::NativeCall c;
+        s.fp_on = nat(nh::IS_IN_FULL_FIRST_PERSON_MODE, c, "_IS_IN_FULL_FIRST_PERSON_MODE") && c.return_bool(0);
+    }
+    const bool over = s.over.tick(g_head_up.load(), dt) && !s.cfg.eyes_over;
+    s.fp = s.fp_on && !over && !rideclip::playing && !rideclip::handed_off && !rideclip::flight.on;
+    if (s.fp) {
+        if (!s.look.init) {
+            float at[3], place[3] = {o.skater_position.x, o.skater_position.y, o.skater_position.z};
+            vise::NativeCall c;
+            c.push_i32(2);
+            const bool rot = nat(nh::GET_FINAL_RENDERED_CAM_ROT, c, "GET_FINAL_RENDERED_CAM_ROT");
+            s.fp_from = !s.render_on && read3(nh::GET_FINAL_RENDERED_CAM_COORD, "GET_FINAL_RENDERED_CAM_COORD", at) &&
+                        std::hypot(at[0] - place[0], at[1] - place[1], at[2] - place[2]) < 3.0f;
+            if (s.fp_from) std::memcpy(s.fp_place, at, sizeof(at));
+            if (s.fp_from && rot && std::isfinite(c.return_vec3(0).z)) s.look.start(c.return_vec3(0).z);
+            s.fp_v = eyes_fov(s.cfg);
+        }
+        s.look.tick(o.velocity.x, o.velocity.y, o.velocity.z, wrap((o.skater_heading_degrees + s.cfg.heading_offset) * kDeg), dt);
+        s.fp_dt += dt;
+    } else {
+        s.look.init = false;
+        s.eye.reset();
+        s.fp_dt = 0;
+    }
+    if (s.fp != s.fp_was) {
+        CLOGI("first person: %s (GTA %s first person%s), %.0f deg high", s.fp ? "her eyes" : "Skate's camera", s.fp_on ? "in" : "not in",
+              over ? ", upside down" : "", s.fp_v);
+        s.fp_was = s.fp;
+    }
 }
 
 // ---- vignette fix (2026-12-09) ------------------------------------------------------------------------------------
@@ -864,6 +939,10 @@ void init(const vise_host_api_v1* host, const std::wstring& ini) {
     c.match_ease_s = num(ini, L"camera_match_ease_s", 0.8, 0.05, 10.0);
     c.sync_gameplay = num(ini, L"camera_sync_gameplay", 1, 0, 1) != 0;
     c.sync_every_frame = num(ini, L"camera_sync_every_frame", 1, 0, 1) != 0;
+    c.eyes = num(ini, L"skate_first_person", 1, 0, 1) != 0;
+    c.eyes_over = num(ini, L"skate_first_person_flips", 0, 0, 1) != 0;
+    c.eyes_fov = num(ini, L"skate_first_person_fov", 0, 0, 150);
+    c.dir = ini.substr(0, ini.find_last_of(L"\\/") + 1);
     c.sync_ms = static_cast<int>(num(ini, L"camera_sync_ms", 100, 0, 2000));
     s.vmode = static_cast<int>(num(ini, L"cam_vignette_fix", 1, 0, kVCount - 1));
     CLOGI("vignette fix: ini cam_vignette_fix = %s (cycle in game: Skate: debug > Camera: next vignette fix)",
@@ -1026,9 +1105,11 @@ void update(const SvOutput& o) {
         p.x=o.camera_position.x; p.y=o.camera_position.y; p.z=o.camera_position.z;
         p.yaw=rideclip::flight.az; p.pitch=rideclip::flight.tilt;
     } else rideclip::camera(p,dt);
-    apply(p);
+    eyes_choose(o, dt);
+    if (s.fp) p.yaw = s.look.yaw, p.pitch = s.look.pitch, p.fov = s.fp_v;  // the place comes in eyes(), once her body is posed
+    else apply(p);
     const ULONGLONG now = GetTickCount64();
-    if (yielded && !yield) {  // gun aim over: ease back to the (already posed) skate camera
+    if (yielded && !yield && (!s.fp || s.eye.init)) {  // gun aim over: ease back to the (already posed) skate camera
         yielded = false;
         set_active(true);
         render(true, true, kAimEaseMs);
@@ -1038,7 +1119,7 @@ void update(const SvOutput& o) {
         CLOGI("gun aim over: skate camera again (RENDER_SCRIPT_CAMS(1, ease %d ms)) at (%.2f, %.2f, %.2f) pitch %.1f "
               "yaw %.1f deg; re-assert held %d ms",
               kAimEaseMs, p.x, p.y, p.z, p.pitch / kDeg, p.yaw / kDeg, kAimEaseMs + 300);
-    } else if (!s.render_on && !yield) {
+    } else if (!s.render_on && !yield && !s.fp) {
         start_render();  // 2026-12-09 transition: render once the camera has its first pose
     }
     s.last = p;
@@ -1094,6 +1175,28 @@ static void sync_gameplay(const Pose& p, const char* why) {
                    ok ? "ok" : "call failed");
 }
 
+bool wants_eyes() { return S().on && S().fp; }
+void eyes(const float root[3], const float head[3], const float up[3]) {
+    State& s = S();
+    if (!wants_eyes() || !std::isfinite(root[0] + root[1] + root[2] + head[0] + head[1] + head[2] + up[0] + up[1] + up[2])) return;
+    Pose p = s.last;
+    float at[3];
+    s.eye.tick(root, head, up, s.look.yaw, s.fp_from ? s.fp_place : nullptr, s.fp_dt, at);
+    s.fp_from = false, s.fp_dt = 0;
+    p.x = at[0], p.y = at[1], p.z = at[2], p.yaw = s.look.yaw, p.pitch = s.look.pitch, p.fov = s.fp_v;
+    apply(p);
+    s.last = p;
+    if (!s.render_on && !g_yield.load()) start_render();
+    const ULONGLONG now = GetTickCount64();
+    if (now < s.fp_log) return;
+    s.fp_log = now + 2000;
+    float gta[3] = {NAN, NAN, NAN};
+    read3(nh::GET_GAMEPLAY_CAM_COORD, "GET_GAMEPLAY_CAM_COORD", gta);
+    CLOGI("first person: eyes (%.2f, %.2f, %.2f) yaw %.1f pitch %.1f, head %.2f over her place, head up %.2f | GTA's own view is %.2f m from there",
+          at[0], at[1], at[2], p.yaw / kDeg, p.pitch / kDeg, head[2] - root[2], up[2],
+          std::hypot(gta[0] - at[0], gta[1] - at[1], gta[2] - at[2]));
+}
+
 bool gameplay_rendering(){
     vise::NativeCall c;
     return nat(0xB7CB1BED799F158Eull,c,"IS_GAMEPLAY_CAM_RENDERING") && c.return_bool(0);
@@ -1140,20 +1243,23 @@ void off(const char* why,bool photo) {
         CLOGI("Photo mode: released Skate camera and overrides, owned view %d",int(ours));
         return;
     }
-    if (was_rendering) render(false, s.cfg.ease_ms > 0, s.cfg.ease_ms);
+    const int back = s.fp_on ? 0 : s.cfg.ease_ms;  // back into Leonida's first person: a cut
+    if (was_rendering) render(false, back > 0, back);
     // 2026-12-09 lifecycle: SET_CAM_ACTIVE(0) + DESTROY_CAM wait until GTA's camera has eased back in (the script
     // camera is the ease's start; SK8V's host keeps its fading camera the same way), and leave the stop tick.
     if (s.has_dead) destroy_dead("a newer stop");
     s.dead_cam = s.cam;
     s.has_dead = true;
-    s.dead_at = GetTickCount64() + static_cast<ULONGLONG>(was_rendering && s.cfg.ease_ms > 0 ? s.cfg.ease_ms : 0) + 100;
+    s.dead_at = GetTickCount64() + static_cast<ULONGLONG>(was_rendering ? back : 0) + 100;
     CLOGI("off (%s): RENDER_SCRIPT_CAMS(0, ease %d ms); SET_CAM_ACTIVE(0) + DESTROY_CAM(%d) in %llu ms; %u frames, %u "
           "re-creates, %u re-renders",
-          why, was_rendering ? s.cfg.ease_ms : 0, s.cam, s.dead_at - GetTickCount64(), s.frames, s.recreated,
+          why, was_rendering ? back : 0, s.cam, s.dead_at - GetTickCount64(), s.frames, s.recreated,
           s.reasserted);
     s.on = false;
     s.rendering = false;
     s.frames = 0;
+    s.fp = s.fp_was = s.fp_on = s.fp_from = false;
+    s.look.init = false, s.eye.reset(), s.over = {};
 }
 
 // 2026-12-09 lifecycle: every tick (cheap): the deferred destroy of the last ride's camera, and the idle prewarm of the

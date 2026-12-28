@@ -61,6 +61,7 @@ struct State {
     std::vector<uint8_t> left_arm;   // 2026-12-10 gun aim: SKEL_L_Clavicle and below (Skate's again for one-arm aiming)
     std::vector<float> spine_w;      // 2026-12-10 gun aim: SKEL_Spine<d> -> d + 1 (0 = not spine); weight at frame time
     std::vector<float> look_fwd;     // 2026-12-10 gun aim: 3 per bone, the bone's forward in its object frame (bind: model +Y)
+    float head_up[3] = {0, 0, 1};  // up in the head bone's own frame (bind pose)
     int look_neck = -1, look_head = -1, pelvis = -1;  // pelvis: 2026-12-10 the walking body heading
     // test
     bool test_on = false;
@@ -517,6 +518,12 @@ bool resolve(const TickIn& in, skel::Pose& p) {
             qmul(c, v, tmp);
             qmul(tmp, q, r);
             std::memcpy(&g_s.look_fwd[size_t(i) * 3], r, 3 * sizeof(float));
+            if (head) {
+                float u[4] = {0, 0, 1, 0};
+                qmul(c, u, tmp);
+                qmul(tmp, q, u);
+                std::memcpy(g_s.head_up, u, sizeof(g_s.head_up));
+            }
             (pelvis ? g_s.pelvis : neck ? g_s.look_neck : g_s.look_head) = static_cast<int>(i);
             PLOG("gun look: %s forward in its frame (%.2f, %.2f, %.2f)", bones[i].name, r[0], r[1], r[2]);
         }
@@ -2107,6 +2114,31 @@ bool garm_bone(const char* name, int& index, int& slot, int& anc, float anc_q[4]
         have_target = true;
     }
     return true;
+}
+bool head(float at[3], float up[3]) {
+    const int i = g_s.look_head;
+    if (i < 0 || !g_s.pc_ok || size_t(i) >= g_s.bones.size()) return false;
+    skel::Pose p = g_s.pc;
+    if (!skel::reread(p) || p.skel != g_s.skel || p.total != g_s.bones.size()) return false;
+    skel::Entity ent{};
+    if (!skel::read_entity(p, ent)) return false;
+    float q[4], t[3];
+    skel::Rec r{};
+    if (g_s.skating_pose && g_s.rok.size() == g_s.bones.size() && g_s.rtr.size() == g_s.bones.size() * 3 && g_s.rok[size_t(i)]) {
+        std::memcpy(q, &g_s.rq[size_t(i) * 4], sizeof(q));
+        std::memcpy(t, &g_s.rtr[size_t(i) * 3], sizeof(t));
+    } else if (g_s.bones[size_t(i)].slot >= 0 && uint32_t(g_s.bones[size_t(i)].slot) < p.slots && skel::read_rec(p.object_at(g_s.bones[size_t(i)].slot), r)) {
+        std::memcpy(q, r.q, sizeof(q));
+        std::memcpy(t, r.t, sizeof(t));
+    } else {
+        return false;
+    }
+    float c[4], u[4] = {g_s.head_up[0], g_s.head_up[1], g_s.head_up[2], 0}, tmp[4], o[4];
+    qconj(q, c);
+    qmul(q, u, tmp);
+    qmul(tmp, c, o);
+    for (int k = 0; k < 3; ++k) at[k] = t[k] * ent.scale[k], up[k] = o[k];
+    return std::isfinite(at[0] + at[1] + at[2] + up[0] + up[1] + up[2]);
 }
 const char* bone_name(int index) {
     return index >= 0 && static_cast<size_t>(index) < g_s.bones.size() ? g_s.bones[size_t(index)].name : "?";

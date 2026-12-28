@@ -87,6 +87,9 @@ bool ovr_bind_on();
 // The player's bone `name`: global index, slot, its nearest Skate-posed ancestor (itself when posed) and that
 // ancestor's target model transform this tick (have_target false when not skating). Tick only.
 bool garm_bone(const char* name, int& index, int& slot, int& anc, float anc_q[4], float anc_t[3], bool& have_target);
+// Her head as it is drawn this tick (Skate's, or the game's while Skate does not pose her) and its up, seen from her place and
+// heading (model space, her size). Tick only, after tick().
+bool head(float at[3], float up[3]);
 const char* bone_name(int index);
 // the player's cached resolve (ped, S, parts, entity matrix pointer), re-read now. Tick only.
 bool player_pose(skel::Pose& out);

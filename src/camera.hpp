@@ -46,6 +46,11 @@ inline std::atomic<bool> g_view_ok{false};
 // gun aim must not turn the ped until the hand-off (sync + ease) is done. Tick count when it is done; 0 = not yet.
 inline std::atomic<unsigned long long> g_gta_cam_at{0};
 
+// First person: her phone is out while she rides (it is a first person view of its own: no change then), and how upright her
+// head is (1 up, -1 upside down).
+inline std::atomic<bool> g_phone{false};
+inline std::atomic<float> g_head_up{1.0f};
+
 // Plugin entry (no natives): reads the ini camera* keys.
 void init(const vise_host_api_v1* host, const std::wstring& ini_path);
 
@@ -56,6 +61,9 @@ void update(const SvOutput& out);
 // destroyed by idle_tick once the ease is done (2026-12-09 lifecycle).
 void off(const char* why,bool photo=false);
 bool gameplay_rendering();
+// First person: while wants_eyes(), eyes() every tick once her body is posed: her place, her head and its up, world.
+bool wants_eyes();
+void eyes(const float root[3], const float head[3], const float up[3]);
 
 // 2026-12-09 transition (PORT.md section 33): tick, from start_skating: create the script camera now (not rendered;
 // update() renders it after the first pose). A CREATE_CAMERA -1 is retried every tick, GTA's camera stays meanwhile.

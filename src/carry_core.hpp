@@ -16,12 +16,30 @@ struct Keys {
     uint8_t lt = 0, rt = 0;
     bool busy = false;        // a menu, LB, a fall: presses belong to something else
     bool board_near = true;   // Where::left: the board is within reach
+    bool lt_ours = true;      // LT is for the board, too; false: it is Leonida's, always
+    bool x = false;           // Square
+    bool x_throws = false;    // LT + Square throws, RT does not
+    bool free_target = false; // LT is held and there is no one she targets
+    bool triggers = true;     // false: neither is the board's now (something else in her hands)
+};
+
+// LT is Leonida's way to target people. While she does, and a moment longer, every button is Leonida's: Triangle robs, RT attacks.
+struct Target {
+    static constexpr uint64_t kAfterMs = 250;
+    bool on = false, held = false;
+    uint64_t until = 0;
+    bool tick(uint8_t lt, uint64_t now) {
+        held = lt >= (held ? 20 : 30);
+        if (held) until = now + kAfterMs;
+        return on = held || now < until;
+    }
 };
 
 // Triangle: a tap is the board (on release: onto it, or up from the ground when it lies there), holding it is the car, door or whatever else she stands at. LT / RT: drop
 // / throw, or get the board back. A press that began while busy never counts.
 struct Buttons {
     static constexpr uint64_t kHoldMs = 350;
+    bool x_was = true;
     bool y_was = true, lt_was = true, rt_was = true;  // true: what is down when this begins is not a press
     uint64_t y_since = 0;                             // a press that is not decided yet
 
@@ -31,6 +49,9 @@ struct Buttons {
         const bool lt = down(k.lt, lt_was), rt = down(k.rt, rt_was);
         const bool y_press = k.y && !y_was, lt_press = lt && !lt_was, rt_press = rt && !rt_was;
         y_was = k.y, lt_was = lt, rt_was = rt;
+        const bool x_press = k.x && !x_was;
+        x_was = k.x;
+        if (x_press && k.x_throws && k.free_target && k.triggers && w == Where::hand) return y_since = 0, Do::toss;
         if (k.busy || w == Where::off || w == Where::ride) {
             y_since = 0;
             return Do::nothing;
@@ -44,8 +65,9 @@ struct Buttons {
             y_since = now ? now : 1;
             return Do::nothing;
         }
-        if (lt_press) return w == Where::hand ? Do::drop : Do::fetch;
-        if (rt_press) return w == Where::hand ? Do::toss : Do::fetch;
+        if (!k.triggers) return Do::nothing;
+        if (lt_press && k.lt_ours) return w == Where::hand ? Do::drop : Do::fetch;
+        if (rt_press && !(k.x_throws && w == Where::hand)) return w == Where::hand ? Do::toss : Do::fetch;
         return Do::nothing;
     }
 };

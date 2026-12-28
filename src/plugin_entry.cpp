@@ -142,7 +142,7 @@
 
 namespace {
 
-constexpr const char* kVersion = "0.15.1-chain22";  // 0.15.1 (2026-12-19): board deck collision on by default while skating (deck_coll_skating=1; toggle stays in the ini and controls). // 0.15.0 (2026-12-19): instant replay, free-flight park editing, ride tuning (PR #3, geneticd), keybind conflict fixes, Skate 3 park pieces generated at setup from your own Skate 3 copy (8 pieces). // 0.14.0 (2026-12-14): X jump boost without a grab, 30 s air-time backstop (no 5 s reset), boosts in the air and on rails (60 m/s cap), Speed / Jump boost rows in Settings, fall guard ignores falls with ground below, bridge sites (drawbridges always world collision, remembered pose), long bridge leaves keep the rider; needs bridges.tsv from the setup's world data. // 0.13.1 (2026-12-14): skate menu drawn only while LB is held and remembers its page, bowl coping edge fix, audio survives a pause. // 0.13.0 (2026-12-11): hybrid collision default (live map + world-cache tiles), props cover, forgiving falls, jump boost 25, new LB key list, bridge fixes. // 0.12.1 (2026-12-11): board deck collision off by default while skating. // 0.12.0 (2026-12-11): wipeout modes (normal / forgiving / off), floor pushes at once + 3 s throttle, phone blocked on LB, movers, VISE 0.4.0 hot-reload paths. // 0.11.0 (2026-12-10): gun mode, NPC body-part contact + rumble, collision rows, prop shape decoder fix. // 0.10.1 (2026-12-10): body collision auto, LB card latch, board back on the rack archetype, first stable release. // 0.10.0 (2026-12-09 overnight): vehicle-only ragdoll, hold-LB quick menu + boosts, anim-review bone-count fix + placement modes, rail editor (object rails), ramps, edges pass 2 (off), gameplay-cam sync (PORT.md sections 37-43). // 0.9.1 (2026-12-09): board-in-hand lifecycle start / put-away, bail remount fix, transition costs (PORT.md section 35). // 0.9.0 (2026-12-09): hit reactions (reactions.cpp) + bail handoff to Leonida ragdoll (PORT.md section 32). // 0.8.8 (2026-12-09): garment re-anchoring per limb, cloth diag, prop hide (PORT.md section 29). // 2026-12-09: phone blocked while skating + 2 s after (d-pad up). // 0.8.7 (2026-12-09): lip rails not carved under (bowl lip bumps; PORT.md 28b). // 0.8.6 (2026-12-08): hide park rails (rails editor; PORT.md section 28). // 0.8.5 (2026-12-08): bake cleanup, collision view rework + layer toggles (PORT.md section 27).  // 0.8.4 (2026-12-08): bake\prebake\ cells from the decoded .zbn collision (PORT.md section 26). // 0.8.2 (2026-12-08): rail clearance, radio bake rows, custom rails (PORT.md section 24)
+constexpr const char* kVersion = "0.15.1-chain23";  // 0.15.1 (2026-12-19): board deck collision on by default while skating (deck_coll_skating=1; toggle stays in the ini and controls). // 0.15.0 (2026-12-19): instant replay, free-flight park editing, ride tuning (PR #3, geneticd), keybind conflict fixes, Skate 3 park pieces generated at setup from your own Skate 3 copy (8 pieces). // 0.14.0 (2026-12-14): X jump boost without a grab, 30 s air-time backstop (no 5 s reset), boosts in the air and on rails (60 m/s cap), Speed / Jump boost rows in Settings, fall guard ignores falls with ground below, bridge sites (drawbridges always world collision, remembered pose), long bridge leaves keep the rider; needs bridges.tsv from the setup's world data. // 0.13.1 (2026-12-14): skate menu drawn only while LB is held and remembers its page, bowl coping edge fix, audio survives a pause. // 0.13.0 (2026-12-11): hybrid collision default (live map + world-cache tiles), props cover, forgiving falls, jump boost 25, new LB key list, bridge fixes. // 0.12.1 (2026-12-11): board deck collision off by default while skating. // 0.12.0 (2026-12-11): wipeout modes (normal / forgiving / off), floor pushes at once + 3 s throttle, phone blocked on LB, movers, VISE 0.4.0 hot-reload paths. // 0.11.0 (2026-12-10): gun mode, NPC body-part contact + rumble, collision rows, prop shape decoder fix. // 0.10.1 (2026-12-10): body collision auto, LB card latch, board back on the rack archetype, first stable release. // 0.10.0 (2026-12-09 overnight): vehicle-only ragdoll, hold-LB quick menu + boosts, anim-review bone-count fix + placement modes, rail editor (object rails), ramps, edges pass 2 (off), gameplay-cam sync (PORT.md sections 37-43). // 0.9.1 (2026-12-09): board-in-hand lifecycle start / put-away, bail remount fix, transition costs (PORT.md section 35). // 0.9.0 (2026-12-09): hit reactions (reactions.cpp) + bail handoff to Leonida ragdoll (PORT.md section 32). // 0.8.8 (2026-12-09): garment re-anchoring per limb, cloth diag, prop hide (PORT.md section 29). // 2026-12-09: phone blocked while skating + 2 s after (d-pad up). // 0.8.7 (2026-12-09): lip rails not carved under (bowl lip bumps; PORT.md 28b). // 0.8.6 (2026-12-08): hide park rails (rails editor; PORT.md section 28). // 0.8.5 (2026-12-08): bake cleanup, collision view rework + layer toggles (PORT.md section 27).  // 0.8.4 (2026-12-08): bake\prebake\ cells from the decoded .zbn collision (PORT.md section 26). // 0.8.2 (2026-12-08): rail clearance, radio bake rows, custom rails (PORT.md section 24)
 constexpr float kPi = 3.14159265358979f;
 constexpr float kDegToRad = kPi / 180.0f;
 constexpr float kRadToDeg = 180.0f / kPi;
@@ -5518,7 +5518,7 @@ namespace walk {
 using carry::Do;
 using carry::Where;
 constexpr uint32_t kBlocked[] = {joaat("INPUT_ATTACK"), joaat("INPUT_AIM"), joaat("INPUT_AIM_IN_AIR")};
-constexpr uint32_t kEnter = joaat("INPUT_ENTER");
+constexpr uint32_t kEnter = joaat("INPUT_ENTER"), kJump = joaat("INPUT_JUMP");
 constexpr uint32_t kMelee[] = {joaat("INPUT_MELEE_ATTACK"), joaat("INPUT_MELEE_ATTACK_HOLD_ON"), joaat("INPUT_MELEE_ATTACK_LIGHT"),
                                joaat("INPUT_MELEE_ATTACK_HEAVY"), joaat("INPUT_MELEE_BLOCK"), joaat("INPUT_MELEE_GRAPPLE")};
 constexpr float kReachM = 3.0f, kLeaveM = 30.0f, kCarM = 5.0f;
@@ -5575,6 +5575,9 @@ struct St {
     hold::Busy busy;             // she needs her hands: the board is up under her arm
     bool full = false;           // something else is in her hands
     ULONGLONG next_full = 0;
+    carry::Target target;        // LT: Leonida targets people, the board stays in her hand
+    ULONGLONG next_target = 0;
+    int targets = -1;
     bool tucked = false;
     jump::Jump jump;
     ULONGLONG air_board = 0;     // on the board in the air since: it still comes from her hand
@@ -6470,14 +6473,28 @@ void tick(const In& in, uint32_t& r, SvPad& run_pad, ULONGLONG now) {
         if (full != s.full) LOGI("walk: %s", full ? "her hands are full: LT / RT are GTA's, not the board's" : "LT / RT are the board's again");
         s.full = full;
     }
-    if (!s.full) controls::disable(kBlocked, std::size(kBlocked));
-    if (s.where != Where::left || within) controls::disable(&kEnter, 1);
-    if (!s.full && (in.pad.left_trigger || in.pad.right_trigger)) controls::disable(kMelee, std::size(kMelee));
+    static const bool x_throws = ini_num(g->ini_path, "walk_throw_lt_x", 1) != 0;  // LT + Square throws; RT is Leonida's with the board in hand
+    static const bool lt_gta = ini_num(g->ini_path, "walk_lt_targets", 1) != 0;
+    const bool was_target = s.target.on, target = lt_gta && s.target.tick(in.pad.left_trigger, now);
+    if (target != was_target) s.next_target = 0, s.targets = -1;
+    if (target && now >= s.next_target) {
+        s.next_target = now + 50;
+        auto says = [](uint64_t h, const char* n) { vise::NativeCall c; c.push_i32(0); return nat(h, c, n) && c.return_bool(0); };
+        const int t = says(0xF06CA07CB9FA3991ull, "IS_PLAYER_TARGETTING_ANYTHING") | says(0xF8F71B7DE5AE4019ull, "_IS_PLAYER_INTERACTIVE_FOCUSING") << 1;
+        if (t != s.targets) LOGI("walk: LT is GTA's: targeting %d, focus on someone %d (board %s)", t & 1, t >> 1, s.where == Where::hand ? "in her hand" : "out");
+        s.targets = t;
+    }
+    const bool rt_gta = x_throws && lt_gta && s.where == Where::hand;
+    if (rt_gta && s.target.held && s.targets <= 0) controls::disable(&kJump, 1);  // Square throws then
+    if (!s.full && !target && !rt_gta) controls::disable(kBlocked, std::size(kBlocked));
+    if (!target && (s.where != Where::left || within)) controls::disable(&kEnter, 1);
+    if (!s.full && !target && !rt_gta && (in.pad.left_trigger || in.pad.right_trigger)) controls::disable(kMelee, std::size(kMelee));
 
     carry::Keys k;
-    k.y = y, k.lt = s.full ? 0 : in.pad.left_trigger, k.rt = s.full ? 0 : in.pad.right_trigger;
+    k.y = y, k.lt = in.pad.left_trigger, k.rt = in.pad.right_trigger, k.lt_ours = !lt_gta, k.triggers = !s.full;
+    k.x = in.pad.buttons & kXX, k.x_throws = x_throws && lt_gta, k.free_target = s.target.held && s.targets <= 0 && s.want == Do::nothing && !in.menus;
     k.board_near = within;
-    k.busy = in.menus || (in.pad.buttons & kXLShoulder) || s.want != Do::nothing || s.pull_at || s.kick_at || s.lock.ok;
+    k.busy = target || in.menus || (in.pad.buttons & kXLShoulder) || s.want != Do::nothing || s.pull_at || s.kick_at || s.lock.ok;
     if (!k.busy && ((y && !s.keys.y_was) || k.lt > 100 || k.rt > 100)) k.busy = react::is_ragdoll(ped) || react::getting_up(ped) || audio_out::game_paused();
     const bool pressed = y && !s.keys.y_was && !k.busy && s.where == Where::hand;
     Do what = s.keys.tick(k, s.where, now);
@@ -6852,6 +6869,7 @@ void tick_body() {
               ent_bool(0x7D0DA88AD501AD08ull, player_ped(), "IS_PED_RUNNING_MOBILE_PHONE_TASK");
         if (out != was) {
             LOGI("phone while skating: %s", out ? "out, the pad is GTA's" : "away");
+            camera::g_phone.store(out);
             controls::set_phone_passthrough(out);
             if (!gun::aiming) pose::set_spine_full(p.cfg.gun_spine_full), pose::set_upper_gta(out);
             wait_up = !out;
@@ -7202,6 +7220,18 @@ void tick_body() {
         if (!p.stale_now || pin.report) {
             perf::Scope sc(perf::kPose);
             pose::tick(pin);
+        }
+        if (pin.skating && p.skate == SkateState::active) {  // first person: her eyes, once her body has this tick's pose
+            float at[3] = {0, 0, .65f}, up[3] = {0, 0, 1};
+            const bool known = pose::head(at, up);
+            camera::g_head_up.store(known ? up[2] : 1.0f);
+            if (camera::wants_eyes()) {
+                const vise::Vec3 o = coords(pp);
+                const float h = heading_rad(pp), c = std::cos(h), s = std::sin(h), root[3] = {o.x, o.y, o.z};
+                const float head[3] = {o.x + at[0] * c - at[1] * s, o.y + at[0] * s + at[1] * c, o.z + at[2]};
+                const float top[3] = {up[0] * c - up[1] * s, up[0] * s + up[1] * c, up[2]};
+                camera::eyes(root, head, top);
+            }
         }
         const int64_t lp1 = perf::now();
         cloth::tick(pp, pin.skating);  // 0.8.8: diag + prop hide (PORT.md section 29)

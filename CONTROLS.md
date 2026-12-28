@@ -134,6 +134,7 @@ Riding uses Skate 3's own controls; vise-skate passes your pad straight to Skate
 | **D-pad** (without LB) | Skate 3 gestures (one per direction) |
 | Hold **L3 + R3 + LT + RT** | Bail on purpose |
 | **A** or **X** after a fall | Get back up |
+| Off the board, board in hand: **X** | Jump as in Skate 3; Leonida still vaults, climbs and grabs ledges |
 | Off the board: **LT** / **RT** | Drop the board beside you / throw it ahead; either again brings it back |
 | Off the board: **Y** | Tap: on the board. Hold: the board goes away and Y is for the car, door or whatever you stand at |
 
@@ -388,6 +389,8 @@ worth changing:
 | `wipeouts_forgiving` | `3,5,6,8,11,19` | Which fall reasons `forgiving` ignores |
 | `carry_arm_out_deg` | `14` | Walking with the board under the arm (left for regular, right for goofy): how far that arm stays off the side |
 | `skate_throw` | `1` | Walking: dropping and throwing the board plays Skate 3's own move on the upper body, Leonida keeps the legs. `0`: the older clips |
+| `skate_jump` | `1` | Jumping with the board in hand takes off as high and fast as Skate 3's jump; vaults, climbs and ledges stay Leonida's. `0`: Leonida's jump |
+| `skate_jump_height` | `0` | Height of that jump in metres; `0`: Skate 3's own |
 | `gta_walk` | `1` | `1`: off the board you walk as in Leonida, board in hand. `0`: Skate 3's own walking |
 | `lifecycle` | `1` | `1`: start on foot with the board in hand (press Y). `0`: start on the board |
 | `camera_type` | `high` | Start camera: `high` or `low` |

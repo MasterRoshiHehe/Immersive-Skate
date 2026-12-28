@@ -74,6 +74,7 @@
 #include "camera.hpp"    // 2026-12-08: skate camera (runtime / host chase)
 #include "cardio.hpp"
 #include "carry_core.hpp"
+#include "jump_core.hpp"
 #include "hold_core.hpp"
 #include "step_off_core.hpp"
 #include "fall_core.hpp"
@@ -140,7 +141,7 @@
 
 namespace {
 
-constexpr const char* kVersion = "0.15.1-chain18";  // 0.15.1 (2026-12-19): board deck collision on by default while skating (deck_coll_skating=1; toggle stays in the ini and controls). // 0.15.0 (2026-12-19): instant replay, free-flight park editing, ride tuning (PR #3, geneticd), keybind conflict fixes, Skate 3 park pieces generated at setup from your own Skate 3 copy (8 pieces). // 0.14.0 (2026-12-14): X jump boost without a grab, 30 s air-time backstop (no 5 s reset), boosts in the air and on rails (60 m/s cap), Speed / Jump boost rows in Settings, fall guard ignores falls with ground below, bridge sites (drawbridges always world collision, remembered pose), long bridge leaves keep the rider; needs bridges.tsv from the setup's world data. // 0.13.1 (2026-12-14): skate menu drawn only while LB is held and remembers its page, bowl coping edge fix, audio survives a pause. // 0.13.0 (2026-12-11): hybrid collision default (live map + world-cache tiles), props cover, forgiving falls, jump boost 25, new LB key list, bridge fixes. // 0.12.1 (2026-12-11): board deck collision off by default while skating. // 0.12.0 (2026-12-11): wipeout modes (normal / forgiving / off), floor pushes at once + 3 s throttle, phone blocked on LB, movers, VISE 0.4.0 hot-reload paths. // 0.11.0 (2026-12-10): gun mode, NPC body-part contact + rumble, collision rows, prop shape decoder fix. // 0.10.1 (2026-12-10): body collision auto, LB card latch, board back on the rack archetype, first stable release. // 0.10.0 (2026-12-09 overnight): vehicle-only ragdoll, hold-LB quick menu + boosts, anim-review bone-count fix + placement modes, rail editor (object rails), ramps, edges pass 2 (off), gameplay-cam sync (PORT.md sections 37-43). // 0.9.1 (2026-12-09): board-in-hand lifecycle start / put-away, bail remount fix, transition costs (PORT.md section 35). // 0.9.0 (2026-12-09): hit reactions (reactions.cpp) + bail handoff to Leonida ragdoll (PORT.md section 32). // 0.8.8 (2026-12-09): garment re-anchoring per limb, cloth diag, prop hide (PORT.md section 29). // 2026-12-09: phone blocked while skating + 2 s after (d-pad up). // 0.8.7 (2026-12-09): lip rails not carved under (bowl lip bumps; PORT.md 28b). // 0.8.6 (2026-12-08): hide park rails (rails editor; PORT.md section 28). // 0.8.5 (2026-12-08): bake cleanup, collision view rework + layer toggles (PORT.md section 27).  // 0.8.4 (2026-12-08): bake\prebake\ cells from the decoded .zbn collision (PORT.md section 26). // 0.8.2 (2026-12-08): rail clearance, radio bake rows, custom rails (PORT.md section 24)
+constexpr const char* kVersion = "0.15.1-chain19";  // 0.15.1 (2026-12-19): board deck collision on by default while skating (deck_coll_skating=1; toggle stays in the ini and controls). // 0.15.0 (2026-12-19): instant replay, free-flight park editing, ride tuning (PR #3, geneticd), keybind conflict fixes, Skate 3 park pieces generated at setup from your own Skate 3 copy (8 pieces). // 0.14.0 (2026-12-14): X jump boost without a grab, 30 s air-time backstop (no 5 s reset), boosts in the air and on rails (60 m/s cap), Speed / Jump boost rows in Settings, fall guard ignores falls with ground below, bridge sites (drawbridges always world collision, remembered pose), long bridge leaves keep the rider; needs bridges.tsv from the setup's world data. // 0.13.1 (2026-12-14): skate menu drawn only while LB is held and remembers its page, bowl coping edge fix, audio survives a pause. // 0.13.0 (2026-12-11): hybrid collision default (live map + world-cache tiles), props cover, forgiving falls, jump boost 25, new LB key list, bridge fixes. // 0.12.1 (2026-12-11): board deck collision off by default while skating. // 0.12.0 (2026-12-11): wipeout modes (normal / forgiving / off), floor pushes at once + 3 s throttle, phone blocked on LB, movers, VISE 0.4.0 hot-reload paths. // 0.11.0 (2026-12-10): gun mode, NPC body-part contact + rumble, collision rows, prop shape decoder fix. // 0.10.1 (2026-12-10): body collision auto, LB card latch, board back on the rack archetype, first stable release. // 0.10.0 (2026-12-09 overnight): vehicle-only ragdoll, hold-LB quick menu + boosts, anim-review bone-count fix + placement modes, rail editor (object rails), ramps, edges pass 2 (off), gameplay-cam sync (PORT.md sections 37-43). // 0.9.1 (2026-12-09): board-in-hand lifecycle start / put-away, bail remount fix, transition costs (PORT.md section 35). // 0.9.0 (2026-12-09): hit reactions (reactions.cpp) + bail handoff to Leonida ragdoll (PORT.md section 32). // 0.8.8 (2026-12-09): garment re-anchoring per limb, cloth diag, prop hide (PORT.md section 29). // 2026-12-09: phone blocked while skating + 2 s after (d-pad up). // 0.8.7 (2026-12-09): lip rails not carved under (bowl lip bumps; PORT.md 28b). // 0.8.6 (2026-12-08): hide park rails (rails editor; PORT.md section 28). // 0.8.5 (2026-12-08): bake cleanup, collision view rework + layer toggles (PORT.md section 27).  // 0.8.4 (2026-12-08): bake\prebake\ cells from the decoded .zbn collision (PORT.md section 26). // 0.8.2 (2026-12-08): rail clearance, radio bake rows, custom rails (PORT.md section 24)
 constexpr float kPi = 3.14159265358979f;
 constexpr float kDegToRad = kPi / 180.0f;
 constexpr float kRadToDeg = 180.0f / kPi;
@@ -5403,6 +5404,8 @@ struct St {
     ULONGLONG swing_at = 0;      // the left arm throws since
     ULONGLONG phone_at = 0;      // she looks at her phone since
     bool other_hand = false;     // the phone has the board's hand
+    jump::Jump jump;
+    bool jump_drawn = false;     // one more tick to see what the game made of the take-off
     ULONGLONG passed_on = 0;  // Triangle was held for something else: the game gets it as a fresh press
 };
 St& S() {
@@ -5415,6 +5418,33 @@ bool enabled() {
     return on && g->run.enter;
 }
 bool ghost() { return S().ghost; }
+
+// Skate 3's jump: its own numbers from the user's converted data. At init, the file is read once.
+struct JumpCfg {
+    bool on = false;
+    jump::Settings s;
+};
+JumpCfg g_jump;
+void jump_init(const std::wstring& ini, const std::wstring& data_root) {
+    g_jump.on = ini_num(ini, "skate_jump", 1) != 0;
+    if (!g_jump.on) return LOGI("walk: jumping is GTA's own (skate_jump=0)");
+    std::string text;
+    FILE* f = nullptr;
+    if (!data_root.empty() && _wfopen_s(&f, (data_root + L"\\private\\stock\\skater-collections.json").c_str(), L"rb") == 0 && f) {
+        std::fseek(f, 0, SEEK_END);
+        const long len = std::ftell(f);
+        std::fseek(f, 0, SEEK_SET);
+        if (len > 0 && len < 256 * 1024 * 1024) {
+            text.resize(static_cast<size_t>(len));
+            text.resize(std::fread(text.data(), 1, text.size(), f));
+        }
+        std::fclose(f);
+    }
+    g_jump.s = jump::read(text);
+    if (const float h = static_cast<float>(ini_num(ini, "skate_jump_height", 0)); h > 0.1f) g_jump.s.height = std::min(h, 5.0f);
+    LOGI("walk: Skate 3's jump with the board in hand: %.2f m high, %.2f of the running speed (%s)", g_jump.s.height,
+         g_jump.s.speed_scalar, g_jump.s.from_skate ? "from Skate's data" : "Skate's data not read: built-in values");
+}
 // Just given her gun back: that is not her drawing one.
 bool arming(ULONGLONG now) { return S().armed_at && now - S().armed_at < 2500; }
 bool carrying() { return S().where == Where::hand || S().where == Where::loose; }
@@ -5549,6 +5579,40 @@ void put_away(const char* why) {
     LOGI("walk: board put away (%s)", why);
 }
 
+// Her jump with the board in hand leaves the ground as Skate 3's; the jump itself, vaults and ledges are Leonida's.
+void jump_tick(ULONGLONG now) {
+    St& s = S();
+    if (!g_jump.on) return;
+    if (s.where != Where::hand || s.want != Do::nothing || g->skate != SkateState::off) {
+        s.jump = {};
+        s.jump_drawn = false;
+        return;
+    }
+    const vise::NativeHandle ped = player_ped();
+    jump::In in;
+    in.jumping = ent_bool(0xFF5F4068312543A6ull, ped, "IS_PED_JUMPING");
+    in.climbing = in.jumping && (ent_bool(0xB74019DCAC1734B0ull, ped, "IS_PED_CLIMBING") || ent_bool(0x0A8CF4A1EE838F2Eull, ped, "IS_PED_VAULTING") ||
+                                 react::is_ragdoll(ped));
+    const vise::Vec3 v = react::velocity(ped), at = coords(ped);
+    in.v = {v.x, v.y, v.z};
+    in.z = at.z;
+    if (std::exchange(s.jump_drawn, false))
+        LOGI("walk: jump, one tick on: her velocity is (%.2f, %.2f, %.2f)", v.x, v.y, v.z);
+    const auto was = s.jump.phase;
+    jump::Vec out;
+    if (s.jump.tick(in, g_jump.s, now, out)) {
+        const bool ok = react::set_velocity(ped, {out.x, out.y, out.z});
+        if (was == jump::Jump::Phase::crouch || was == jump::Jump::Phase::ground) {
+            s.jump_drawn = true;
+            LOGI("walk: jump: GTA's take-off (%.2f, %.2f, %.2f) after %llu ms, Skate's (%.2f, %.2f, %.2f) -> %d", v.x, v.y, v.z,
+                 now - s.jump.since, out.x, out.y, out.z, ok ? 1 : 0);
+        }
+    }
+    if (s.jump.ended)
+        LOGI("walk: jump over after %llu ms: %.2f m up%s", now - s.jump.left, s.jump.top - s.jump.from_z,
+             s.jump.climbed ? ", GTA climbs" : "");
+}
+
 // The arm with the board, every tick (pose::set_hold); Leonida has it back while she needs both hands.
 void hold_arm(ULONGLONG now) {
     St& s = S();
@@ -5559,7 +5623,8 @@ void hold_arm(ULONGLONG now) {
     if (held || (swinging && s.where == Where::loose)) {
         const vise::NativeHandle ped = player_ped();
         const bool busy = react::is_ragdoll(ped) || react::getting_up(ped) || ent_bool(0xB74019DCAC1734B0ull, ped, "IS_PED_CLIMBING") ||
-                          ent_bool(0x0A8CF4A1EE838F2Eull, ped, "IS_PED_VAULTING") || ent_bool(0x0E3B205C046D5EFDull, ped, "IS_PED_FALLING") ||
+                          ent_bool(0x0A8CF4A1EE838F2Eull, ped, "IS_PED_VAULTING") ||
+                          (!s.jump.ours && ent_bool(0x0E3B205C046D5EFDull, ped, "IS_PED_FALLING")) ||
                           ent_bool(0xED6A4B3D621CD89Cull, ped, "IS_PED_SWIMMING");
         h.side = s.side;
         h.fingers = held ? 1.0f : 0.0f;
@@ -6361,6 +6426,7 @@ void tick_body() {
         wi.ride_ok = !stepping_off && !stop_now && !flight.on && !rideclip::playing && !rideclip::handed_off && !game_pause &&
                      !photo_guard::live.active && !camera::g_gun.load();
         walk::tick(wi, r, run_pad, now);
+        walk::jump_tick(now);
         walk::hold_arm(now);
     }
     if (r & kRStatus) log_status();
@@ -6911,6 +6977,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info) {
         skate_data::load_all(skate_data::resolve_dir(dir, widen(ini_str(p->ini_path, "data_dir", "skate\\data"))),
                              [](bool warn, const char* t) { logf(warn ? VISE_LOG_WARN : VISE_LOG_INFO, "%s", t); });
         board::init(host, p->ini_path);
+        walk::jump_init(p->ini_path, p->cfg.data_root);
         cardio::init(host, p->ini_path);
         waypoint::init(host, p->ini_path);
         controls::init(host, p->ini_path);  // logs the final suppressed set

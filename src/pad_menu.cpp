@@ -44,9 +44,9 @@ constexpr uint16_t kNav = kXDpadUp | kXDpadDown | kXA | kXB | kXX | kXY;  // lis
 // 2026-12-09 (user): Review merged into Debug ("Mark aimed object" is Debug's last row)
 // 2026-12-11 menu-cleanup: kMarker = the LB-hold card (its only page); the rest are the skate menu's lists (kHome first)
 // 2026-12-11 lb-menu: no Ramps list (the park editor has them); Rails editor is a Debug sub-list
-enum Page : int { kMarker = 0, kHome, kBoards, kTeleport, kSettings, kDebug, kRailsEd, kDbgAB, kDbgTools, kPhysics, kPageCount };
+enum Page : int { kMarker = 0, kHome, kBoards, kTeleport, kSettings, kDebug, kRailsEd, kDbgAB, kDbgTools, kPhysics, kSkater, kPageCount };
 constexpr const char* kPageName[kPageCount] = {"Marker", "Skate menu", "Boards", "Teleport", "Settings",
-                                               "Debug", "Rails editor", "A/B switches", "Logs and tools", "Physics"};
+                                               "Debug", "Rails editor", "A/B switches", "Logs and tools", "Physics", "Skater"};
 constexpr int parent(int page) { if(page==kPhysics) return kSettings; return page == kDbgAB || page == kDbgTools || page == kRailsEd ? kDebug : kHome; }
 constexpr int ext_which(int page) { return page == kSettings ? 0 : page == kDbgAB ? 1 : 2; }  // pad_menu.hpp ext_rows
 
@@ -89,6 +89,7 @@ enum class Kind : uint8_t {
     ext,        // arg = row of ext_rows(ext_which(page))
     rail_ed,    // arg = rails::editor_row index
     boost,      // 2026-12-14 (user): arg 0 speed, 1 jump; d-pad left / right steps it (quickmenu::step_boost_mps)
+    skater,     // arg = skater_row index; A or d-pad left / right changes it
 };
 
 struct Item {
@@ -218,6 +219,7 @@ void build(List& l, int page, int level, bool view_on) {
             std::snprintf(l.title, sizeof(l.title), "Skate menu");
             std::snprintf(l.hint, sizeof(l.hint), "A open   B close");
             add(l, Kind::open_page, kBoards, -1, "Board: %s  >", board::model_display(board::model_selected()));
+            add(l, Kind::open_page, kSkater, -1, "Skater: %s  >", skater_name());
             add(l, Kind::open_page, kTeleport, -1, "Teleport  >");
             add(l, Kind::open_page, kSettings, -1, "Settings  >");
             if (forge::enabled()) add(l, Kind::forge_open, 0, -1, "Park editor (free camera)");
@@ -257,6 +259,16 @@ void build(List& l, int page, int level, bool view_on) {
                         if (Item* it = add(l, Kind::board_model, i, -1, "%s", board::model_display(i)))
                             it->cur = i == board::model_selected();
             }
+            break;
+        case kSkater:
+            std::snprintf(l.title, sizeof(l.title), "Skater: %s", skater_name());
+            std::snprintf(l.hint, sizeof(l.hint), "< > change   B back");
+            for (int i = 0; i < kSkaterRows; ++i) {
+                char text[48];
+                skater_row(i, text);
+                add(l, Kind::skater, i, -1, "%s", text);
+            }
+            add(l, Kind::open_page, kBoards, -1, "Board: %s  >", board::model_display(board::model_selected()));
             break;
         case kTeleport:
             std::snprintf(l.title, sizeof(l.title), "Teleport");
@@ -570,6 +582,9 @@ Host activate(const Item& it, bool view_on) {
         case Kind::boost:
             flash("D-pad left / right: change");
             return Host::none;
+        case Kind::skater:
+            skater_step(it.arg, 1);
+            return Host::none;
         case Kind::none: break;
     }
     return Host::none;
@@ -621,7 +636,7 @@ bool lr_taken() {
     if (!s.active || !s.latched) return false;
     const int sel = s.sel[s.page][s.level[s.page] ? 1 : 0];
     return sel >= 0 && sel < s.list.n &&
-           (s.list.items[sel].kind == Kind::boost || (s.list.items[sel].kind == Kind::rate && s.list.items[sel].arg < 3));
+           (s.list.items[sel].kind == Kind::boost || s.list.items[sel].kind == Kind::skater || (s.list.items[sel].kind == Kind::rate && s.list.items[sel].arg < 3));
 }
 
 bool review_open() {
@@ -749,6 +764,10 @@ TickOut tick(const TickIn& in) {
             // Physics rows: left / right step the value like the boost row (lr_taken keeps the LB chords away; works with LB held)
             s.masked |= static_cast<uint16_t>(rise & (kXDpadLeft | kXDpadRight));
             ride_rates::adjust(s.list.items[sel].arg, rise & kXDpadRight ? 1 : -1);
+            build(s.list, s.page, s.level[s.page], in.view_on);
+        } else if ((rise & (kXDpadLeft | kXDpadRight)) && n > 0 && s.list.items[sel].kind == Kind::skater) {
+            s.masked |= static_cast<uint16_t>(rise & (kXDpadLeft | kXDpadRight));
+            skater_step(s.list.items[sel].arg, rise & kXDpadRight ? 1 : -1);
             build(s.list, s.page, s.level[s.page], in.view_on);
         } else if ((rise & kXX) && s.page == kTeleport) {  // 2026-12-10 (user): save the current spot
             out.host = Host::tp_add;

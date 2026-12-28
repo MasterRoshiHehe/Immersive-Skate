@@ -1,0 +1,118 @@
+// The rules of version 1 (stowing, falls, cardio speed, skater setup), without the game.
+#include "../src/fall_core.hpp"
+#include "../src/push_core.hpp"
+#include "../src/skater_setup.hpp"
+#include "../src/stow_core.hpp"
+
+#include <cstdio>
+#include <functional>
+
+static int fails;
+#define CK(x) do { const bool o = (x); std::printf("%s %s\n", o ? "ok  " : "FAIL", #x); fails += !o; } while (0)
+
+using stow::Why;
+struct Asked { int weapon = 0, mission = 0; uint64_t first = 0; };
+static Asked run(uint64_t ms, const std::function<void(uint64_t, stow::In&)>& f) {
+    stow::Watch w;
+    Asked a;
+    for (uint64_t t = 0; t < ms; t += 33) {
+        stow::In in{true, true, stow::kUnarmed, 0};
+        f(t, in);
+        const Why y = w.tick(in, 5000 + t);
+        if (y != Why::none && !a.first) a.first = t;
+        a.weapon += y == Why::weapon, a.mission += y == Why::mission;
+    }
+    return a;
+}
+
+int main() {
+    constexpr uint32_t pistol = 0x1111, rifle = 0x2222;
+    Asked a = run(10000, [](uint64_t, stow::In&) {});
+    CK(!a.weapon && !a.mission);
+    a = run(5000, [&](uint64_t t, stow::In& in) { if (t > 3000) in.weapon = pistol, in.board_out = t < 3800; });
+    CK(a.weapon == 1 && a.first > 3150 && a.first < 3400);
+    a = run(10000, [&](uint64_t, stow::In& in) { in.weapon = pistol; });
+    CK(!a.weapon);  // already in hand when she got on
+    a = run(5000, [&](uint64_t t, stow::In& in) { in.weapon = t > 3000 ? rifle : pistol; in.board_out = t < 4000; });
+    CK(a.weapon == 1);  // another weapon
+    a = run(9000, [&](uint64_t t, stow::In& in) { in.weapon = t < 3000 ? pistol : t < 5000 ? 0 : pistol; in.board_out = t < 6000; });
+    CK(a.weapon == 1 && a.first > 5000);  // put away, drawn again
+    a = run(9000, [&](uint64_t t, stow::In& in) { in.weapon = t % 330 < 100 ? pistol : 0; });
+    CK(!a.weapon);  // flicker
+    a = run(9000, [&](uint64_t t, stow::In& in) { in.weapon_ok = t < 3000 || t > 5000; in.weapon = t > 3500 ? pistol : 0; });
+    CK(!a.weapon);  // changed while it doesn't count (gun mode, a fall)
+    a = run(5000, [&](uint64_t t, stow::In& in) { in.mission = t > 3000; in.board_out = t < 4000; });
+    CK(a.mission == 1 && a.first > 3400 && a.first < 3700);
+    a = run(9000, [&](uint64_t, stow::In& in) { in.mission = 1; });
+    CK(!a.mission);  // was already running
+    a = run(9000, [&](uint64_t t, stow::In& in) { in.mission = t > 1000; in.board_out = t > 4000; });
+    CK(!a.mission);  // taking the board out during a mission is fine
+    a = run(9000, [&](uint64_t t, stow::In& in) { in.mission = t > 3000 && t < 3300; });
+    CK(!a.mission);
+    a = run(9000, [&](uint64_t, stow::In& in) { in.mission = -1; });
+    CK(!a.mission);
+    a = run(7000, [&](uint64_t t, stow::In& in) { in.mission = t > 3000; });
+    CK(a.mission == 2);  // still out: asked once more
+
+    const fall::Cost c;
+    CK(fall::health_after(c, 100, 100, 100, 2.0f) == 98);
+    CK(fall::health_after(c, 100, 100, 100, 60.0f) == 92);
+    CK(fall::health_after(c, 170, 170, 170, 8.5f) > 160 && fall::health_after(c, 170, 170, 170, 8.5f) < 167);
+    CK(fall::health_after(c, 100, 80, 100, 20.0f) == -1);  // the game already took more
+    CK(fall::health_after(c, 52, 52, 100, 20.0f) == 50);
+    CK(fall::health_after(c, 50, 50, 100, 20.0f) == -1 && fall::health_after(c, 20, 20, 100, 20.0f) == -1);
+    CK(fall::health_after(c, 100, 0, 100, 5.0f) == -1 && fall::health_after(c, 0, 0, 0, 5.0f) == -1);
+    CK(fall::health_after(c, 100, 100, 100, NAN) == -1);
+    int hp = 100;
+    for (int i = 0; i < 200; ++i) if (const int n = fall::health_after(c, hp, hp, 100, 20.0f); n > 0) hp = n;
+    CK(hp == 50);  // 200 bad falls never kill her
+
+    CK(push::fitness(0, 0) == 0.0f && push::fitness(3, 0) == 1.0f && push::fitness(3, 3) == 1.0f);
+    CK(push::fitness(2, 0) > 0.66f && push::fitness(2, 0) < 0.67f && push::fitness(-5, 0) == 0.0f);
+    auto ride = [](float gain, bool pushing, bool ground, float start, float vz = 0.0f) {
+        push::Nudger n;
+        float v = start, best = start;
+        for (uint64_t t = 1000; t < 21000; t += 33) {
+            v += n.tick(pushing && t % 900 < 300, ground, v * 0.6f, v * 0.8f, vz, gain, t);
+            v -= 0.25f * 0.033f;  // rolling resistance, made up
+            best = std::max(best, v);
+        }
+        return best;
+    };
+    CK(ride(0.08f, true, true, 8.4f) > 9.1f && ride(0.08f, true, true, 8.4f) <= 8.55f * 1.08f + 0.001f);
+    CK(ride(0.0f, true, true, 8.4f) == 8.4f && ride(0.08f, false, true, 8.4f) == 8.4f);
+    CK(ride(0.08f, true, false, 8.4f) == 8.4f && ride(0.08f, true, true, 4.0f) == 4.0f);
+    CK(ride(0.08f, true, true, 12.0f) == 12.0f);        // downhill speed is left alone
+    CK(ride(0.08f, true, true, 8.4f, 2.0f) == 8.4f);    // not on a slope
+    CK(ride(0.08f, true, true, NAN) != 1.0f);
+
+    using skater::Book;
+    using skater::Setup;
+    wchar_t dir[MAX_PATH] = {};
+    GetTempPathW(MAX_PATH, dir);
+    const std::wstring file = std::wstring(dir) + L"skater_setup_test.ini";
+    DeleteFileW(file.c_str());
+    Book b;
+    Setup live{0, 0, 1, 7, 7, "skateboard"};
+    CK(b.tick(-1, live) == Book::Do::nothing && b.cur == -1);
+    CK(b.tick(1, live) == Book::Do::save && b.of[1] == live);
+    live.goofy = 1, live.board = "surf";
+    CK(b.tick(1, live) == Book::Do::save && b.tick(1, live) == Book::Do::nothing);
+    CK(b.tick(0, live) == Book::Do::save && b.of[0].goofy == 1);  // Jason starts from hers
+    live.goofy = 0, live.trucks = 2;
+    CK(b.tick(0, live) == Book::Do::save);
+    CK(b.tick(-1, live) == Book::Do::nothing && live.trucks == 2);
+    CK(b.tick(1, live) == Book::Do::apply && live.goofy == 1 && live.trucks == 7 && live.board == "surf");
+    CK(b.tick(0, live) == Book::Do::apply && live.goofy == 0 && live.trucks == 2);
+    Setup r;
+    CK(!skater::load(file, 0, r) && !skater::load(file, 1, r));
+    CK(skater::save(file, 0, b.of[0]) && skater::save(file, 1, b.of[1]));
+    CK(skater::load(file, 0, r) && r == b.of[0]);
+    CK(skater::load(file, 1, r) && r == b.of[1]);
+    WritePrivateProfileStringW(L"Lucia", L"Trucks", L"99", file.c_str());
+    CK(skater::load(file, 1, r) && r.trucks == 10);
+    DeleteFileW(file.c_str());
+
+    std::printf("failures %d\n", fails);
+    return fails;
+}

@@ -98,6 +98,7 @@ controls pause while it is open. It also closes when you pause. The menu opened 
 | **Board** | Pick the board model | **A** opens a group (Boards, Jokes, Weapons), **A** picks a board (saved for next time) |
 | **Teleport** | Jump to saved spots | **A**: go there. **X**: save where you stand. **Y**: delete a saved spot (built-in spots can't be deleted) |
 | **Settings** | Fall mode, **Speed boost** / **Jump boost** strength, Skate 3 sounds, world collision, hit reactions, hide hat / props, **Card position** (move the menu, save to the ini) | **A** toggles. On a boost row **D-pad left / right** changes it (speed 1 m/s, jump 5 m/s a step, up to 30 / 40), at once and saved to the ini |
+| **Skater** | Stance, posture, style, trucks, wheels and board of the character you play | **D-pad left / right** or **A** changes a row. Lucia and Jason each keep their own, in `plugins\skate\skater_setup.ini` |
 | **Park editor (free camera)** | Opens the park editor (ramps are in its palette) | See [build a skate park](#build-a-skate-park) |
 | **Debug** | Collision checks, logs, the world label camera and the rails editor | See below |
 
@@ -161,6 +162,10 @@ Three fall modes, switched live:
 | **forgiving** | No falls from: board twisted off your feet, bad landing angle, hard landing, landing a grind too fast, losing balance at low speed, leaning into a wall |
 | **off** | None of Skate 3's fall reasons knock you down (a fall the engine forces can still happen) |
 
+When you do fall, Leonida takes over: ragdoll, get-up, and a little health lost (2 to 8 % by speed, never below half). You are
+then standing with the board in your hand. Falls in the first 3 seconds after you start stay Skate 3's own.
+ini: `gta_falls=0` for Skate 3's falls, `gta_falls_health=0` for no health loss.
+
 Switch with the skate menu > **Settings**, first row **Fall mode**, press **A**. The mode you start with is set in
 the ini (`wipeouts`).
 
@@ -175,6 +180,9 @@ the ini (`wipeouts`).
 
 Aiming while standing with the board in hand drops the board.
 
+Outside gun mode, drawing a weapon from Leonida's wheel (hold **LB**) puts the board away. A mission that starts does the
+same; you can take the board out again during the mission. Being wanted never does. ini: `stow_on_weapon`, `stow_on_mission`.
+
 ### go faster or jump higher
 
 While riding, on the board, with wheels on the ground:
@@ -188,6 +196,9 @@ Both work on the ground, in the air and on a rail: in the air the jump boost add
 speed the way you're going; on a rail the speed boost speeds the grind up along the rail and the jump boost pops you
 off it upward. They're refused off the board or while bailing; the key list says why.
 
+Pushing also tops out a little higher the fitter the character is (Leonida's cardio), up to `cardio_speed_percent` (8). It is
+never lower than Skate 3's own speed.
+
 ### change the camera or my stance
 
 | Press | Does |
@@ -195,12 +206,13 @@ off it upward. They're refused off the board or while bailing; the key list says
 | **LB** + **L3** | Camera high / low |
 | **LB** + **R3** | Stance regular / goofy |
 
-Both reset to the ini values the next time the game starts.
+The camera resets to the ini value the next time the game starts. The stance is remembered per character (skate menu >
+**Skater**).
 
 ### pick a different board
 
 Skate menu > **Board**: **A** opens a group (Boards, Jokes, Weapons), **A** on a board picks it. It is applied at
-once and remembered.
+once and remembered, for Lucia and Jason separately.
 
 ### review a ride
 
@@ -373,7 +385,7 @@ worth changing:
 | `wipeouts_forgiving` | `3,5,6,8,11,19` | Which fall reasons `forgiving` ignores |
 | `lifecycle` | `1` | `1`: start on foot with the board in hand (press Y). `0`: start on the board |
 | `camera_type` | `high` | Start camera: `high` or `low` |
-| `presentation_flags` | `1` | Add `8` (so `9`) to start in goofy stance |
+| `presentation_flags` | `1` | Add `8` (so `9`) to start in goofy stance, for a character without a saved **Skater** setup |
 | `camera` | `1` | `0` uses Leonida's camera instead of Skate 3's |
 | `board_model` | `skateboard` | Start board (the Boards page choice overrides it) |
 | `board_on_stop` | `ground` | When skating ends by itself, leave the board on the ground or `delete` it |

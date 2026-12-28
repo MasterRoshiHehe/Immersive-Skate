@@ -22,7 +22,7 @@ namespace {
 namespace tr = vise_menu::training;
 constexpr uint64_t GET_PLAYER_CHARACTER_HASH = 0x6BB683FC651CCE47ull;  // i32 -> u32
 constexpr uint64_t GET_CLOCK_DAY_OF_MONTH = 0x3ABB7F5A20D02869ull;     // -> i32
-constexpr int kLucia = 1;
+constexpr int kLucia = 1;  // workouts are stored for her only
 
 struct State {
     const vise_host_api_v1* host = nullptr;
@@ -33,7 +33,7 @@ struct State {
     bool ready = false, seen = false;
     tr::SkillValue last{};
     double clock = 0.0, next_poll = 0.0, next_record = 0.0;
-    bool lucia = false;
+    int who = -1;  // 0 Jason, 1 Lucia
     int day = -1;
     Due told = Due::no;
 };
@@ -106,12 +106,6 @@ tr::ArenaOps ops() noexcept {
     return o;
 }
 
-bool playing_lucia() {
-    vise::NativeCall c;
-    c.push_i32(0);
-    return vise::Host(S().host).invoke_native(GET_PLAYER_CHARACTER_HASH, c) == VISE_OK &&
-           static_cast<uint32_t>(c.ctx.returns[0]) == tr::kCharacterHashes[kLucia];
-}
 int game_day() {
     vise::NativeCall c;
     if (vise::Host(S().host).invoke_native(GET_CLOCK_DAY_OF_MONTH, c) != VISE_OK) return -1;
@@ -120,6 +114,22 @@ int game_day() {
 }
 
 }  // namespace
+
+int playing(const vise_host_api_v1* host) {
+    vise::NativeCall c;
+    c.push_i32(0);
+    if (vise::Host(host).invoke_native(GET_PLAYER_CHARACTER_HASH, c) != VISE_OK) return -1;
+    for (int i = 0; i < tr::kCharacterCount; ++i)
+        if (static_cast<uint32_t>(c.ctx.returns[0]) == tr::kCharacterHashes[i]) return i;
+    return -1;
+}
+
+bool record(int& who, int& level, int& workouts) {
+    const State& s = S();
+    if (!s.enabled || !s.ready || !s.seen || s.who < 0) return false;
+    who = s.who, level = s.last.level, workouts = s.last.sessions;
+    return true;
+}
 
 void init(const vise_host_api_v1* host, const std::wstring& ini) {
     State& s = S();
@@ -142,21 +152,23 @@ void tick(bool playable, bool on_board, float speed, float dt) {
 
     if (s.clock >= s.next_poll) {
         s.next_poll = s.clock + 1.0;
-        s.lucia = playing_lucia();
-        s.day = s.lucia ? game_day() : -1;
+        const int who = playing(s.host);
+        if (who != s.who) s.who = who, s.ready = s.seen = false, s.next_record = s.clock;
+        s.day = who == kLucia ? game_day() : -1;
     }
-    if (!s.lucia) return;
+    if (s.who < 0) return;
+    const char* name = tr::kCharacterNames[s.who];
     if (s.clock >= s.next_record) {
         // Checking the story memory may be slow (it is large): rarely once the record is found, and more rarely on foot.
-        s.ready = (s.scanner.poll(s.clock, 1u << kLucia, true, ops()) & (1u << kLucia)) != 0;
+        s.ready = (s.scanner.poll(s.clock, 1u << s.who, true, ops()) & (1u << s.who)) != 0;
         s.next_record = s.clock + (!s.ready ? 0.1 : on_board ? 10.0 : 30.0);
         tr::SkillValue now{};
-        if (s.ready && s.scanner.read_skill(kLucia, tr::Skill::Cardio, now, ops())) {
+        if (s.ready && s.scanner.read_skill(s.who, tr::Skill::Cardio, now, ops())) {
             if (!s.seen)
-                logf(VISE_LOG_INFO, "Lucia's record: level %d of 4, points %d, workouts %d", now.level + 1, now.points, now.sessions);
+                logf(VISE_LOG_INFO, "%s's record: level %d of 4, points %d, workouts %d", name, now.level + 1, now.points, now.sessions);
             else if (!(now == s.last))
-                logf(VISE_LOG_INFO, "the game changed Lucia's record: level %d -> %d, points %d -> %d, workouts %d -> %d (%s)",
-                     s.last.level + 1, now.level + 1, s.last.points, now.points, s.last.sessions, now.sessions,
+                logf(VISE_LOG_INFO, "the game changed %s's record: level %d -> %d, points %d -> %d, workouts %d -> %d (%s)",
+                     name, s.last.level + 1, now.level + 1, s.last.points, now.points, s.last.sessions, now.sessions,
                      on_board ? "on the board" : "off the board");
             s.seen = true;
             s.last = now;
@@ -164,7 +176,7 @@ void tick(bool playable, bool on_board, float speed, float dt) {
             s.ready = false;
         }
     }
-    if (!s.ready || s.day < 0) return;
+    if (!s.ready || s.day < 0 || s.who != kLucia) return;
 
     const Due due = step(s.progress, s.rules, on_board, speed, dt, s.day, s.last.sessions);
     if (due != s.told && (due == Due::already_today || due == Due::level_full))

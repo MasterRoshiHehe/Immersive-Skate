@@ -112,4 +112,10 @@ void shutdown();
 const char* wipeouts_name();
 void wipeouts_next();
 
+// The Skater page: the played character's own setup; defined in plugin_entry.cpp.
+constexpr int kSkaterRows = 5;
+const char* skater_name();
+void skater_row(int row, char (&out)[48]);
+void skater_step(int row, int delta);
+
 }  // namespace pad_menu

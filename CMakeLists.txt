@@ -230,6 +230,13 @@ if(VISE_SKATE_TESTS)
     endif()
 
     # Stop from the board: dismount first
+    if(WIN32)
+        add_executable(skating_fits_test tests/skating_fits_test.cpp)
+        target_compile_features(skating_fits_test PRIVATE cxx_std_20)
+        target_compile_definitions(skating_fits_test PRIVATE NOMINMAX)
+        target_compile_options(skating_fits_test PRIVATE /EHsc /utf-8)
+        add_test(NAME skating_fits_test COMMAND skating_fits_test)
+    endif()
     add_executable(step_off_test tests/step_off_test.cpp)
     target_compile_features(step_off_test PRIVATE cxx_std_20)
     add_test(NAME step_off_test COMMAND step_off_test)

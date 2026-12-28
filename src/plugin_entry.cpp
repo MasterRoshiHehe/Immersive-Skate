@@ -74,6 +74,10 @@
 #include "camera.hpp"    // 2026-12-08: skate camera (runtime / host chase)
 #include "cardio.hpp"
 #include "step_off_core.hpp"
+#include "fall_core.hpp"
+#include "push_core.hpp"
+#include "skater_setup.hpp"
+#include "stow_core.hpp"
 #include "controls.hpp"  // 2026-12-08: control suppression set
 #include "skeleton.hpp"
 #include "auto_coll.hpp"  // 2026-12-09 auto collision switch
@@ -132,7 +136,7 @@
 
 namespace {
 
-constexpr const char* kVersion = "0.15.1-chain9";  // 0.15.1 (2026-12-19): board deck collision on by default while skating (deck_coll_skating=1; toggle stays in the ini and controls). // 0.15.0 (2026-12-19): instant replay, free-flight park editing, ride tuning (PR #3, geneticd), keybind conflict fixes, Skate 3 park pieces generated at setup from your own Skate 3 copy (8 pieces). // 0.14.0 (2026-12-14): X jump boost without a grab, 30 s air-time backstop (no 5 s reset), boosts in the air and on rails (60 m/s cap), Speed / Jump boost rows in Settings, fall guard ignores falls with ground below, bridge sites (drawbridges always world collision, remembered pose), long bridge leaves keep the rider; needs bridges.tsv from the setup's world data. // 0.13.1 (2026-12-14): skate menu drawn only while LB is held and remembers its page, bowl coping edge fix, audio survives a pause. // 0.13.0 (2026-12-11): hybrid collision default (live map + world-cache tiles), props cover, forgiving falls, jump boost 25, new LB key list, bridge fixes. // 0.12.1 (2026-12-11): board deck collision off by default while skating. // 0.12.0 (2026-12-11): wipeout modes (normal / forgiving / off), floor pushes at once + 3 s throttle, phone blocked on LB, movers, VISE 0.4.0 hot-reload paths. // 0.11.0 (2026-12-10): gun mode, NPC body-part contact + rumble, collision rows, prop shape decoder fix. // 0.10.1 (2026-12-10): body collision auto, LB card latch, board back on the rack archetype, first stable release. // 0.10.0 (2026-12-09 overnight): vehicle-only ragdoll, hold-LB quick menu + boosts, anim-review bone-count fix + placement modes, rail editor (object rails), ramps, edges pass 2 (off), gameplay-cam sync (PORT.md sections 37-43). // 0.9.1 (2026-12-09): board-in-hand lifecycle start / put-away, bail remount fix, transition costs (PORT.md section 35). // 0.9.0 (2026-12-09): hit reactions (reactions.cpp) + bail handoff to Leonida ragdoll (PORT.md section 32). // 0.8.8 (2026-12-09): garment re-anchoring per limb, cloth diag, prop hide (PORT.md section 29). // 2026-12-09: phone blocked while skating + 2 s after (d-pad up). // 0.8.7 (2026-12-09): lip rails not carved under (bowl lip bumps; PORT.md 28b). // 0.8.6 (2026-12-08): hide park rails (rails editor; PORT.md section 28). // 0.8.5 (2026-12-08): bake cleanup, collision view rework + layer toggles (PORT.md section 27).  // 0.8.4 (2026-12-08): bake\prebake\ cells from the decoded .zbn collision (PORT.md section 26). // 0.8.2 (2026-12-08): rail clearance, radio bake rows, custom rails (PORT.md section 24)
+constexpr const char* kVersion = "0.15.1-chain10";  // 0.15.1 (2026-12-19): board deck collision on by default while skating (deck_coll_skating=1; toggle stays in the ini and controls). // 0.15.0 (2026-12-19): instant replay, free-flight park editing, ride tuning (PR #3, geneticd), keybind conflict fixes, Skate 3 park pieces generated at setup from your own Skate 3 copy (8 pieces). // 0.14.0 (2026-12-14): X jump boost without a grab, 30 s air-time backstop (no 5 s reset), boosts in the air and on rails (60 m/s cap), Speed / Jump boost rows in Settings, fall guard ignores falls with ground below, bridge sites (drawbridges always world collision, remembered pose), long bridge leaves keep the rider; needs bridges.tsv from the setup's world data. // 0.13.1 (2026-12-14): skate menu drawn only while LB is held and remembers its page, bowl coping edge fix, audio survives a pause. // 0.13.0 (2026-12-11): hybrid collision default (live map + world-cache tiles), props cover, forgiving falls, jump boost 25, new LB key list, bridge fixes. // 0.12.1 (2026-12-11): board deck collision off by default while skating. // 0.12.0 (2026-12-11): wipeout modes (normal / forgiving / off), floor pushes at once + 3 s throttle, phone blocked on LB, movers, VISE 0.4.0 hot-reload paths. // 0.11.0 (2026-12-10): gun mode, NPC body-part contact + rumble, collision rows, prop shape decoder fix. // 0.10.1 (2026-12-10): body collision auto, LB card latch, board back on the rack archetype, first stable release. // 0.10.0 (2026-12-09 overnight): vehicle-only ragdoll, hold-LB quick menu + boosts, anim-review bone-count fix + placement modes, rail editor (object rails), ramps, edges pass 2 (off), gameplay-cam sync (PORT.md sections 37-43). // 0.9.1 (2026-12-09): board-in-hand lifecycle start / put-away, bail remount fix, transition costs (PORT.md section 35). // 0.9.0 (2026-12-09): hit reactions (reactions.cpp) + bail handoff to Leonida ragdoll (PORT.md section 32). // 0.8.8 (2026-12-09): garment re-anchoring per limb, cloth diag, prop hide (PORT.md section 29). // 2026-12-09: phone blocked while skating + 2 s after (d-pad up). // 0.8.7 (2026-12-09): lip rails not carved under (bowl lip bumps; PORT.md 28b). // 0.8.6 (2026-12-08): hide park rails (rails editor; PORT.md section 28). // 0.8.5 (2026-12-08): bake cleanup, collision view rework + layer toggles (PORT.md section 27).  // 0.8.4 (2026-12-08): bake\prebake\ cells from the decoded .zbn collision (PORT.md section 26). // 0.8.2 (2026-12-08): rail clearance, radio bake rows, custom rails (PORT.md section 24)
 constexpr float kPi = 3.14159265358979f;
 constexpr float kDegToRad = kPi / 180.0f;
 constexpr float kRadToDeg = 180.0f / kPi;
@@ -2545,6 +2549,8 @@ struct Cfg {
     int getup_max_ms = 2500;   // 2026-12-09 lifecycle: get-up flag still up this long after the ragdoll = over
     float feet_tol = 0.6f;     // 2026-12-09 lifecycle: feet within this of the probed map ground = on the ground
     bool remount = true;
+    bool health = true;  // ini gta_falls_health: a fall costs a little health (fall_core.hpp)
+    fall::Cost cost;
 };
 struct St {
     Cfg cfg;
@@ -2564,6 +2570,7 @@ struct St {
     // 2026-12-09 lifecycle: ragdoll end time, raised spot (car roof / ledge: only the coarse pass is waited for)
     ULONGLONG rag_end = 0;
     bool raised = false;
+    int hp = 0;  // health when the fall began; 0 = nothing (left) to take
     // 2026-12-09 vehicle-ragdoll: the current wipeout episode (first Wipeout tick .. first non-Wipeout tick)
     bool ep = false, ep_logged = false, ep_handed = false;
     ULONGLONG ep_t = 0, ep_ride = 0;  // first Wipeout tick; g->active_since of its ride
@@ -2606,6 +2613,12 @@ void init(const std::wstring& ini) {
         c.mode = m == "all" ? Mode::all : (m == "off" || m == "0" || m == "none") ? Mode::off : Mode::vehicles;
         if (m != "all" && m != "off" && m != "0" && m != "none" && m != "vehicles" && m != "vehicle")
             LOGW("bail: ini bail_handoff_on='%s' unknown (vehicles | all | off): using vehicles", m.c_str());
+        if (ini_num(ini, "gta_falls", 1) != 0) {  // every fall Leonida's way; the two keys above are what the stock ini sets
+            c.on = true;
+            c.mode = Mode::all;
+            LOGI("falls: GTA ragdoll and get-up for every fall (ini gta_falls=1, over bail_handoff and bail_handoff_on)");
+        }
+        c.health = ini_num(ini, "gta_falls_health", 1) != 0;
         c.veh_window_ms = std::clamp(static_cast<int>(ini_num(ini, "bail_vehicle_window_ms", 600)), 0, 5000);
         c.veh_defer_ms = std::clamp(static_cast<int>(ini_num(ini, "bail_vehicle_defer_ms", 250)), 0, 2000);
         c.veh_min_closing = std::clamp(static_cast<float>(ini_num(ini, "bail_vehicle_min_closing", 2.5)), 0.0f, 50.0f);
@@ -2632,6 +2645,33 @@ void init(const std::wstring& ini) {
          c.on ? "ON" : "off (ini bail_handoff=0)", react::ragdoll_type_name(c.type), c.ragdoll_ms, c.vel_scale,
          c.max_speed, c.remount ? "on" : "OFF (ini bail_remount=0)", c.getup_max_ms, c.min_ms, c.feet_tol, c.max_ms,
          c.resample_m, c.cooldown_ms);
+}
+
+int health(const vise::NativeHandle& ped, bool full) {
+    vise::NativeCall c;
+    c.push_handle(ped);
+    if (full) c.push_bool(false);
+    const char* what = full ? "GET_ENTITY_MAX_HEALTH" : "GET_ENTITY_HEALTH";
+    return nat(full ? 0x92E8F3C3EA28A89Full : 0x158C3F087DC97878ull, c, what) ? c.return_i32(0) : 0;
+}
+void take_health(const vise::NativeHandle& ped) {
+    St& b = B();
+    const int before = std::exchange(b.hp, 0);
+    if (!b.cfg.health || before <= 0) return;
+    const int now = health(ped, false), full = health(ped, true);
+    const float v = std::sqrt(b.vel.x * b.vel.x + b.vel.y * b.vel.y + b.vel.z * b.vel.z);
+    const int want = fall::health_after(b.cfg.cost, before, now, full, v);
+    if (want > 0) {
+        vise::NativeCall c;
+        c.push_handle(ped);
+        c.push_i32(want);
+        c.push_handle(vise::NativeHandle{});
+        c.push_bool(true);  // not while she is invincible
+        c.push_bool(false);
+        nat(0x742054EA53D89812ull, c, "SET_ENTITY_HEALTH");
+    }
+    LOGI("bail #%u: health %d of %d before the fall at %.1f m/s, %d after it%s -> %d", b.count, before, full, v, now,
+         want > 0 ? ", taking a little" : " (nothing more to take)", health(ped, false));
 }
 
 void end(const char* why, bool abort) {
@@ -2874,6 +2914,7 @@ bool check(const SvOutput& o, const vise::NativeHandle& ped, ULONGLONG now) {
     b.last_wait.clear();
     b.rag_end = 0;     // 2026-12-09 lifecycle
     b.raised = false;
+    b.hp = health(ped, false);
     bool ret = false;
     const bool called = react::request_ragdoll(ped, b.cfg.type, b.cfg.ragdoll_ms, b.cfg.ragdoll_ms, ret);
     b.req_ret = ret;
@@ -2979,6 +3020,7 @@ void tick() {
         // comment). A ragdoll that never started counts as over once the request is 1 s old.
         if (rag) b.rag_end = 0;
         else if (!b.rag_end && (b.ragdolled || el > 1000)) b.rag_end = now;
+        if (b.hp && b.rag_end) take_health(ped);
         const ULONGLONG since_rag = b.rag_end ? now - b.rag_end : 0;
         const bool up_stuck = up && b.rag_end && since_rag > static_cast<ULONGLONG>(b.cfg.getup_max_ms);
         const bool settled =
@@ -3138,6 +3180,87 @@ void apply(Runtime& r,bool activating) {
 
 }
 }
+std::wstring skate_dir();
+
+// Lucia's and Jason's own skater setup (skater_setup.hpp). Stance, style and board are the mod's existing settings;
+// posture, trucks and wheels are only here.
+namespace skaters {
+skater::Book book;
+int posture = 0, trucks = 7, wheels = 7;
+bool send = true;
+std::wstring file;
+constexpr const char* postures[] = {"Default", "Stiff", "Slouch", "Buff"};
+
+skater::Setup live() {
+    return {camera::g_goofy.load() ? 1 : 0, posture, static_cast<int>(rideprefs::style.load()), trucks, wheels,
+            board::model_id(board::model_selected())};
+}
+void init() {
+    file = skate_dir() + L"\\skater_setup.ini";
+    for (int i = 0; i < 2; ++i) book.have[i] = skater::load(file, i, book.of[i]);
+    LOGI("skater setup: Jason %s, Lucia %s (plugins\\skate\\skater_setup.ini)", book.have[0] ? "saved" : "new", book.have[1] ? "saved" : "new");
+}
+void tick(ULONGLONG now) {
+    static ULONGLONG next = 0;
+    static int who = -1;
+    if (now >= next) next = now + 500, who = cardio::playing(g->host);
+    skater::Setup s = live();
+    const auto act = book.tick(who, s);
+    if (act == skater::Book::Do::nothing) return;
+    const bool apply = act == skater::Book::Do::apply;
+    if (apply) {
+        camera::g_goofy.store(s.goofy);
+        if (static_cast<int>(rideprefs::style.load()) != s.style) rideprefs::style = static_cast<unsigned>(s.style), rideprefs::dirty = true;
+        posture = s.posture, trucks = s.trucks, wheels = s.wheels, send = true;
+        for (int i = 0; i < board::model_count(); ++i)
+            if (s.board == board::model_id(i) && i != board::model_selected()) board::select_model(i, "skater setup");
+    }
+    const bool ok = apply || skater::save(file, who, book.of[who]);
+    LOGI("skater setup: %s %s: %s, posture %s, %s, trucks %d, wheels %d, board %s%s", skater::kNames[who], apply ? "in use" : "saved",
+         s.goofy ? "goofy" : "regular", postures[s.posture], rideprefs::styles[s.style], s.trucks, s.wheels, s.board.c_str(),
+         ok ? "" : " (NOT written)");
+}
+void push(Runtime& r, bool activating) {
+    if (!send && !activating) return;
+    send = false;
+    auto pf = reinterpret_cast<SvSetPostureFn>(GetProcAddress(r.mod, "sv_set_posture"));
+    auto ef = reinterpret_cast<SvSetEquipmentFn>(GetProcAddress(r.mod, "sv_set_equipment"));
+    uint32_t a = 0, b = 0;
+    auto f = [&] {
+        if (pf) a = pf(r.rt, static_cast<uint32_t>(posture));
+        if (ef) b = ef(r.rt, 0.1f * static_cast<float>(trucks), 0.1f * static_cast<float>(wheels));
+    };
+    if (!guarded(f)) return runtime_fault("sv_set_posture / sv_set_equipment");
+    LOGI("skater: posture %s (%u), trucks %.1f, wheels %.1f (%u)", postures[posture], a, trucks * 0.1, wheels * 0.1, b);
+}
+}  // namespace skaters
+
+// Cardio: a slightly higher top speed while pushing (push_core.hpp). Never slower than Skate's own.
+void cardio_speed_tick(const SvPad& pad, ULONGLONG now) {
+    static push::Nudger nudger;
+    static const float most = std::clamp(static_cast<float>(ini_num(g->ini_path, "cardio_speed_percent", 8)), 0.0f, 25.0f) * 0.01f;
+    static ULONGLONG told_ride = 0;
+    int who = 0, level = 0, workouts = 0;
+    if (!(most > 0.0f) || !cardio::record(who, level, workouts)) return;
+    const float gain = most * push::fitness(level, workouts);
+    const uint32_t ss = g->life_have ? g->life.skate_state : 0;
+    const bool pushing = (pad.buttons & (kXA | kXX)) && !(pad.buttons & kXLShoulder);
+    const SvVec3 v = g->out.velocity;
+    const float add = nudger.tick(pushing, ss >= 100u && ss <= 102u && !camera::g_yield.load(), v.x, v.y, v.z, gain, now);
+    if (!(add > 0.0f)) return;
+    static auto fn = reinterpret_cast<SvAddVelocityFn>(GetProcAddress(g->run.mod, "sv_add_velocity"));
+    if (!fn) return;
+    const float k = add / std::hypot(v.x, v.y);
+    const SvVec3 dv{v.x * k, v.y * k, 0.0f};
+    uint32_t ret = 0;
+    auto f = [&] { ret = fn(g->run.rt, &dv, 1u); };
+    if (!guarded(f)) return runtime_fault("sv_add_velocity");
+    if (told_ride != g->active_since)
+        LOGI("cardio speed: %s at level %d with %d workouts: top speed +%.1f%%, %.2f m/s now (sv_add_velocity -> %u)",
+             skater::kNames[who], level + 1, workouts, gain * 100.0f, std::hypot(v.x, v.y), ret);
+    told_ride = g->active_since;
+}
+
 void skate_tick(const SvPad& pad, float dt) {
     Runtime& r = g->run;
     if (g->skate == SkateState::off) {
@@ -3280,6 +3403,8 @@ void skate_tick(const SvPad& pad, float dt) {
         return;
     }
     rideprefs::apply(r,g->skate == SkateState::activating);
+    skaters::push(r, g->skate == SkateState::activating);
+    if (g->skate == SkateState::active) cardio_speed_tick(pad, now);
     if (g->skate == SkateState::activating) {
         g->skate = SkateState::active;
         g->active_since = now;
@@ -5486,6 +5611,37 @@ void tick_body() {
         gun::beat_tick(qi.riding);  // 2026-12-10 review H1: tick/frame beat probe (before gun::tick)
         gun::tick(pad, run_pad, qi.riding && !qi.menu_open, qi.on_board);  // 2026-12-10 (user): gun mode
     }
+    skaters::tick(now);
+    {  // a drawn weapon or a mission that starts puts the board away. Being wanted never does.
+        static stow::Watch watch;
+        static const bool on_weapon = ini_num(p.ini_path, "stow_on_weapon", 1) != 0, on_mission = ini_num(p.ini_path, "stow_on_mission", 1) != 0;
+        static ULONGLONG next = 0;
+        static uint32_t seen = 0;
+        static int logged = 0, mission_seen = -2;
+        if (now >= next && (on_weapon || on_mission)) {
+            next = now + 100;
+            stow::In si;
+            si.board_out = p.skate != SkateState::off || bail::active();
+            si.weapon_ok = on_weapon && p.skate == SkateState::active && !bail::active() && !camera::g_gun.load() && !wheel_open;
+            if (si.weapon_ok) {
+                vise::NativeCall c;
+                c.push_handle(player_ped());
+                si.weapon = nat(gun::HELD_WEAPON, c, "GET_SELECTED_PED_WEAPON") ? c.return_u32(0) : 0;
+                if (si.weapon != seen && logged < 20) ++logged, LOGI("stow: weapon in hand 0x%08X -> 0x%08X", seen, si.weapon);
+                seen = si.weapon;
+            }
+            if (on_mission) {
+                vise::NativeCall c;  // VISE::_IS_MISSION_ACTIVE; asked quietly: an older VISE doesn't have it
+                if (vise::Host(p.host).invoke_native(0x5649534553544F02ull, c) == VISE_OK) si.mission = c.return_bool(0) ? 1 : 0;
+                if (si.mission != mission_seen) LOGI("stow: mission %s", si.mission < 0 ? "state not available" : si.mission ? "running" : "not running");
+                mission_seen = si.mission;
+            }
+            if (const stow::Why why = watch.tick(si, now); why != stow::Why::none) {
+                LOGI("stow: putting the board away: %s", why == stow::Why::weapon ? "she drew a weapon" : "a mission started");
+                r |= kRStop;
+            }
+        }
+    }
     {  // The user's stop while on the board: Skate's own dismount first, then the stop. A second stop does not wait.
         static step_off::Exit leaving;
         const uint32_t ss = p.life_have ? p.life.skate_state : 0;
@@ -5926,6 +6082,31 @@ namespace pad_menu {  // 2026-12-10 (user): the LB card's Debug "Fall mode" row
 const char* wipeouts_name() { return kWipeNames[g_wipeouts.load()]; }
 void wipeouts_next() { on_wipeouts_next(nullptr); }
 
+const char* skater_name() { return skaters::book.cur < 0 ? "?" : skater::kNames[skaters::book.cur]; }
+void skater_row(int row, char (&out)[48]) {
+    const auto bar = [&](const char* name, const char* low, const char* high, int v) {
+        char b[] = "-----------";
+        b[std::clamp(v, 0, 10)] = '|';
+        std::snprintf(out, sizeof(out), "%s  %s [%s] %s", name, low, b, high);
+    };
+    switch (row) {
+        case 0: std::snprintf(out, sizeof(out), "Stance: %s  < >", camera::g_goofy.load() ? "Goofy" : "Regular"); break;
+        case 1: std::snprintf(out, sizeof(out), "Posture: %s  < >", skaters::postures[skaters::posture]); break;
+        case 2: std::snprintf(out, sizeof(out), "%s  < >", rideprefs::styles[rideprefs::style.load()]); break;
+        case 3: bar("Trucks", "loose", "tight", skaters::trucks); break;
+        default: bar("Wheels", "soft", "hard", skaters::wheels); break;
+    }
+}
+void skater_step(int row, int delta) {
+    switch (row) {
+        case 0: camera::g_goofy.store(camera::g_goofy.load() ? 0 : 1); break;
+        case 1: skaters::posture = (skaters::posture + delta + 4) % 4, skaters::send = true; break;
+        case 2: rideprefs::style = (rideprefs::style.load() + static_cast<unsigned>(delta + 4)) % 4, rideprefs::dirty = true; break;
+        case 3: skaters::trucks = std::clamp(skaters::trucks + delta, 0, 10), skaters::send = true; break;
+        default: skaters::wheels = std::clamp(skaters::wheels + delta, 0, 10), skaters::send = true; break;
+    }
+}
+
 // 2026-12-11 menu-cleanup: the skate menu's Settings (0), Debug > A/B switches (1), Debug > Logs and tools (2) rows:
 // the callbacks the old VISE Menu pages used (atomics / tick-side requests only).
 int ext_rows(int which, ExtRow* out, int max) {
@@ -5946,8 +6127,8 @@ int ext_rows(int which, ExtRow* out, int max) {
         tog("World: walls + cars/peds", [] { return walls::enabled() || dynamic::enabled(); }, &on_world_toggle);
         tog("Hit reactions: peds + cars", [] { return react::peds_on() || react::cars_on(); }, &react::menu_toggle);
         tog("Hide hat / props while skating", &cloth::hide_enabled, &cloth::menu_toggle);
-        static const bool bail_row = bail::on();  // as before: the row exists only with ini bail_handoff=1
-        if (bail_row) tog("Bail: GTA ragdoll handoff", &bail::on, &bail::menu_toggle);
+        static const bool bail_row = bail::on();  // only when the ini has it on
+        if (bail_row) tog("Falls: GTA ragdoll and get-up", &bail::on, &bail::menu_toggle);
     } else if (which == 1) {
         tog("Legend window", &hud_overlay::window_allowed, &on_legend_window_toggle);
         tog("Wall rays", &walls::rays, &on_walls_rays_toggle);
@@ -5991,6 +6172,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info) {
         bool found = false;
         p->cfg = load_config(p->ini_path, p->bin_dir, found);
         native_ride::remember();
+        skaters::init();
         pose::init(p->ini_path, dir + L"\\skate", [](bool warn, const char* t) {
             logf(warn ? VISE_LOG_WARN : VISE_LOG_INFO, "%s", t);
         });

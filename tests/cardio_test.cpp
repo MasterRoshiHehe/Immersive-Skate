@@ -95,10 +95,17 @@ int wmain(int, wchar_t** argv) {
     CK(same_but(1));  // standing, off the board and paused do not count
     who = tr::kCharacterHashes[0];
     ride(90);
-    CK(same_but(1));  // Jason: nothing
+    CK(same_but(1));  // Jason: nothing stored
+    int w = -1, lv = -1, n = -1;
+    CK(cardio::record(w, lv, n) && w == 0 && lv == 1 && n == 1 && logs.find("Jason's record: level 2") != std::string::npos);
     who = tr::kCharacterHashes[1];
     ride(20);
     CK(same_but(2));
+    CK(cardio::record(w, lv, n) && w == 1 && n == 2);
+    who = 0x1234;
+    ride(2);
+    CK(cardio::playing(&h) == -1 && !cardio::record(w, lv, n));
+    who = tr::kCharacterHashes[1];
     ride(90);
     CK(same_but(2));  // same in-game day
     day = 6;

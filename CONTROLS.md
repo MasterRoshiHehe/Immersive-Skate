@@ -218,6 +218,9 @@ off it upward. They're refused off the board or while bailing.
 Pushing also tops out a little higher the fitter the character is (Leonida's cardio), up to `cardio_speed_percent` (8). It is
 never lower than Skate 3's own speed.
 
+Pushing over cobbles, brick, dirt, gravel or sand trains a little of Lucia's strength: at most a quarter of a gym workout per
+in-game day (`strength_day_percent`), and a new level still takes the gym. `strength=0` turns it off.
+
 ### change the camera or my stance
 
 Phone > **Skate** > **On the board**: **Camera** high / low, **Stance** regular / goofy.

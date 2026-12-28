@@ -2,6 +2,7 @@
 
 #include "board.hpp"  // board::game_image()
 #include "cardio_core.hpp"
+#include "strength_core.hpp"
 #include "third_party/training_levels.hpp"
 
 #ifndef WIN32_LEAN_AND_MEAN
@@ -15,6 +16,8 @@
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
+#include <cwchar>
+#include <utility>
 
 namespace cardio {
 namespace {
@@ -36,6 +39,15 @@ struct State {
     int who = -1;  // 0 Jason, 1 Lucia
     int day = -1;
     Due told = Due::no;
+    bool strong = false, unsaved = false;  // strength from pushing (strength_core.hpp)
+    strength::Rules srules;
+    strength::Progress sp;
+    std::wstring file;
+    double next_strength = 0.0, next_save = 0.0;
+    int counted = 0, day_full_told = -1;
+    bool full_told = false;
+    tr::SkillValue slast{};
+    bool sseen = false;
 };
 State& S() {
     static State s;
@@ -113,7 +125,71 @@ int game_day() {
     return d >= 0 && d <= 31 ? d : -1;
 }
 
+void save_strength() {
+    State& s = S();
+    s.unsaved = false;
+    wchar_t v[96];
+    std::swprintf(v, 96, L"%.5f %.5f %d", s.sp.part, s.sp.today, s.sp.day);
+    if (!WritePrivateProfileStringW(L"Lucia", L"Part", v, s.file.c_str())) logf(VISE_LOG_WARN, "strength: the progress could not be written");
+}
+
+void strength_tick(bool on_board) {
+    State& s = S();
+    if (s.unsaved && s.clock >= s.next_save) s.next_save = s.clock + 20.0, save_strength();
+    if (s.clock < s.next_strength) return;
+    s.next_strength = s.clock + 10.0;
+    tr::SkillValue now{};
+    if (!s.scanner.read_skill(kLucia, tr::Skill::Strength, now, ops())) return;
+    if (!s.sseen || !(now == s.slast))
+        logf(VISE_LOG_INFO, "strength: Lucia's record: level %d, workouts %d, points %d (%s); from pushing: %.0f%% of the next workout", now.level + 1,
+             now.sessions, now.points, on_board ? "on the board" : "off the board", s.sp.part * 100.0f);
+    s.sseen = true, s.slast = now;
+    if (s.counted) {
+        logf(VISE_LOG_INFO, "strength: %d pushes on hard ground: %.1f%% of a workout so far, %.1f%% today (most %.0f%%)", s.counted,
+             s.sp.part * 100.0f, s.sp.today * 100.0f, s.srules.day_most * 100.0f);
+        s.counted = 0;
+    }
+    if (!strength::due(s.sp, s.srules, now.level, now.sessions)) {
+        if (s.sp.part >= 1 && !std::exchange(s.full_told, true))
+            logf(VISE_LOG_INFO, "strength: a workout is ready but this level has all of its own: kept until the gym raises the level");
+        return;
+    }
+    s.full_told = false;
+    tr::SkillValue want = now;
+    ++want.sessions;
+    if (s.scanner.write_skill(kLucia, tr::Skill::Strength, want, ops()).ok) {
+        s.slast = want;
+        strength::stored(s.sp);
+        save_strength();
+        logf(VISE_LOG_INFO, "strength: workout from pushing stored: workouts %d -> %d (level %d unchanged)", now.sessions, want.sessions, want.level + 1);
+    } else {
+        logf(VISE_LOG_WARN, "strength: workout NOT stored, tried again in 10 s");
+    }
+}
+
 }  // namespace
+
+void init_strength(const std::wstring& ini, const std::wstring& file) {
+    State& s = S();
+    s.file = file;
+    s.strong = GetPrivateProfileIntW(L"skate", L"strength", 1, ini.c_str()) != 0;
+    s.srules.pushes = static_cast<float>(std::clamp(static_cast<int>(GetPrivateProfileIntW(L"skate", L"strength_pushes", 1200, ini.c_str())), 50, 100000));
+    s.srules.day_most = .01f * static_cast<float>(std::clamp(static_cast<int>(GetPrivateProfileIntW(L"skate", L"strength_day_percent", 25, ini.c_str())), 0, 100));
+    wchar_t v[96]{};
+    GetPrivateProfileStringW(L"Lucia", L"Part", L"", v, 96, file.c_str());
+    strength::Progress p;
+    if (std::swscanf(v, L"%f %f %d", &p.part, &p.today, &p.day) == 3 && p.part >= 0 && p.part <= 1 && p.today >= 0 && p.today <= 1) s.sp = p;
+    logf(VISE_LOG_INFO, s.strong ? "strength: on: %.0f pushes on cobbles (fewer on dirt and sand) = one gym workout, at most %.0f%% of one per in-game day; %.0f%% so far"
+                                 : "strength: off (ini strength=0)", s.srules.pushes, s.srules.day_most * 100.0f, s.sp.part * 100.0f);
+}
+
+void pushed(ground::Kind kind, float speed) {
+    State& s = S();
+    if (!s.enabled || !s.strong || s.who != kLucia || !s.ready) return;
+    if (strength::push(s.sp, s.srules, kind, speed, s.day)) ++s.counted, s.unsaved = true;
+    else if (s.sp.day == s.day && s.sp.today >= s.srules.day_most - 1e-5f && s.day_full_told != s.day && strength::kHard[static_cast<int>(kind)] > 0)
+        s.day_full_told = s.day, logf(VISE_LOG_INFO, "strength: enough for today, more counts tomorrow");
+}
 
 int playing(const vise_host_api_v1* host) {
     vise::NativeCall c;
@@ -177,6 +253,7 @@ void tick(bool playable, bool on_board, float speed, float dt) {
         }
     }
     if (!s.ready || s.day < 0 || s.who != kLucia) return;
+    if (s.strong) strength_tick(on_board);
 
     const Due due = step(s.progress, s.rules, on_board, speed, dt, s.day, s.last.sessions);
     if (due != s.told && (due == Due::already_today || due == Due::level_full))

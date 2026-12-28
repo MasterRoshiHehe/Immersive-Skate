@@ -1,6 +1,7 @@
 // cardio_core.hpp rules, and cardio.cpp against a made-up game image and story memory (no VISE, no game).
 #include "../src/cardio.hpp"
 #include "../src/cardio_core.hpp"
+#include "../src/strength_core.hpp"
 #include "../src/third_party/training_levels.hpp"
 
 #include <windows.h>
@@ -121,6 +122,70 @@ int wmain(int, wchar_t** argv) {
     day = 8;
     ride(90);
     CK(rec[1]->cardio.sessions == 1);
+    // strength from pushing over hard ground
+    {
+        using ground::Kind;
+        strength::Rules r;
+        strength::Progress p;
+        CK(!strength::push(p, r, Kind::smooth, 5, 1) && !strength::push(p, r, Kind::grass, 5, 1) && p.part == 0);
+        CK(!strength::push(p, r, Kind::sand, .1f, 1) && !strength::push(p, r, Kind::sand, NAN, 1) && !strength::push(p, r, Kind::sand, .8f, -1));
+        int n = 0;
+        while (strength::push(p, r, Kind::rough, 4, 1)) ++n;
+        CK(n >= 299 && n <= 301 && std::fabs(p.part - .25f) < 1e-4f);  // a quarter of a workout, then no more that day
+        n = 0;
+        while (strength::push(p, r, Kind::sand, .8f, 2)) ++n;
+        CK(n >= 149 && n <= 151 && std::fabs(p.part - .5f) < 1e-4f);
+        for (int d = 3; d < 9; ++d) while (strength::push(p, r, Kind::loose, 3, d)) {}
+        CK(p.part == 1);  // never more than one workout waits
+        CK(strength::due(p, r, 1, 2) && !strength::due(p, r, 1, 3) && !strength::due(p, r, 3, 0) && !strength::due(p, r, 4, 0));
+    }
+    *reinterpret_cast<char**>(image + tr::kArenaBaseRva) = arena;
+    wchar_t dir[MAX_PATH];
+    GetTempPathW(MAX_PATH, dir);
+    const std::wstring file = std::wstring(dir) + L"vise_strength_test.ini";
+    DeleteFileW(file.c_str());
+    cardio::init_strength(argv[1], file);  // strength_pushes=100, strength_day_percent=50
+    rec[1]->strength = {1, 5, 1}, rec[1]->body = 4;  // as the game keeps it: 4 x level + weight
+    rec[0]->strength = {1, 0, 0};
+    day = 10;
+    ride(40, 0);
+    const std::vector<char> before2(arena, arena + size);
+    auto only = [&](int workouts) {
+        std::vector<char> now(arena, arena + size);
+        auto* s = reinterpret_cast<int32_t*>(now.data() + (reinterpret_cast<char*>(&rec[1]->strength.sessions) - arena));
+        if (*s != workouts) return false;
+        *s = 1;
+        return now == before2;
+    };
+    auto pushes = [&](int k, ground::Kind kind, float v) { for (int i = 0; i < k; ++i) cardio::pushed(kind, v), ride(.1f, 0); };
+    pushes(300, ground::Kind::smooth, 5);
+    pushes(300, ground::Kind::rough, 0);
+    CK(only(1));
+    pushes(300, ground::Kind::rough, 4);
+    ride(25, 0);
+    CK(only(1) && logs.find("50.0% of a workout so far") != std::string::npos && logs.find("enough for today") != std::string::npos);
+    cardio::init_strength(argv[1], file);  // the game started again: the same day stays used up
+    CK(logs.find("50% so far") != std::string::npos);
+    pushes(100, ground::Kind::sand, .8f);
+    ride(12, 0);
+    CK(only(1));
+    day = 11;
+    ride(2, 0);
+    pushes(26, ground::Kind::sand, .8f);
+    ride(12, 0);
+    CK(only(2));  // one more workout, nothing else in the story memory touched
+    who = tr::kCharacterHashes[0], day = 12;
+    ride(12, 0);
+    pushes(200, ground::Kind::sand, .8f);
+    ride(12, 0);
+    CK(only(2) && rec[0]->strength.sessions == 0);
+    who = tr::kCharacterHashes[1];
+    rec[1]->strength = {3, 0, 0};  // the game's top level: only the gym from here
+    ride(12, 0);
+    for (day = 13; day < 17; ++day) ride(2, 0), pushes(60, ground::Kind::sand, .8f);
+    ride(12, 0);
+    CK(rec[1]->strength.level == 3 && rec[1]->strength.sessions == 0 && logs.find("kept until") != std::string::npos);
+    DeleteFileW(file.c_str());
     std::puts(logs.c_str());
     std::printf("failures %d\n", fails);
     return fails;

@@ -142,7 +142,7 @@
 
 namespace {
 
-constexpr const char* kVersion = "0.15.1-chain27";  // 0.15.1 (2026-12-19): board deck collision on by default while skating (deck_coll_skating=1; toggle stays in the ini and controls). // 0.15.0 (2026-12-19): instant replay, free-flight park editing, ride tuning (PR #3, geneticd), keybind conflict fixes, Skate 3 park pieces generated at setup from your own Skate 3 copy (8 pieces). // 0.14.0 (2026-12-14): X jump boost without a grab, 30 s air-time backstop (no 5 s reset), boosts in the air and on rails (60 m/s cap), Speed / Jump boost rows in Settings, fall guard ignores falls with ground below, bridge sites (drawbridges always world collision, remembered pose), long bridge leaves keep the rider; needs bridges.tsv from the setup's world data. // 0.13.1 (2026-12-14): skate menu drawn only while LB is held and remembers its page, bowl coping edge fix, audio survives a pause. // 0.13.0 (2026-12-11): hybrid collision default (live map + world-cache tiles), props cover, forgiving falls, jump boost 25, new LB key list, bridge fixes. // 0.12.1 (2026-12-11): board deck collision off by default while skating. // 0.12.0 (2026-12-11): wipeout modes (normal / forgiving / off), floor pushes at once + 3 s throttle, phone blocked on LB, movers, VISE 0.4.0 hot-reload paths. // 0.11.0 (2026-12-10): gun mode, NPC body-part contact + rumble, collision rows, prop shape decoder fix. // 0.10.1 (2026-12-10): body collision auto, LB card latch, board back on the rack archetype, first stable release. // 0.10.0 (2026-12-09 overnight): vehicle-only ragdoll, hold-LB quick menu + boosts, anim-review bone-count fix + placement modes, rail editor (object rails), ramps, edges pass 2 (off), gameplay-cam sync (PORT.md sections 37-43). // 0.9.1 (2026-12-09): board-in-hand lifecycle start / put-away, bail remount fix, transition costs (PORT.md section 35). // 0.9.0 (2026-12-09): hit reactions (reactions.cpp) + bail handoff to Leonida ragdoll (PORT.md section 32). // 0.8.8 (2026-12-09): garment re-anchoring per limb, cloth diag, prop hide (PORT.md section 29). // 2026-12-09: phone blocked while skating + 2 s after (d-pad up). // 0.8.7 (2026-12-09): lip rails not carved under (bowl lip bumps; PORT.md 28b). // 0.8.6 (2026-12-08): hide park rails (rails editor; PORT.md section 28). // 0.8.5 (2026-12-08): bake cleanup, collision view rework + layer toggles (PORT.md section 27).  // 0.8.4 (2026-12-08): bake\prebake\ cells from the decoded .zbn collision (PORT.md section 26). // 0.8.2 (2026-12-08): rail clearance, radio bake rows, custom rails (PORT.md section 24)
+constexpr const char* kVersion = "0.15.1-chain28";  // 0.15.1 (2026-12-19): board deck collision on by default while skating (deck_coll_skating=1; toggle stays in the ini and controls). // 0.15.0 (2026-12-19): instant replay, free-flight park editing, ride tuning (PR #3, geneticd), keybind conflict fixes, Skate 3 park pieces generated at setup from your own Skate 3 copy (8 pieces). // 0.14.0 (2026-12-14): X jump boost without a grab, 30 s air-time backstop (no 5 s reset), boosts in the air and on rails (60 m/s cap), Speed / Jump boost rows in Settings, fall guard ignores falls with ground below, bridge sites (drawbridges always world collision, remembered pose), long bridge leaves keep the rider; needs bridges.tsv from the setup's world data. // 0.13.1 (2026-12-14): skate menu drawn only while LB is held and remembers its page, bowl coping edge fix, audio survives a pause. // 0.13.0 (2026-12-11): hybrid collision default (live map + world-cache tiles), props cover, forgiving falls, jump boost 25, new LB key list, bridge fixes. // 0.12.1 (2026-12-11): board deck collision off by default while skating. // 0.12.0 (2026-12-11): wipeout modes (normal / forgiving / off), floor pushes at once + 3 s throttle, phone blocked on LB, movers, VISE 0.4.0 hot-reload paths. // 0.11.0 (2026-12-10): gun mode, NPC body-part contact + rumble, collision rows, prop shape decoder fix. // 0.10.1 (2026-12-10): body collision auto, LB card latch, board back on the rack archetype, first stable release. // 0.10.0 (2026-12-09 overnight): vehicle-only ragdoll, hold-LB quick menu + boosts, anim-review bone-count fix + placement modes, rail editor (object rails), ramps, edges pass 2 (off), gameplay-cam sync (PORT.md sections 37-43). // 0.9.1 (2026-12-09): board-in-hand lifecycle start / put-away, bail remount fix, transition costs (PORT.md section 35). // 0.9.0 (2026-12-09): hit reactions (reactions.cpp) + bail handoff to Leonida ragdoll (PORT.md section 32). // 0.8.8 (2026-12-09): garment re-anchoring per limb, cloth diag, prop hide (PORT.md section 29). // 2026-12-09: phone blocked while skating + 2 s after (d-pad up). // 0.8.7 (2026-12-09): lip rails not carved under (bowl lip bumps; PORT.md 28b). // 0.8.6 (2026-12-08): hide park rails (rails editor; PORT.md section 28). // 0.8.5 (2026-12-08): bake cleanup, collision view rework + layer toggles (PORT.md section 27).  // 0.8.4 (2026-12-08): bake\prebake\ cells from the decoded .zbn collision (PORT.md section 26). // 0.8.2 (2026-12-08): rail clearance, radio bake rows, custom rails (PORT.md section 24)
 constexpr float kPi = 3.14159265358979f;
 constexpr float kDegToRad = kPi / 180.0f;
 constexpr float kRadToDeg = 180.0f / kPi;
@@ -5398,8 +5398,9 @@ void try_attach_menu() {
     // review M2: the card ignores the pad while VISE Menu is open; without is_menu_open (ABI 1.0) the row is left out
     const bool has_open = ext->size >= sizeof(MenuExtV1) && ext->is_menu_open;
     if (ext->register_submenu(kPageId, "Skate",
-                              "Skate 3 skating. Everything else is in the skate menu: LB + d-pad right (default) on the pad (Board, "
-                              "Teleport, Settings, Park editor, Debug). Log: [skate].",
+                              pad_menu::on_phone() ? "Skate 3 skating. Everything else is in the Skate app on the phone. Log: [skate]."
+                                                   : "Skate 3 skating. Everything else is in the skate menu: LB + d-pad right (default) on the pad (Board, "
+                                                     "Teleport, Settings, Park editor, Debug). Log: [skate].",
                               &p.page) != VISE_OK)
         return;
     const bool sl = pad_menu::start_left();  // 2026-12-09 cardstyle2: the chord's side follows pad_menu_start_dpad
@@ -5419,7 +5420,7 @@ void try_attach_menu() {
     };
     for (const auto& row : rows) {
         menu_handle_t h = 0;
-        if (row.r == kRMenu && !has_open) continue;
+        if (row.r == kRMenu && (!has_open || pad_menu::on_phone())) continue;
         if (p.item_count < static_cast<int>(std::size(p.items)) &&
             ext->register_action(kPageId, row.label, row.desc, &on_action,
                                  reinterpret_cast<void*>(static_cast<uintptr_t>(row.r)), &h) == VISE_OK)
@@ -5428,7 +5429,7 @@ void try_attach_menu() {
     p.menu = ext;
     native_ride::mount(p,ext);
     LOGI("VISE Menu page 'Skate' mounted (%d rows: start, stop, %sstatus)", p.item_count,
-         has_open ? "open skate menu, " : "[no 'Open skate menu': vise-menu ext ABI 1.0, no is_menu_open] ");
+         pad_menu::on_phone() ? "" : has_open ? "open skate menu, " : "[no 'Open skate menu': vise-menu ext ABI 1.0, no is_menu_open] ");
 }
 
 void detach_menu() noexcept {
@@ -6751,7 +6752,9 @@ void tick_body() {
     auto& flight=rideclip::flight;
     const bool allowFlight=can_replay && !rideclip::playing && !rideclip::waiting &&
         !pad_menu::menu_wanted() && !bail::active() && !entering && !gun::aiming;
-    if(flight.chord(raw_pad.connected?raw_pad.buttons:0,allowFlight && !(raw_pad.buttons&kXLShoulder))){
+    static bool noclip_ask=false;  // picked in the phone app
+    const bool noclip=std::exchange(noclip_ask,false) && allowFlight;
+    if(flight.chord(raw_pad.connected?raw_pad.buttons:0,allowFlight && !(raw_pad.buttons&kXLShoulder)) || noclip){
         if(!flight.on){
             flight.on=true;
             flight.origin=p.out.skater_position;
@@ -6845,6 +6848,8 @@ void tick_body() {
         } else if (b & kXLShoulder) {
             if ((rise & go_bit) && !(latched & go_bit)) {
                 if (skate_ui::menu_open()) LOGI("chord: LB + %s ignored (skate menu open)", go_n);
+                else if (p.skate != SkateState::off && pad_menu::on_phone() && walk::enabled())
+                    LOGI("chord: LB + %s ignored on the board (Triangle / Y gets off, then it puts the board away)", go_n);
                 else if (p.skate != SkateState::off) LOGI("chord: LB + %s -> stop", go_n), r |= kRStop;
                 else if (p.hold.held || skate_ui::park_busy()) LOGI("chord: LB + %s -> start refused (player held / park teleport running)", go_n);
                 else LOGI("chord: LB + %s -> start", go_n), r |= kRStart;
@@ -6857,7 +6862,7 @@ void tick_body() {
         // menu" = the skate menu: the card as a static menu (pad_menu.cpp) when the overlay can draw, else the game's
         // list menu (skate_ui.cpp). LB + Back no longer does anything.
         if (r & kRMenu) menu_chord = "(VISE Menu row)";
-        if (menu_chord) {
+        if (menu_chord && !pad_menu::on_phone()) {
             const bool card = pad_menu::takes_menu() && !skate_ui::menu_open();
             LOGI("chord: LB + %s -> skate menu (%s)", menu_chord, card ? "card" : "game list menu");
             if (card) pad_menu::request_toggle();
@@ -6892,14 +6897,20 @@ void tick_body() {
         pin.list_menu_open = skate_ui::menu_open() || skate_ui::pad_blocked(pad);
         pin.view_on = g_view_on.load();
         pin.board_out = p.skate != SkateState::off || bail::active();  // 2026-12-09 cardstyle2
-        if (pad_menu::configured() && ((pad.buttons & kXLShoulder) || pad_menu::menu_wanted())) {
+        if (pad_menu::configured() && ((pad.buttons & kXLShoulder) || pad_menu::menu_wanted() || pad_menu::leaving_phone())) {
             lb_paused = audio_out::game_paused();
             lb_on_foot_ok = p.skate == SkateState::off && !p.hold.held && !skate_ui::park_busy() &&
                             blocked(player_ped()) == nullptr;
         }
         pin.paused = lb_paused;
         pin.on_foot_ok = lb_on_foot_ok;
+        pin.carrying = walk::carrying();
+        pin.phone_out = pad_menu::leaving_phone() &&
+                        ent_bool(0x7D0DA88AD501AD08ull, player_ped(), "IS_PED_RUNNING_MOBILE_PHONE_TASK");
         pm = pad_menu::tick(pin);
+        if (pm.phone_back) controls::cancel_phone();
+        if (pm.host == pad_menu::Host::skate_toggle) r |= p.skate != SkateState::off ? kRStop : kRStart;
+        if (pm.host == pad_menu::Host::noclip) noclip_ask = true;
         if (pm.host == pad_menu::Host::park) r |= kRPark;
         if (pm.host == pad_menu::Host::tp_go && pm.tp >= 0) tp_pick = pm.tp, r |= kRPark;  // 2026-12-10 (user)
         if (pm.host == pad_menu::Host::tp_add) {  // 2026-12-10 (user): save where the player stands
@@ -7112,6 +7123,7 @@ void tick_body() {
                       std::strstr(st, "Bail") == nullptr && std::strncmp(st, "Biped", 5) != 0;
         qi.menu_open = skate_ui::menu_open() || skate_ui::pad_blocked(pad) || (pm.active && !pm.marker_page);
         qi.out = qi.riding ? &p.out : nullptr;
+        qi.marker_only = pad_menu::on_phone();
         qi.mod = p.run.mod;
         qi.rt = p.run.live() ? p.run.rt : nullptr;
         const quickmenu::TickOut qo = quickmenu::tick(qi);
@@ -7492,6 +7504,7 @@ void tick_body() {
         li.skate_on = p.skate != SkateState::off;  // 2026-12-09 cardstyle2: skate card vs wheel slot, d-pad sides
         li.board_out = li.skate_on || bail::active();
         li.start_left = pad_menu::start_left();
+        li.marker_only = pad_menu::on_phone();
         if (hud_overlay::needs_state(li.buttons)) {
             li.paused = audio_out::game_paused();
             li.on_foot_ok = p.skate == SkateState::off && !p.hold.held && !skate_ui::park_busy() &&

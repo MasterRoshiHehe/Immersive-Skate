@@ -2372,18 +2372,20 @@ bool legend_tick(const LegendIn& in) {
             if (Row* r = set_row(f, a, text)) r->dim = dim;
         };
         f.edSony=in.sonyKeys;
-        key_row(kTitle,in.sonyKeys?"HOLD L1":"HOLD LB",false);
+        if (!in.marker_only) key_row(kTitle,in.sonyKeys?"HOLD L1":"HOLD LB",false);
         for (int i = 0; i < in.quick_n && i < 5; ++i) {  // A X B L3 R3, from quickmenu.cpp (dim = grey)
             const LegendIn::QuickRow& q = in.quick_rows[i];
             key_row(glyph_arm(q.glyph), q.text, q.dim);
         }
         key_row(kUp, "Return to marker", !in.riding);
         key_row(kDown, flash ? (s.flash_bad ? "Marker refused?" : "Marker placed") : "Place marker", !in.riding);
-        key_row(arm_go, "Start / stop skating", !in.skate_on);
-        key_row(arm_next, "Skate menu", false);
-        key_row(kTitle,in.sonyKeys?"RELEASE L1":"RELEASE LB",false);
-        key_row(kReplayKey,"Replay editor",!in.replayReady);
-        key_row(kFlightKey,"Noclip",!in.flightReady);
+        if (!in.marker_only) {
+            key_row(arm_go, "Start / stop skating", !in.skate_on);
+            key_row(arm_next, "Skate menu", false);
+            key_row(kTitle,in.sonyKeys?"RELEASE L1":"RELEASE LB",false);
+            key_row(kReplayKey,"Replay editor",!in.replayReady);
+            key_row(kFlightKey,"Noclip",!in.flightReady);
+        }
     }
     f.mode = static_cast<uint8_t>(mode);
     // 2026-12-09 cardstyle: while LB is what shows it, the window draws only after LB has been down legend_show_delay
@@ -2408,6 +2410,10 @@ bool legend_tick(const LegendIn& in) {
 }
 
 void set_window_allowed(bool on) { S().allowed.store(on); }
+uint32_t view_rgb(int swatch) {
+    const COLORREF c = kViewRgb[std::clamp(swatch, 0, kViewColours - 1)];
+    return static_cast<uint32_t>(GetRValue(c)) << 16 | static_cast<uint32_t>(GetGValue(c)) << 8 | GetBValue(c);
+}
 bool window_allowed() { return S().allowed.load(); }
 
 void view_set(bool on) {

@@ -58,6 +58,7 @@ struct TickIn {
     bool on_board = false;         // riding and on the board (not off-board / wipeout / bail handoff)
     bool menu_open = false;        // skate list menu open (or holding the pad)
     const SvOutput* out = nullptr; // last runtime output (valid while riding)
+    bool marker_only = false;      // LB is only the marker's: no slots, no rows (they are in the phone app)
     HMODULE mod = nullptr;         // runtime module (exports)
     void* rt = nullptr;            // runtime handle (null when not live)
 };
@@ -82,6 +83,8 @@ bool boost_active();
 // 2026-12-14 (user): the skate menu's Settings rows (pad_menu.cpp). The boost strength in m/s (jump: boost_jump_mps,
 // else boost_speed_mps); a step (+1 / -1: 1 m/s speed, 5 m/s jump, within the ini clamps) applies at once and is saved
 // to the ini. Tick only.
+void boost(bool jump);  // one boost on the next tick on the board (the phone app)
+
 float boost_mps(bool jump);
 void step_boost_mps(bool jump, int dir);
 

@@ -5,14 +5,14 @@ controller. Button names are the ones printed on an Xbox pad: **LB / RB** (bumpe
 **A B X Y**, **D-pad**, **L3 / R3** (click a stick), **Back** (the View button). Skating itself has no keyboard
 controls; keyboard keys are listed only where they exist.
 
-Almost everything starts from **LB**. Hold it while the board is out and the buttons you can use are listed at the bottom right of the screen.
+Settings, boards, teleports, boosts, camera and tools are in the **Skate** app on her phone. On the board **LB** is only the marker's (and opens Leonida's wheel).
 
 ## Contents
 
 - [Cheat sheet](#cheat-sheet)
 - [Your first ride (1 minute)](#your-first-ride-1-minute)
-- [The LB key list](#the-lb-key-list)
-- [The skate menu](#the-skate-menu)
+- [LB on the board](#lb-on-the-board)
+- [The Skate app](#the-skate-app)
 - [Riding](#riding)
 - [I want to...](#i-want-to)
   - [get somewhere fast](#get-somewhere-fast)
@@ -32,16 +32,15 @@ Almost everything starts from **LB**. Hold it while the board is out and the but
 
 | Press | Does |
 |---|---|
-| **LB** + **D-pad left** | Start skating / stop skating |
+| **LB** + **D-pad left** | Take the board out / put it away (on foot; on the board it does nothing) |
 | **Y** | Get on / off the board |
 | **A** (or **X**) | Push |
 | **Right stick** flick | Ollie and flip tricks (Skate 3's flick-it) |
 | **LT / RT** in the air | Grab |
 | **B** | Brake |
-| Hold **LB** | Show the key list |
-| **LB** + **D-pad right** | Open the skate menu while skating, or back to the key list from it (boards, teleports, settings, park editor, debug) |
-| **LB** + **A** / **LB** + **X** | Speed / jump boost |
-| **LB** + **B** | Aim gun: gun mode on / off (not while **RB** is held: **LB** + **RB** + **B** is the emergency stop) |
+| **LB** + **D-pad down** / **up** | Place the marker / return to it (riding) |
+| Phone > **Skate** | Everything else |
+| **LB** + **RB** + **B** | Emergency stop |
 
 ## Your first ride (1 minute)
 
@@ -51,71 +50,37 @@ Almost everything starts from **LB**. Hold it while the board is out and the but
 4. Press **A** to push. Push a few times to pick up speed. Steer with the **left stick**.
 5. Pull the **right stick** down, then flick it up: an ollie.
 6. Press **B** to slow down.
-7. To finish, hold **LB** and press **D-pad left** again. The board is put away.
+7. To finish, press **Y** to get off, then hold **LB** and press **D-pad left**. The board is put away.
 
-## The LB key list
+## LB on the board
 
-With the board out (skating, or standing with the board in hand), hold **LB** and the buttons you can use are listed as plain text at the bottom right of the screen (no card, no
-background; description on the left, the button icon on the right); let go to hide it. It is the same list on foot and while riding. A line is **white** when it works right
-now and **grey** when it doesn't (for example **Speed** and **Jump** are grey on foot, **Aim gun** is white only while
-gun mode is on, **Start / stop skating** is white while you skate).
+Hold **LB** while riding and two lines show at the bottom right: **Return to marker** (**D-pad up**) and **Place marker**
+(**D-pad down**). Nothing else is on LB. They need the game in **borderless or windowed** mode to be seen; the buttons
+always work.
 
-| Press (while holding LB) | Does |
+## The Skate app
+
+Take out the phone and open **Skate**. It works on foot and while riding (she rolls on). It needs phone-kit
+(`plugins\phone-kit.asi`, `scripts\phone_kit_runtime.luau`); the app is `scripts\phone_kit\apps\skate`.
+**D-pad** moves, **A** picks or switches, **left / right** changes a row with `‹ ›`, **B** goes back.
+
+| Page | What it is for |
 |---|---|
-| **A** | Speed boost (riding) |
-| **X** | Jump boost (riding) |
-| **B** | Aim gun: gun mode on / off (riding) |
-| **L3** | Camera high / low (riding) |
-| **R3** | Stance regular / goofy (riding) |
-| **D-pad up** (tap) | Go to the marker (riding) |
-| **D-pad down** | Place a marker (riding) |
-| **D-pad left** | Start or stop skating |
-| **D-pad right** | Open the skate menu (below) |
+| **Take the board out / Put the board away** | Same as **LB** + **D-pad left**; also works while riding |
+| **On the board** | Speed boost, jump boost, aim gun, camera high / low, stance, noclip |
+| **Board** | Pick the board model (saved for next time) |
+| **Skater** | Stance, posture, style, trucks, wheels and board of the character you play. Lucia and Jason each keep their own, in `plugins\skate\skater_setup.ini` |
+| **Teleport** | Skate park and saved spots, save where you stand, delete a saved spot |
+| **Settings** | Physics, fall mode, boost strengths (speed 1 m/s, jump 5 m/s a step, up to 30 / 40), replay, difficulty, style, airtime, sounds, collision, hit reactions, hat / props, ragdoll, card position |
+| **Park editor** | See [build a skate park](#build-a-skate-park) |
+| **Debug** | Collision checks, views, tools and logs. You can ignore these for normal riding |
 
-Without the board out (before you start skating, or after you put it away), LB shows the game's usual weapon wheel with only a small skate slot, as before.
+What needs the screen (a teleport, a boost, the replay, noclip, the park editor, the free camera, taking the board out) puts
+the phone away first. Three tools then show a small list on the screen until **B**: **Mark aimed object** (aim with the
+camera; **A** = solid, right shape, **X** = solid, wrong shape, **Y** = not solid), **Rails editor** and **Card
+position**. They need borderless or windowed mode.
 
-The list needs the game in **borderless or windowed** mode. In exclusive fullscreen it is invisible.
-
-## The skate menu
-
-**LB** + **D-pad right** opens the skate menu. The menu is only drawn while you hold **LB**. While you are skating, letting go of LB hides it and the game remembers where you were (the list, and the highlighted row): hold LB again and the same place is back, not the key list. Off the board, letting go of LB closes it.
-It is a list about half the screen wide, to the right of the minimap.
-
-| Press | Does |
-|---|---|
-| **D-pad up / down** | Move through the list (hold to scroll) |
-| **A** | Open / choose / toggle the highlighted row |
-| **B** | Back one list. On the first list: leave the menu (LB shows the key list again) |
-| **LB** + **D-pad right** (while skating) | From any list: back to the key list and forget the place. From the key list: open the menu again |
-
-The remembered place is forgotten when you stop skating, after **B** on the first list, and after a pick that takes you somewhere (teleport, park editor, free camera); LB then shows the key list. Without the board, LB keeps the game's weapon wheel.
-
-While the menu is open your D-pad and face buttons go to the menu, not to the skater. On foot, the game's own
-controls pause while it is open. It also closes when you pause. The menu opened from VISE Menu (no LB held) stays open until **B**.
-
-| List | What it is for | Buttons |
-|---|---|---|
-| **Board** | Pick the board model | **A** opens a group (Boards, Jokes, Weapons), **A** picks a board (saved for next time) |
-| **Teleport** | Jump to saved spots | **A**: go there. **X**: save where you stand. **Y**: delete a saved spot (built-in spots can't be deleted) |
-| **Settings** | Fall mode, **Speed boost** / **Jump boost** strength, Skate 3 sounds, world collision, hit reactions, hide hat / props, **Card position** (move the menu, save to the ini) | **A** toggles. On a boost row **D-pad left / right** changes it (speed 1 m/s, jump 5 m/s a step, up to 30 / 40), at once and saved to the ini |
-| **Skater** | Stance, posture, style, trucks, wheels and board of the character you play | **D-pad left / right** or **A** changes a row. Lucia and Jason each keep their own, in `plugins\skate\skater_setup.ini` |
-| **Park editor (free camera)** | Opens the park editor (ramps are in its palette) | See [build a skate park](#build-a-skate-park) |
-| **Debug** | Collision checks, logs, the world label camera and the rails editor | See below |
-
-**Debug** has: three collision rows (Skater body, Leonida ped, Board deck: **A** shows it, **X** / **B** / **Y** change
-whether it collides while skating / walking / falling; on these three rows **B** does not go back), "Show Skate
-collision" and layer checkboxes (world, static objects, dynamic objects, rails, cars and NPCs), "Mark aimed" (aim at
-an object; **A** = solid, right shape, **X** = solid, wrong shape, **Y** = not solid; the verdict is saved as a note
-and A/X make that model solid), "Show directions", "World cache: exact map collision",
-**Free camera (World Labels)** (starts / stops the world label camera; needs the `world_labels.luau` script, see
-[label things](#label-things-in-the-world-and-add-them-to-the-park-editor)), **Rails editor** (add your own rails, hide
-park rails; **A** runs the row), and two more lists:
-**A/B switches** (legend window, wall rays, fine ground probes, rails, rail prop scan, cars / peds bodies, ped body
-shapes, skating pose, use baked cells) and **Logs and tools** (perf profile, runtime verbose log, log panel, status,
-world stats, character report, rail logs, test board). You can ignore all of these for normal riding.
-
-In exclusive fullscreen the menu can't draw; **LB** + **D-pad right** then opens the game's own small list menu instead
-(Board, Teleport: skate park, Ramps, Mark aimed object, Start skating). It closes when you let go of **LB** (no remembered place there).
+ini `skate_menu_phone=0` brings back the old menu on the screen (**LB** + **D-pad right**) and the old LB buttons.
 
 ## Riding
 
@@ -132,7 +97,7 @@ Riding uses Skate 3's own controls; vise-skate passes your pad straight to Skate
 | **B** | Brake. In the air: bail out of a trick |
 | **Y** | Step off / back on the board |
 | **D-pad** (without LB) | Leonida's own D-pad, as on foot: phone, player menu, talk / context, HUD and minimap. With her phone out she rolls on and the pad is the phone's |
-| Hold **LB** | Leonida's wheel (inventory), beside the skate key list; Skate slows down with the game |
+| Hold **LB** | Leonida's wheel (inventory), beside the two marker lines; Skate slows down with the game |
 | Hold **L3 + R3 + LT + RT** | Bail on purpose |
 | **A** or **X** after a fall | Get back up |
 | Off the board, board in hand: **X** | Jump as in Skate 3; Leonida still vaults, climbs and grabs ledges |
@@ -200,17 +165,17 @@ alone throws).
 
 ### switch the fall mode
 
-Switch with the skate menu > **Settings**, first row **Fall mode**, press **A**. The mode you start with is set in
+Switch in the [Skate app](#the-skate-app) > **Settings** > **Fall mode**. The mode you start with is set in
 the ini (`wipeouts`).
 
 ### use a gun while skating
 
 1. On foot, before you start skating, equip a gun.
 2. Start skating.
-3. **LB** + **B**: gun mode on (the key list shows "Aim gun: On").
+3. Phone > **Skate** > **On the board** > **Aim gun**.
 4. Hold **LT** to aim (the game's camera and crosshair take over; the right stick aims, so no tricks while aiming).
 5. Pull **RT** to fire. An empty clip reloads by itself; **B** while holding LT reloads early.
-6. **LB** + **B** again: gun mode off.
+6. The same switch again: gun mode off.
 
 Aiming while standing with the board in hand drops the board.
 
@@ -219,29 +184,26 @@ same; you can take the board out again during the mission. Being wanted never do
 
 ### go faster or jump higher
 
-While riding, on the board, with wheels on the ground:
+Phone > **Skate** > **On the board**, while riding. The boost comes half a second after the phone is away:
 
-| Press | Does |
+| Row | Does |
 |---|---|
-| **LB** + **A** | Speed boost (adds speed in the direction you're rolling) |
-| **LB** + **X** | Jump boost (pops you upward) |
+| **Speed boost now** | Adds speed in the direction you're rolling |
+| **Jump boost now** | Pops you upward |
 
 Both work on the ground, in the air and on a rail: in the air the jump boost adds height and the speed boost adds
 speed the way you're going; on a rail the speed boost speeds the grind up along the rail and the jump boost pops you
-off it upward. They're refused off the board or while bailing; the key list says why.
+off it upward. They're refused off the board or while bailing.
 
 Pushing also tops out a little higher the fitter the character is (Leonida's cardio), up to `cardio_speed_percent` (8). It is
 never lower than Skate 3's own speed.
 
 ### change the camera or my stance
 
-| Press | Does |
-|---|---|
-| **LB** + **L3** | Camera high / low |
-| **LB** + **R3** | Stance regular / goofy |
+Phone > **Skate** > **On the board**: **Camera** high / low, **Stance** regular / goofy.
 
-The camera resets to the ini value the next time the game starts. The stance is remembered per character (skate menu >
-**Skater**).
+The camera resets to the ini value the next time the game starts. The stance is remembered per character (the app's
+**Skater** page).
 
 #### first person
 
@@ -282,7 +244,7 @@ pieces will come later. Layouts that mention a removed piece still load: that pi
 Pieces you add yourself from the world (see the label editor below) still appear. After updating, run `setup.ps1 -From gen-ramps`
 once so the old pieces leave the palette.
 
-**Park editor.** Open it from the skate menu (**Park editor (free camera)**) or press **F3**. If you were
+**Park editor.** Open it from the Skate app (**Park editor (free camera)**) or press **F3**. If you were
 skating, skating stops first and starts again when you leave. You are frozen and can't
 be hurt while editing. The card at the bottom always shows the buttons for what you're doing.
 
@@ -345,7 +307,7 @@ palette. *(Park picks: not yet tested in game.)*
 | **A** | Label what you aim at (opens the label menu) |
 | Hold **B** | Leave |
 
-It is also in the skate menu: **LB** + **D-pad right** > **Debug** > **Free camera (World Labels)** (vise-skate presses the script's F8
+It is also in the Skate app > **Debug** > **Free camera (World Labels)** (vise-skate presses the script's F8
 for you). The script no longer adds a Mods page (F10 / LB + RB) or a VISE Menu entry.
 
 The label menu (**A**):
@@ -373,12 +335,11 @@ Open VISE Menu with **F4** or **Insert**, or **RB** + **D-pad left** on the pad 
 Menu settings). vise-skate no longer uses F4 or Insert, and while VISE Menu is open the park editor and the review
 ignore the keyboard. Keep VISE's pad combo on **RB** + **D-pad left** or **RB** + **A** (not **LB** + **D-pad left**:
 that starts and stops skating). D-pad moves, **A** picks, **B** goes back. vise-skate adds one small page, **Skate**, as a fallback;
-everything else is in the [skate menu](#the-skate-menu):
+everything else is in the [Skate app](#the-skate-app):
 
 | Row | Does |
 |---|---|
-| Start skating / Stop skating | Same as **LB** + **D-pad left** |
-| Open skate menu | Same as **LB** + **D-pad right** (close VISE Menu to use it) |
+| Start skating / Stop skating | Takes the board out / puts it away |
 | Status (logged) | Writes the status to the log |
 
 ## Keyboard keys
@@ -404,11 +365,11 @@ for camera keys). The pad chords are fixed.
 | Problem | Fix |
 |---|---|
 | Stuck frozen, or walking through things, after you stop skating | Start skating and stop again (**LB** + **D-pad left** twice) |
-| The phone won't open | It is blocked while **LB** is held, while the key list is up, and for a moment after you stop skating. Let go of LB and of **D-pad up**, wait, try again |
-| Can't find the Boards / Teleport lists | They are in the skate menu: **LB** + **D-pad right** |
-| The LB key list or the skate menu doesn't show | Switch the game to borderless or windowed (exclusive fullscreen hides them) |
-| LB + D-pad left does nothing | Get out of the car, finish the cutscene, or wait until you can move freely |
-| Pressing A/X/B with LB held doesn't push/brake | With LB held, face buttons are boosts and gun mode. Let go of LB |
+| The phone won't open | It is blocked while **LB** is held, and for a moment after you stop skating. Let go of LB and of **D-pad up**, wait, try again |
+| Can't find the board or teleport lists | They are in the **Skate** app on the phone |
+| No **Skate** tile on the phone, or it says the skate mod did not answer | phone-kit or the skate mod did not load: look for `[phone-kit]` and `[skate]` in `vise.log`. Until then `skate_menu_phone=0` in the ini brings the old menu back |
+| The marker lines or the on-screen tools don't show | Switch the game to borderless or windowed (exclusive fullscreen hides them) |
+| LB + D-pad left does nothing | On the board it is off: press **Y** first. On foot: get out of the car, finish the cutscene, or wait until you can move freely |
 | Gun mode: LT does nothing | Equip a gun on foot before you start skating |
 | Boost refused | Be on the board, not bailing |
 | Park editor won't open | Get out of the car / cutscene; if you were skating, it waits for skating to stop |
@@ -445,7 +406,7 @@ worth changing:
 | `pad_menu_start_dpad` | `left` | `right` swaps the start/stop and next-page D-pad directions |
 | `audio`, `audio_volume` | `1`, `1.0` | Skate 3 sounds on / off, volume |
 | `react_peds`, `react_cars`, `react_rumble` | `1` | Hit reactions for people, cars, controller rumble |
-| `boost_speed_mps`, `boost_jump_mps` | `6`, `25` | Strength of the speed and jump boosts (also skate menu > Settings) |
+| `boost_speed_mps`, `boost_jump_mps` | `6`, `25` | Strength of the speed and jump boosts (also Skate app > Settings) |
 | `boost_speed_cooldown_ms`, `boost_jump_cooldown_ms` | `0` | Wait between boosts |
 | `gun_damage`, `gun_interval_ms`, `gun_reload_ms` | `40`, `160`, `1500` | Gun mode damage, time between shots, reload time |
 | `gun_drop_board` | `1` | Aiming while standing drops the board |
@@ -459,5 +420,5 @@ worth changing:
 | `ramps`, `forge` | `1` | Ramp models in the park editor, and the park editor, on / off |
 | `key_start_stop`, `key_editor`, `key_marker`, `key_replay`, `key_rescue` (block `[keys]`) | `F11`, `F3`, `PgUp`, `PgDn`, `Pause` | Keyboard keys, see [Keyboard keys](#keyboard-keys) |
 | `forge_invert_y` | `0` | Invert look up/down in the park editor |
-| `legend` | `overlay` | The LB key list and skate menu; `hint` uses the game's hint box, `off` hides it |
+| `legend` | `overlay` | The marker lines and on-screen tools; `hint` uses the game's hint box, `off` hides it |
 | `fall_guard` | `1` | Put you back on a safe spot if you fall through the map |

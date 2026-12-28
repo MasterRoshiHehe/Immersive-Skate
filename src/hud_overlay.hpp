@@ -103,6 +103,7 @@ struct LegendIn {
     bool skate_on = false;
     bool board_out = false;
     bool start_left = true;
+    bool marker_only = false;  // the LB list is the marker's two buttons; the rest is in the phone app
     // 2026-12-09 forge: the park editor runs (forge.cpp fills ed): the card is shown without LB.
     // 2026-12-09 forge2: own layout: [preview slot | palette list] at a fixed height (legend_editor_h, the minimap's,
     // the list scrolls with the selection kept visible; category tabs in the bar) + a second card floating to its right
@@ -143,6 +144,7 @@ void shutdown();
 // The legend window exists only while shown (created on show, destroyed on hide). A/B: off = no window at all (and
 // no hint box fallback); menu (atomic).
 void set_window_allowed(bool on);
+uint32_t view_rgb(int swatch);  // 0xRRGGBB of a Debug row's colour
 bool window_allowed();
 
 // Collision debug view: a second click-through window over the game's client area, drawn by the window thread with

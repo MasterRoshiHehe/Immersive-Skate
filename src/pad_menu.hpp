@@ -47,6 +47,10 @@ namespace pad_menu {
 void init(const vise_host_api_v1* host, const std::wstring& ini_path);
 
 bool configured();  // ini pad_menu=1
+// The skate menu is an app on the player's phone (scripts\\phone_kit\\apps\\skate, needs phone-kit): no chord, no list on
+// the screen. ini skate_menu_phone=0 = the old menu on LB + d-pad right.
+bool on_phone();
+bool leaving_phone();  // a pick waits for the phone to go away: TickIn::phone_out and on_foot_ok are needed
 bool vise_pages();  // ini pad_menu_vise_pages=1 (default): the VISE Menu pages stay mounted as the fallback
 
 // 2026-12-11 menu-cleanup: the skate menu chord (LB + d-pad right) opens / closes the card as the static
@@ -67,7 +71,7 @@ bool lr_taken();
 int page();
 
 // tp_*: 2026-12-10 saved teleports; free_cam: 2026-12-11 the World Labels free camera (plugin_entry presses its key)
-enum class Host : uint8_t { none, park, view_toggle, tp_go, tp_add, free_cam };
+enum class Host : uint8_t { none, park, view_toggle, tp_go, tp_add, free_cam, skate_toggle, noclip };
 
 // 2026-12-11 menu-cleanup: the rows of Settings (0), Debug > A/B switches (1) and Debug > Logs and tools (2) call
 // plugin_entry's existing menu callbacks (atomics / tick-side requests only). get != null: a toggle (fn(user, !get()));
@@ -88,6 +92,8 @@ struct TickIn {
     bool paused = false;          // game paused / loading / faded (computed while LB is held / menu_wanted())
     bool list_menu_open = false;  // the game's skate list menu (LB + d-pad right) is open / holds the pad
     bool view_on = false;         // "Show Skate collision" (plugin_entry's g_view_on)
+    bool carrying = false;        // the board is out while Leonida walks her
+    bool phone_out = false;       // the player holds the phone (computed while leaving_phone())
     bool board_out = false;       // 2026-12-09 cardstyle2: skate state not off, or a bail handoff running
 };
 
@@ -96,6 +102,7 @@ struct TickOut {
     bool marker_page = true;   // up / down / face buttons keep their old meaning (marker chords, quick slots)
     uint16_t mask = 0;         // buttons to hide from Skate and the quick menu this tick
     bool suppress_game = false;  // on foot, list page up: disable the game's controls this tick
+    bool phone_back = false;   // press the phone's Back this tick
     Host host = Host::none;    // a plugin-local action picked this tick
     int tp = -1;               // Host::tp_go: teleports:: index
 };

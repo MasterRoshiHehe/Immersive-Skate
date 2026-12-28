@@ -5,13 +5,16 @@
 
 #include "aim_mark.hpp"  // 2026-12-09 dynobj: Review page cursor rows + mark as solid
 #include "board.hpp"
+#include "camera.hpp"  // g_type, g_gun
 #include "teleports.hpp"  // 2026-12-10 (user): saved teleports
 #include "auto_coll.hpp"
 #include "collision_view.hpp"
 #include "bonewatch.hpp"
 #include "garments.hpp"
 #include "forge.hpp"  // 2026-12-09 forge: "Park editor (free camera)"
+#include "mini_json.hpp"
 #include "object_rails.hpp"
+#include "phone_core.hpp"
 #include "quickmenu.hpp"  // 2026-12-14 (user): Settings boost rows
 #include "reactions.hpp"  // 2026-12-09 nativebump: Hulk row
 #include "skate_ui.hpp"
@@ -33,6 +36,8 @@
 #include <cstring>
 #include <cwchar>
 #include <iterator>
+#include <string>
+#include <vector>
 
 namespace pad_menu {
 namespace {
@@ -44,13 +49,13 @@ constexpr uint16_t kNav = kXDpadUp | kXDpadDown | kXA | kXB | kXX | kXY;  // lis
 // 2026-12-09 (user): Review merged into Debug ("Mark aimed object" is Debug's last row)
 // 2026-12-11 menu-cleanup: kMarker = the LB-hold card (its only page); the rest are the skate menu's lists (kHome first)
 // 2026-12-11 lb-menu: no Ramps list (the park editor has them); Rails editor is a Debug sub-list
-enum Page : int { kMarker = 0, kHome, kBoards, kTeleport, kSettings, kDebug, kRailsEd, kDbgAB, kDbgTools, kPhysics, kSkater, kPageCount };
+enum Page : int { kMarker = 0, kHome, kBoards, kTeleport, kSettings, kDebug, kRailsEd, kDbgAB, kDbgTools, kPhysics, kSkater, kMark, kRide, kPageCount };
 constexpr const char* kPageName[kPageCount] = {"Marker", "Skate menu", "Boards", "Teleport", "Settings",
-                                               "Debug", "Rails editor", "A/B switches", "Logs and tools", "Physics", "Skater"};
+                                               "Debug", "Rails editor", "A/B switches", "Logs and tools", "Physics", "Skater", "Mark aimed object", "On the board"};
 constexpr int parent(int page) { if(page==kPhysics) return kSettings; return page == kDbgAB || page == kDbgTools || page == kRailsEd ? kDebug : kHome; }
 constexpr int ext_which(int page) { return page == kSettings ? 0 : page == kDbgAB ? 1 : 2; }  // pad_menu.hpp ext_rows
 
-constexpr int kMaxItems = 20;  // board groups / models are at most 12 (static_asserts there); Debug 19
+constexpr int kMaxItems = 24;  // board groups / models are at most 12 (static_asserts there); Debug 19
 constexpr int kVisible = 8;    // rows shown at once (the list scrolls with the selection)
 constexpr ULONGLONG kRepeatDelayMs = 400, kRepeatMs = 110, kFlashMs = 1800;
 
@@ -90,6 +95,13 @@ enum class Kind : uint8_t {
     rail_ed,    // arg = rails::editor_row index
     boost,      // 2026-12-14 (user): arg 0 speed, 1 jump; d-pad left / right steps it (quickmenu::step_boost_mps)
     skater,     // arg = skater_row index; A or d-pad left / right changes it
+    // the phone app only
+    skate_toggle,  // start / stop skating
+    tp_save,       // save where the player stands
+    ride_boost,    // one boost now: arg 0 speed, 1 jump
+    ride_gun,      // aim gun on / off
+    ride_camera,   // Skate's camera high / low
+    ride_noclip,
 };
 
 struct Item {
@@ -132,6 +144,13 @@ struct State {
     char flash[48] = {};
     ULONGLONG flash_until = 0;
     uint32_t shows = 0, picks = 0;
+    // the phone app (phone_tick)
+    bool phone = true, tool = false;  // tool: a list on the screen that the phone opened (it needs the view); B closes it
+    vise_handle_t call{};
+    std::vector<mini_json::Value> asks;  // calls of the page, answered in the tick
+    phone_core::Leave leave;
+    Item leave_item;
+    int leave_page = kHome;
 };
 
 State& S() {
@@ -210,6 +229,14 @@ void coll_switch(int body, int mode) {
     flash("%s - %s: %s", diagcoll::body_name(body), diagcoll::mode_name(mode), val);
 }
 
+void add_mark(List& l) {
+    add(l, Kind::mark_review, 0, -1, "Mark aimed  A: OK  X: bad shape  Y: not solid");  // 2026-12-10 (user)
+    char info[3][48] = {};
+    const int ni = aimmark::card_rows(info, 3);
+    for (int i = 0; i < ni; ++i)
+        if (Item* it = add(l, Kind::none, 0, -1, "%s", info[i])) it->dim = true;
+}
+
 // The current page's rows (rebuilt every tick from the live state: current board, placed ramps, toggle states).
 void build(List& l, int page, int level, bool view_on) {
     State& s = S();
@@ -232,6 +259,19 @@ void build(List& l, int page, int level, bool view_on) {
                 const rails::EditorRow er = rails::editor_row(i);
                 add(l, Kind::rail_ed, i, er.toggle ? (er.on ? 1 : 0) : -1, "%s", er.label);
             }
+            break;
+        case kMark:
+            std::snprintf(l.title, sizeof(l.title), "Mark aimed object");
+            std::snprintf(l.hint, sizeof(l.hint), "Aim with the camera   B done");
+            add_mark(l);
+            break;
+        case kRide:  // what LB did on the board before the phone had it
+            add(l, Kind::ride_boost, 0, -1, "Speed boost now");
+            add(l, Kind::ride_boost, 1, -1, "Jump boost now");
+            add(l, Kind::ride_gun, 0, camera::g_gun.load() ? 1 : 0, "Aim gun");
+            add(l, Kind::ride_camera, 0, -1, "Camera: %s", camera::g_type.load() ? "High" : "Low");
+            add(l, Kind::skater, 0, -1, "Stance: %s", camera::g_goofy.load() ? "Goofy" : "Regular");
+            add(l, Kind::ride_noclip, 0, -1, "Noclip");
             break;
         case kDbgAB:
         case kDbgTools: {
@@ -346,11 +386,7 @@ void build(List& l, int page, int level, bool view_on) {
             }
             // 2026-12-09 (user): the old Review page, last: marking also makes the model solid (aim_mark.cpp); the
             // aim cursor shows while this page is open, its info rows under the action
-            add(l, Kind::mark_review, 0, -1, "Mark aimed  A: OK  X: bad shape  Y: not solid");  // 2026-12-10 (user)
-            char info[3][48] = {};
-            const int ni = aimmark::card_rows(info, 3);
-            for (int i = 0; i < ni; ++i)
-                if (Item* it = add(l, Kind::none, 0, -1, "%s", info[i])) it->dim = true;
+            add_mark(l);
             add(l, Kind::dbg_dirs, 0, cview::g_dirs.load() ? 1 : 0, "Show directions");  // 2026-12-10 (user): last
             // 2026-12-11 menu-cleanup: the collision-test switches of the old VISE Menu pages, then the two sub-lists
             add(l, Kind::dbg_wcache, 0, wcache::enabled() ? 1 : 0, "World cache: exact map collision");
@@ -585,6 +621,17 @@ Host activate(const Item& it, bool view_on) {
         case Kind::skater:
             skater_step(it.arg, 1);
             return Host::none;
+        case Kind::skate_toggle:  // phone_tick
+        case Kind::tp_save:
+        case Kind::ride_noclip: break;
+        case Kind::ride_boost: quickmenu::boost(it.arg == 1); return Host::none;
+        case Kind::ride_gun: {
+            const bool gun = !camera::g_gun.load();
+            camera::g_gun.store(gun);
+            logf(VISE_LOG_INFO, "gun mode %s", gun ? "ON" : "off");
+            return Host::none;
+        }
+        case Kind::ride_camera: camera::g_type.store(camera::g_type.load() ? 0 : 1); return Host::none;
         case Kind::none: break;
     }
     return Host::none;
@@ -594,9 +641,248 @@ Host activate(const Item& it, bool view_on) {
 void close_menu(const char* why) {
     State& s = S();
     if (!s.latched) return;
-    s.latched = false;
+    s.latched = s.tool = false;
     s.page = kMarker;
     logf(VISE_LOG_INFO, "skate menu: closed (%s)", why);
+}
+
+// ---- the Skate phone app -------------------------------------------------------------------------------------------
+// The page (scripts\\phone_kit\\apps\\skate\\app.js) calls phone.call("skate.menu", ask); phone-kit passes that on as the
+// VISE event "phone_kit.call" and takes the answer back as "phone_kit.reply". ask = {page, group, row, id, op}: op "" only
+// reads the page, "a" picks the row, "up" / "down" step its value, "skate" / "walk" / "fall" = a collision row's other
+// switches, "del" deletes a saved teleport. The rows are the ones build() makes, so the phone has no list of its own.
+void VISE_CALL on_page_call(void*, vise_str_view_t, vise_str_view_t payload) {
+    State& s = S();
+    if (!payload.data || s.asks.size() >= 8) return;
+    const std::string text(payload.data, payload.len);  // Parser keeps a reference
+    if (text.find("\"skate.menu\"") == text.npos) return;
+    mini_json::Value v;
+    std::string err;
+    if (!mini_json::Parser(text).parse(v, err)) return logf(VISE_LOG_WARN, "phone: unreadable call (%s)", err.c_str());
+    if (v.str_or("fn", "") == "skate.menu") s.asks.push_back(std::move(v));
+}
+
+int row_id(const Item& it) { return static_cast<int>(it.kind) * 1000 + it.arg; }
+
+// These need the screen or the world, so the phone goes away first.
+bool leaves(const Item& it, int page) {
+    switch (it.kind) {
+        case Kind::park:
+        case Kind::tp:
+        case Kind::forge_open:
+        case Kind::free_cam:
+        case Kind::mark_review:
+        case Kind::pos_open:
+        case Kind::ride_boost:
+        case Kind::ride_noclip:
+        case Kind::skate_toggle: return true;
+        case Kind::open_page: return it.arg == kRailsEd;
+        case Kind::ext: return page == kSettings && it.arg == 0;  // Instant replay / Return to ride
+        default: return false;
+    }
+}
+bool needs_ride(const Item& it) { return it.kind == Kind::ext || it.kind == Kind::ride_boost || it.kind == Kind::ride_noclip; }
+bool opens_tool(const Item& it) {
+    return it.kind == Kind::mark_review || it.kind == Kind::pos_open || (it.kind == Kind::open_page && it.arg == kRailsEd);
+}
+
+const char* row_kind(const Item& it, int page) {
+    if (leaves(it, page)) return "leave";
+    switch (it.kind) {
+        case Kind::none: return "info";
+        case Kind::board_group:
+        case Kind::open_page: return "open";
+        case Kind::board_model: return "pick";
+        case Kind::rate: return it.arg < 3 ? "step" : "do";
+        case Kind::boost:
+        case Kind::skater: return "step";
+        case Kind::dbg_coll: return "body";
+        default: return it.check >= 0 ? "switch" : "do";
+    }
+}
+
+void phone_build(List& l, int page, int group, const TickIn& in) {
+    State& s = S();
+    s.board_group = std::clamp(group, 0, board::group_count() - 1);
+    build(l, page, page == kBoards && group >= 0 ? 1 : 0, in.view_on);
+    if (page == kHome) {
+        Item it;
+        it.kind = Kind::skate_toggle;
+        std::snprintf(it.text, sizeof(it.text), "%s", in.board_out || in.carrying ? "Put the board away" : "Take the board out");
+        Item ride;
+        ride.kind = Kind::open_page;
+        ride.arg = kRide;
+        std::snprintf(ride.text, sizeof(ride.text), "%s", kPageName[kRide]);
+        std::copy_backward(l.items, l.items + l.n, l.items + l.n + 2);
+        l.items[0] = it;
+        l.items[1] = ride;
+        l.n += 2;
+    } else if (page == kTeleport) {
+        add(l, Kind::tp_save, 0, -1, "Save this spot");
+    }
+}
+
+std::string page_json(int page, int group, const TickIn& in, const char* msg, bool leave) {
+    using phone_core::quote;
+    static List l;
+    phone_build(l, page, group, in);
+    std::string j = "{\"page\":" + std::to_string(page) + ",\"group\":" + std::to_string(group) + ",\"title\":" +
+                    quote(page == kHome ? "Skate" : page == kBoards && group >= 0 ? board::group_name(S().board_group) : kPageName[page]) +
+                    ",\"msg\":" + quote(msg) + ",\"leave\":" + (leave ? "true" : "false") + ",\"rows\":[";
+    for (int i = 0; i < l.n; ++i) {
+        const Item& it = l.items[i];
+        const char* kind = row_kind(it, page);
+        phone_core::Words w = phone_core::words(it.kind == Kind::mark_review ? kPageName[kMark] : it.text);
+        const bool saved = it.kind == Kind::tp && teleports::user(it.arg);
+        // "Rails: log nearest 5" is a name, not a value
+        if (it.check >= 0 || (it.kind == Kind::ext && page != kSettings)) w = {}, w.label = it.text;
+        if (it.kind == Kind::tp) w = {}, w.label = teleports::name(it.arg);
+        if (it.kind == Kind::dbg_coll) w = {}, w.label = diagcoll::body_name(it.arg);
+        if (i) j += ',';
+        j += "{\"id\":" + std::to_string(row_id(it)) + ",\"k\":\"" + kind + "\",\"t\":" + quote(w.label);
+        if (!w.value.empty()) j += ",\"v\":" + quote(w.value);
+        if (w.bar >= 0) j += ",\"bar\":[" + std::to_string(w.bar) + "," + std::to_string(w.bar_max) + "]";
+        if (!w.low.empty()) j += ",\"low\":" + quote(w.low) + ",\"high\":" + quote(w.high);
+        if (it.check >= 0) j += std::string(",\"on\":") + (it.check ? "true" : "false");
+        if (it.cur) j += ",\"cur\":true";
+        if (saved) j += ",\"saved\":true";
+        if (it.kind == Kind::open_page) j += ",\"to\":[" + std::to_string(it.arg) + ",-1]";
+        if (it.kind == Kind::board_group) j += ",\"to\":[" + std::to_string(kBoards) + "," + std::to_string(it.arg) + "]";
+        if (it.swatch >= 0) {
+            char rgb[8];
+            std::snprintf(rgb, sizeof(rgb), "#%06x", hud_overlay::view_rgb(it.swatch));
+            j += std::string(",\"rgb\":\"") + rgb + "\"";
+        }
+        if (it.kind == Kind::dbg_coll)
+            j += std::string(",\"skate\":") + quote(diagcoll::skate_name(it.arg, diagcoll::g_skate[it.arg].load())) + ",\"walk\":" +
+                 quote(diagcoll::g_walk[it.arg].load() ? "On" : "Off") + ",\"fall\":" + quote(diagcoll::g_fall[it.arg].load() ? "On" : "Off");
+        j += '}';
+    }
+    return j + "]}";
+}
+
+void reply(double id, bool ok, const std::string& v) {
+    char head[64];
+    std::snprintf(head, sizeof(head), "{\"id\":%.0f,\"ok\":%s,\"v\":", id, ok ? "true" : "false");
+    const std::string text = head + v + "}";
+    const vise_status_t st = vise::Host(S().host).emit_event("phone_kit.reply", text);
+    if (st != VISE_OK) logf(VISE_LOG_WARN, "phone: the answer (%zu bytes) was not sent: %s", text.size(), vise_status_name(st));
+}
+
+// One row picked or changed on the phone. Returns the plugin-local action; leave = the phone goes away first.
+Host phone_pick(const Item& it, int page, const std::string& op, bool view_on, bool& leave) {
+    State& s = S();
+    if (op == "up" || op == "down") {
+        const int d = op == "up" ? 1 : -1;
+        if (it.kind == Kind::boost) quickmenu::step_boost_mps(it.arg == 1, d);
+        else if (it.kind == Kind::rate && it.arg < 3) ride_rates::adjust(it.arg, d);
+        else if (it.kind == Kind::skater) skater_step(it.arg, d);
+        return Host::none;
+    }
+    if (it.kind == Kind::dbg_coll && op != "a") {
+        coll_switch(it.arg, op == "skate" ? diagcoll::kRide : op == "fall" ? diagcoll::kFall : diagcoll::kWalk);
+        return Host::none;
+    }
+    if (op == "del") {
+        if (it.kind != Kind::tp || !teleports::user(it.arg)) return Host::none;
+        logf(VISE_LOG_INFO, "Teleport: deleted '%s'", teleports::name(it.arg));
+        flash("Deleted %.36s", teleports::name(it.arg));
+        teleports::remove(it.arg);
+        return Host::none;
+    }
+    if (op != "a") return Host::none;
+    if (it.kind == Kind::tp_save) {
+        flash("Spot saved");
+        return Host::tp_add;
+    }
+    if (leaves(it, page)) {
+        if (opens_tool(it) && !overlay_ok()) {
+            flash("Needs borderless or windowed mode");
+            return Host::none;
+        }
+        if (needs_ride(it) && !s.last_riding) {
+            flash("Only while you skate");
+            return Host::none;
+        }
+        s.leave_item = it;
+        s.leave_page = page;
+        s.leave.start(GetTickCount64());
+        logf(VISE_LOG_INFO, "phone: '%s' once the phone is away", it.text);
+        leave = true;
+        return Host::none;
+    }
+    s.page = page;  // activate() reads it for the ext rows
+    const Host h = activate(it, view_on);
+    s.page = kMarker;
+    return h;
+}
+
+// The calls of the page, then the pick that waits for the phone to go away.
+void phone_tick(const TickIn& in, TickOut& out) {
+    State& s = S();
+    static List l;
+    struct Answer {
+        double id;
+        int page, group;
+        bool leave;
+        std::string msg;
+    };
+    static std::vector<Answer> answers;  // sent one tick later, so the page shows what the pick did
+    for (const Answer& a : answers) reply(a.id, true, page_json(a.page, a.group, in, a.msg.c_str(), a.leave));
+    answers.clear();
+    std::vector<mini_json::Value> asks;
+    asks.swap(s.asks);
+    for (const mini_json::Value& c : asks) {
+        const mini_json::Value* args = c.get("args");
+        const mini_json::Value ask = args && !args->arr.empty() ? args->arr[0] : mini_json::Value{};
+        const double id = c.num_or("id", -1);
+        Answer a{id, static_cast<int>(ask.num_or("page", kHome)), static_cast<int>(ask.num_or("group", -1)), false, {}};
+        if (a.page <= kMarker || a.page >= kPageCount || a.page == kMark || a.page == kRailsEd) a.page = kHome;
+        const std::string op = ask.str_or("op", "");
+        const int row = static_cast<int>(ask.num_or("row", -1));
+        if (!op.empty()) {
+            phone_build(l, a.page, a.group, in);
+            if (s.latched || out.host != Host::none) a.msg = "Busy, try again";
+            else if (row < 0 || row >= l.n || row_id(l.items[row]) != static_cast<int>(ask.num_or("id", -1))) a.msg = "The list changed, try again";
+            else {
+                s.flash_until = 0;
+                out.host = phone_pick(l.items[row], a.page, op, in.view_on, a.leave);
+                out.tp = s_tp;
+                if (s.flash_until) a.msg = s.flash;
+                s.flash_until = 0;
+            }
+        }
+        answers.push_back(std::move(a));
+    }
+    if (!s.leave.on() || out.host != Host::none) return;
+    const bool free = !in.paused && !in.list_menu_open && (in.riding || in.board_out || in.on_foot_ok);
+    switch (s.leave.tick(in.phone_out, free, GetTickCount64())) {
+        case phone_core::Leave::Do::press_back: out.phone_back = true; break;
+        case phone_core::Leave::Do::give_up:
+            logf(VISE_LOG_WARN, "phone: '%s' dropped (phone %s, player %s)", s.leave_item.text, in.phone_out ? "still out" : "away", free ? "free" : "not free");
+            break;
+        case phone_core::Leave::Do::run: {
+            const Item it = s.leave_item;
+            logf(VISE_LOG_INFO, "phone: away, now '%s'", it.text);
+            if (it.kind == Kind::skate_toggle || it.kind == Kind::ride_noclip) {
+                out.host = it.kind == Kind::ride_noclip ? Host::noclip : Host::skate_toggle;
+            } else if (opens_tool(it)) {
+                s.latched = s.tool = true;
+                s.hold_lb = false;
+                s.rep_bit = 0;
+                s.page = it.kind == Kind::pos_open ? kSettings : it.kind == Kind::mark_review ? kMark : kRailsEd;
+                s.level[s.page] = it.kind == Kind::pos_open ? 1 : 0;
+                cur_sel() = it.kind == Kind::pos_open ? 2 : 0;  // "Move left"
+            } else {
+                s.page = s.leave_page;
+                out.host = activate(it, in.view_on);
+                out.tp = s_tp;
+                s.page = kMarker;
+            }
+            break;
+        }
+        default: break;
+    }
 }
 
 }  // namespace
@@ -612,6 +898,13 @@ void init(const vise_host_api_v1* host, const std::wstring& ini) {
     logf(VISE_LOG_INFO, "settings: pad_menu_start_dpad=%s: LB + d-pad %s = start / stop skating; LB + d-pad %s = "
                         "skate menu (the card, or the game's list menu without the overlay)",
          s.start_left ? "left" : "right", s.start_left ? "left" : "right", s.start_left ? "right" : "left");
+    s.phone = ini_num(ini, L"skate_menu_phone", 1) != 0;
+    if (s.phone) {
+        const vise_status_t st = vise::Host(host).subscribe_event("phone_kit.call", &on_page_call, nullptr, &s.call);
+        if (st != VISE_OK) s.phone = false, logf(VISE_LOG_WARN, "no phone app: VISE's events: %s", vise_status_name(st));
+    }
+    logf(VISE_LOG_INFO, "settings: skate_menu_phone=%d: the skate menu is %s", s.phone ? 1 : 0,
+         s.phone ? "the Skate app on the phone (needs phone-kit)" : "on the screen");
     logf(VISE_LOG_INFO, "settings: pad_menu=%d pad_menu_gate=%s (%s) pad_menu_vise_pages=%d; skate menu: %d lists; "
                         "needs legend=overlay (borderless / windowed)",
          s.on ? 1 : 0, s.gate_on_foot ? "lb" : "lb_riding",
@@ -619,6 +912,8 @@ void init(const vise_host_api_v1* host, const std::wstring& ini) {
          static_cast<int>(kPageCount) - 1);
 }
 
+bool on_phone() { return S().phone; }
+bool leaving_phone() { return S().leave.on(); }
 bool configured() { return S().on; }
 bool vise_pages() { return S().vise_pages; }
 
@@ -641,8 +936,8 @@ bool lr_taken() {
 
 bool review_open() {
     const State& s = S();
-    if (!s.active || s.page != kDebug || s.level[kDebug] != 0) return false;
-    const int sel = s.sel[kDebug][0];
+    if (!s.active || (s.page != kDebug && s.page != kMark) || s.level[s.page] != 0) return false;
+    const int sel = s.sel[s.page][0];
     return sel >= 0 && sel < s.list.n && s.list.items[sel].kind == Kind::mark_review;
 }
 
@@ -654,6 +949,7 @@ TickOut tick(const TickIn& in) {
     s.prev = b;
     s.masked &= b;  // a masked button is Skate's again once released (even after LB went up)
     s.last_riding = in.riding;
+    if (s.phone) phone_tick(in, out);
     const bool lb = (b & kXLShoulder) != 0;
     // 2026-12-11 menu-cleanup: the static skate menu. Opens when the player is free or the board is out; closes on B on
     // the first list, a pick that leaves (teleport, editors), pause, a blocked player, or when the overlay can't draw.
@@ -733,8 +1029,8 @@ TickOut tick(const TickIn& in) {
             a_fire = true, s.a_rep_next = now + 50;
         if (a_fire && n > 0) {
             const Item it = s.list.items[sel];
-            out.host = activate(it, in.view_on);
-            out.tp = s_tp;
+            const Host h = activate(it, in.view_on);
+            if (h != Host::none) out.host = h, out.tp = s_tp;
             // 2026-12-11 menu-cleanup: a pick that takes the player elsewhere closes the skate menu
             if (out.host == Host::park || out.host == Host::tp_go || out.host == Host::free_cam || it.kind == Kind::forge_open)
                 close_menu("picked");
@@ -782,6 +1078,8 @@ TickOut tick(const TickIn& in) {
             }
             build(s.list, s.page, s.level[s.page], in.view_on);
             sel = s.list.n > 0 ? std::clamp(sel, 0, s.list.n - 1) : 0;
+        } else if ((rise & kXB) && s.tool) {
+            close_menu("B: done");
         } else if ((rise & kXB) && s.level[s.page] > 0) {
             s.level[s.page] = 0;
             logf(VISE_LOG_INFO, "B: back to '%s'", kPageName[s.page]);
@@ -828,6 +1126,11 @@ void legend(hud_overlay::LegendIn& li) {
     else std::snprintf(c.hint, sizeof(c.hint), "%s", l.hint);
 }
 
-void shutdown() { logf(VISE_LOG_INFO, "shutdown: %u picks", S().picks); }
+void shutdown() {
+    State& s = S();
+    if (s.host && vise_handle_valid(s.call)) vise::Host(s.host).unsubscribe_event(s.call);
+    s.call = {};
+    logf(VISE_LOG_INFO, "shutdown: %u picks", s.picks);
+}
 
 }  // namespace pad_menu

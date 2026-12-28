@@ -70,6 +70,7 @@ struct State {
     // input
     uint16_t prev = 0;
     uint16_t masked = 0;  // face buttons hidden from Skate until released
+    int ask = 0;  // boost(): 1 speed, 2 jump
     int page = 0;
     bool was_quick = false;
     // speed boost
@@ -390,7 +391,13 @@ TickOut tick(const TickIn& in) {
     watch_tick(s.speed_w, in.out, in.riding, now, false);
     watch_tick(s.jump_w, in.out, in.riding, now, true);
 
-    const bool active = s.on && in.riding && !in.menu_open && in.out;
+    if (s.ask && in.riding && !in.menu_open && in.out) {
+        if (s.faulted) logf(VISE_LOG_WARN, "boosts are off for this session (a runtime call faulted)");
+        else if (s.ask == 2) fire_jump(in, now);
+        else fire_speed(in, now);
+    }
+    s.ask = 0;
+    const bool active = s.on && in.riding && !in.menu_open && in.out && !in.marker_only;
     if (!lb_now && s.page_reset) s.page = 0;
     if (active && lb_now && lb_before) {
         const uint16_t edges = static_cast<uint16_t>(rise & (kFace | kXL3 | kXR3) & ~s.masked);
@@ -447,7 +454,7 @@ TickOut tick(const TickIn& in) {
     }
     // 2026-12-11 lb-menu: the keys list (hud_overlay draws it as floating text on the right) is the same on foot and
     // riding; dim = grey (not available / not active), lit rows are white. The slots only act while riding (active).
-    s.was_quick = s.on && lb_now && !in.menu_open;
+    s.was_quick = s.on && lb_now && !in.menu_open && !in.marker_only;
     out.mask = s.masked;
     // menu open: the menu already feeds Skate a neutral pad; no synthetic input either
     if (in.menu_open) out.add = 0, out.rs_override = false;
@@ -506,6 +513,8 @@ void legend(hud_overlay::LegendIn& li) {
 }
 
 bool boost_active() { return S().motor_on || S().push_t0 || S().flick_t0; }
+
+void boost(bool jump) { S().ask = jump ? 2 : 1; }
 
 float boost_mps(bool jump) { return jump ? S().jump_mps : S().speed_mps; }
 

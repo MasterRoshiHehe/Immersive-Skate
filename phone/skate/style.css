@@ -1,0 +1,28 @@
+.sk-list { display: flex; flex-direction: column; gap: 6px; }
+.sk-row { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 9px 12px;
+  text-align: left; font-size: 15px; background: var(--card); border: 1px solid var(--border); border-radius: 10px; }
+.sk-row.pk-focus, .sk-row:has(.pk-focus) { outline: 2px solid var(--ring, #fff); outline-offset: 0; background: var(--accent); }
+.sk-name { flex: 1; min-width: 0; font-weight: 500; }
+.sk-value { color: var(--muted-foreground); font-size: 14px; text-align: right; display: inline-block; }
+.sk-value::first-letter { text-transform: uppercase; }
+.sk-row.sk-first { background: var(--primary); color: var(--primary-foreground); border-color: transparent; }
+.sk-dot { flex: none; width: 12px; height: 12px; border-radius: 3px; }
+.sk-chevron { color: var(--muted-foreground); font-size: 18px; line-height: 1; }
+.sk-switch { flex: none; width: 38px; height: 22px; border-radius: 11px; background: var(--input, #3a3a40); position: relative; }
+.sk-switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 8px; background: #fff; }
+.sk-on > .sk-switch, .sk-switch.sk-on { background: #46b978; }
+.sk-on > .sk-switch::after { left: 19px; }
+/* A value: left and right change it. The slider is only there to take them (phone-kit moves the focus otherwise). */
+.sk-step { flex-wrap: wrap; }
+.sk-step input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; }
+.sk-step .sk-value::before { content: "\2039\00a0"; }
+.sk-step .sk-value::after { content: "\00a0\203a"; }
+.sk-bar { flex-basis: 100%; height: 4px; border-radius: 2px; background: var(--input, #3a3a40); }
+.sk-bar > i { display: block; height: 100%; border-radius: 2px; background: currentColor; }
+.sk-ends { flex-basis: 100%; display: flex; justify-content: space-between; font-size: 12px; color: var(--muted-foreground); }
+.sk-pair { display: flex; gap: 6px; }
+.sk-pair > .sk-row:last-child { width: auto; flex: none; font-size: 13px; }
+.sk-body { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.sk-body > .sk-row:first-child { grid-column: 1 / -1; }
+.sk-body > .sk-row:not(:first-child) { flex-direction: column; align-items: flex-start; gap: 0; font-size: 13px; min-height: 0; }
+.sk-note { font-size: 13px; color: var(--muted-foreground); }

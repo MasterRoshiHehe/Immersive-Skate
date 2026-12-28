@@ -5,8 +5,8 @@
 
 Written for the "Skate Park" pack by vinish.dev (https://vinish.dev/free-3d-models/, CC BY 4.0: keep the credit line,
 CREDITS.txt and LICENSE.txt with anything made from it, and say that the models were changed). What is changed: metres,
-Y up -> Z up, the origin moved to the middle of the footprint, each material one flat colour of the donor's chart, the entry
-edge thinned out (PIECES; the
+Y up -> Z up, the origin moved to the middle of the footprint, all of it the game's own plywood (PLYWOOD), the entry
+smoothed (PIECES; the
 pack's textures are left out: the game keeps textures in global stores).
 
 The game model is written as prepare-park-pieces.py's add-on route does (VISE's stream_prop on the stock camera prop):
@@ -32,18 +32,29 @@ spec.loader.exec_module(ppp)
 import drawable_write  # noqa: E402
 import map_types  # noqa: E402
 import stream_prop as sp  # noqa: E402
+import zdr  # noqa: E402
 from mesh import Mesh  # noqa: E402
 
-# id, shown name, file, kind (0 ramp, 1 ledge, 2 rail), the way it is ridden in game axes (axis, sign), toes: the ends a
-# board rolls on at (-1 = low y, 1 = high y) and how many metres in they are thinned out to nothing. The pack's ramps
-# start with an upright edge of 3-5 cm, as high as a wheel: a board would stop dead at it.
+# id, shown name, file, kind (0 ramp, 1 ledge, 2 rail), the way it is ridden in game axes (axis, sign), profile: the riding
+# surface from the front edge (low y) up, (metres in, height), of the model itself, and how many of these points in from the
+# front the entry is smoothed. The pack's ramps start with an upright edge of 3-5 cm, as high as a wheel, then a flat piece:
+# the board lost speed at it. Skate gets one plain wedge along that line, not the model's planks and bolts.
 PIECES = [
-    ('kicker', 'Kicker ramp', 'skate-kicker-ramp.glb', 0, (1, 1), ((-1,), 0.26)),
+    ('kicker', 'Kicker ramp', 'skate-kicker-ramp.glb', 0, (1, 1), (
+        [(0.32, .03), (.416, .032), (.511, .037), (.606, .046), (.701, .058), (.796, .074), (.89, .093), (.982, .116), (1.075, .142),
+         (1.166, .171), (1.255, .204), (1.344, .24), (1.431, .279), (1.517, .322), (1.601, .368), (1.684, .416), (1.764, .468),
+         (1.843, .523), (1.919, .58), (1.999, .58)], 11)),
 ]
-# material -> (column, row) of the donor's 5 x 5 colour chart (VISE docs/custom-props.md)
-COLOUR = {'Ramp_Surface': (2, 0), 'Ply': (3, 0), 'Concrete': (0, 0), 'Concrete_Dark': (1, 1), 'Steel': (1, 2),
-          'Steel_Dark': (0, 3), 'Skate_Black': (4, 1), 'Skate_Red': (4, 4), 'Skate_Blue': (2, 3), 'Skate_Green': (2, 1),
-          'Skate_Orange': (3, 0), 'Skate_Purple': (3, 3), 'Rail_Yellow': (0, 4), 'Rail_Red': (4, 4)}
+# The looks: the game's own plywood sheet, from its plywood stack (prop_am_plywood_stack_01a in am_construction.rpf). Its
+# picture has the face in v 0 - 0.8 and the glued layers of the edge below. Before (ramp-test-1) each part was one spot of the
+# donor's 5 x 5 colour chart: a spot gives the game nothing to choose a picture size by, and the chart's small sizes are grey.
+# slot -> (check value, key); the tint table goes with the colour the stack's own corners have.
+PLYWOOD = {0xC8E8C282: (0x27620640, 0x40E0665F11E75A46), 0xC6F46E79: (0x8CA7CC92, 0xFEDD070D990A4D12),
+           0x1E77BF4C: (0x46D71847, 0x984614F3CA6C6FD5), 0x2C8D7182: (0x61410642, 0xBB21E86E00B05DE6)}
+CORNER = bytes((0xFF, 0xFF, 0x05, 0xFF))  # the third is the row of the tint table
+SHEET, FACE, EDGE = 2.4, (.02, .78), (.83, .97)  # metres along the picture; v of the face and of the edge
+ENTRY = .05  # slope at the front edge; the wedge goes on that way under the ground for FOOT metres, so uneven ground leaves no step
+FOOT = .5
 CATEGORY = ('ramps', 'Ramps')  # the palette's own, empty until now
 TYPES = {5121: 'B', 5123: 'H', 5125: 'I', 5126: 'f'}
 WIDE = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}
@@ -76,6 +87,71 @@ def read_glb(path):
             out.append((j['materials'][p['material']]['name'], acc(p['attributes']['POSITION']), acc(p['attributes']['NORMAL']),
                         [tuple(idx[k:k + 3]) for k in range(0, len(idx), 3)]))
     return out
+
+
+def riding_line(profile, smooth):
+    """The height at any distance in: smooth from nothing at the front edge to point `smooth` of the model's own line."""
+    x1, z1 = profile[smooth]
+    m1 = (profile[smooth + 1][1] - profile[smooth - 1][1]) / (profile[smooth + 1][0] - profile[smooth - 1][0])
+
+    def model(x):
+        for (a, u), (b, v) in zip(profile, profile[1:]):
+            if x <= b:
+                return u + (v - u) * max(0.0, x - a) / (b - a)
+        return profile[-1][1]
+
+    def line(x):
+        if x >= x1:
+            return model(x)
+        if x <= 0:
+            return ENTRY * x
+        t = x / x1
+        return (t ** 3 - 2 * t * t + t) * x1 * ENTRY + (3 * t * t - 2 * t ** 3) * z1 + (t ** 3 - t * t) * x1 * m1
+    return line, model
+
+
+def wedge(line, profile, lo, hi):
+    """What Skate rides on: the line as wide as the ramp, closed at the sides and the back, all faces outward."""
+    xs = [-FOOT] + [k * .06 for k in range(int(profile[-1][0] / .06)) if k * .06 < profile[11][0] - .03]
+    xs += [x for x, _ in profile[11:-1]] + [hi[1] - lo[1]]
+    a, b, low = lo[0], hi[0], ENTRY * -FOOT - .01
+    out = []
+
+    def quad(p, q, r, s):
+        out.extend([[p, q, r], [p, r, s]])
+    for u, v in zip(xs, xs[1:]):
+        y, w, h, k = u + lo[1], v + lo[1], line(u), line(v)
+        quad((a, y, h), (b, y, h), (b, w, k), (a, w, k))
+        quad((b, y, low), (b, w, low), (b, w, k), (b, y, h))
+        quad((a, w, low), (a, y, low), (a, y, h), (a, w, k))
+    y, h = xs[-1] + lo[1], line(xs[-1])
+    quad((b, y, low), (a, y, low), (a, y, h), (b, y, h))
+    return out
+
+
+def look(z, body):
+    """The written drawable with its shader `body` drawing PLYWOOD."""
+    size = struct.unpack_from('<I', z, 8)[0] & 0x7FFFFFF0
+    r = zdr.Resource(z[16:], size)
+    recs = drawable_write.texture_records(r, r.sp(r.sp(zdr.Drawable(r).group + 16) + body * 8))
+    for slot, (check, key) in PLYWOOD.items():
+        t = recs[slot]
+        if t is None or zdr.u32(r.sys, t - 16) != 6:
+            raise SystemExit(f'the donor shader has no texture slot {slot:08X}')
+        struct.pack_into('<I', r.sys, t - 8, check)
+        struct.pack_into('<Q', r.sys, t + 8, key)
+    return bytes(z[:16]) + bytes(r.sys) + bytes(r.gfx)
+
+
+def sheet_uv(p, n, m, model, lo, hi):
+    """Where a corner lies on the plywood: planks cut from sheets, their sides show the layers."""
+    along, side, up = p[1] - lo[1], (p[0] - lo[0]) / (hi[0] - lo[0]), p[2] / (hi[0] - lo[0])
+    if m == 'Ramp_Surface' and max(abs(n[0]), abs(n[1]) if abs(n[2]) < .3 else 0) > .8:
+        k = min(1.0, max(0.0, (model(along) - p[2]) / .03))
+        return ((along if abs(n[0]) > .8 else p[0]) / SHEET, EDGE[0] + (EDGE[1] - EDGE[0]) * k)
+    if abs(n[1]) > .8:
+        return ((p[0] - lo[0]) / SHEET, FACE[0] + (FACE[1] - FACE[0]) * up)
+    return (along / SHEET, FACE[0] + (FACE[1] - FACE[0]) * (up if abs(n[0]) > .8 else side))
 
 
 class Bin:
@@ -123,7 +199,7 @@ class Bin:
 
 
 def convert(piece, a, donor, typ):
-    pid, shown, file, kind, (axis, sign), (toes, reach) = piece
+    pid, shown, file, kind, (axis, sign), (profile, smooth) = piece
     parts = read_glb(os.path.join(a.glb, file))
     parts = [(m, [ppp.to_gta(p) for p in P], [ppp.to_gta(x) for x in N], T) for m, P, N, T in parts]
     every = [p for _, P, _, _ in parts for p in P]
@@ -132,27 +208,30 @@ def convert(piece, a, donor, typ):
     mv = lambda v: tuple(round(v[k] - off[k], 4) + 0.0 for k in range(3))
     lo, hi = mv(lo), mv(hi)
 
-    def thin(v):
-        k = min([1.0] + [max(0.0, (v[1] - lo[1] if t < 0 else hi[1] - v[1]) / reach) for t in toes])
+    line, model = riding_line(profile, smooth)
+
+    def thin(v):  # the model's heights go down with the line; what lies on the entry plate stays on it
+        x = v[1] - lo[1]
+        k = max(0.0, line(x)) / model(x)
         return (v[0], v[1], round(v[2] * k, 4) + 0.0)
 
-    mesh, tris = Mesh(), []
+    mesh, tris = Mesh(), wedge(line, profile, lo, hi)
     for m, P, N, T in parts:
-        c, r = COLOUR[m]
-        uv = ((c + 0.5) / sp.PALETTE_SIDE, (r + 0.5) / sp.PALETTE_SIDE)
-        ids = [mesh.vert(thin(mv(p)), n, uv) for p, n in zip(P, N)]
+        ids = [mesh.vert(thin(mv(p)), n, sheet_uv(mv(p), n, m, model, lo, hi)) for p, n in zip(P, N)]
         for t in T:
             q = [thin(mv(P[i])) for i in t]
             e, f = ([q[k][i] - q[0][i] for i in range(3)] for k in (1, 2))
             if math.hypot(e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]) < 1e-7:
                 continue  # no area
             mesh.tris.append(tuple(ids[i] for i in t))
-            tris.append(q)
     name = 'vise_s3_vinish_' + pid
     dr, virt = donor
     body = sp.body_shader(dr, virt)
+    written = drawable_write.vertex_buffer
+    drawable_write.vertex_buffer = lambda b, slots, me, colours: written(b, slots, me, {**colours, 24: CORNER})
     z = drawable_write.transplant(dr, virt | 0xB, (len(dr) - virt) | 0x1, [[(body, mesh)]], body, [30.0, 60.0, 120.0, 9998.0])
-    z = ppp.strip_bound(drawable_write.share_textures(z, sp.PALETTE_SHADER, body, [drawable_write.DIFFUSE_TEX, drawable_write.SPECULAR_TEX]))
+    z = ppp.strip_bound(look(z, body))
+    drawable_write.vertex_buffer = written
     d = os.path.join(a.out, 'addon')
     os.makedirs(d, exist_ok=True)
     open(os.path.join(d, name + '.zdr'), 'wb').write(z)

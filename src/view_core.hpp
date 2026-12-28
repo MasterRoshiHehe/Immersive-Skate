@@ -39,36 +39,12 @@ struct Look {
     }
 };
 
-// Looking around with the right stick while R3 is held. Let go and she looks ahead again. The stick is Skate's until R3 goes
-// down with it in the middle (a flick may press it too), and again once it is back there.
-struct Glance {
-    static constexpr float kSpeed = 220 * kDeg, kSide = 135 * kDeg, kHigh = 50 * kDeg, kLow = -60 * kDeg, kBack = .10f, kDead = .24f;
-    bool on = false, takes = false, was = false;
-    float yaw = 0, pitch = 0;  // on top of where she looks
-
-    void tick(bool may, bool r3, bool others, float x, float y, float dt) {
-        const float push = std::hypot(x, y);
-        if (!may || !r3 || others || !std::isfinite(push)) on = false;
-        else if (!was && push < kDead) on = true;
-        was = r3;
-        takes = on || (takes && may && push >= kDead);
-        if (!on) {
-            const float k = std::exp(-dt / kBack);
-            yaw *= k, pitch *= k;
-            if (std::fabs(yaw) + std::fabs(pitch) < .002f) yaw = pitch = 0;
-            return;
-        }
-        const float s = push < kDead ? 0 : std::min(1.0f, (push - kDead) / (1 - kDead)) * std::min(1.0f, push) / push;  // finer near the middle
-        yaw = std::clamp(yaw - x * s * kSpeed * dt, -kSide, kSide);
-        pitch = std::clamp(pitch + y * s * kSpeed * .6f * dt, kLow, kHigh);
-    }
-};
-
-// How rough ground moves the view: small and quick, never the place, only where it points. `t` in seconds.
+// How rough ground moves the view: a pixel or two, slow enough for 30 pictures a second (faster than that it jumps about).
+// Never the place, only where it points. `t` in seconds.
 inline void rattle(float much, float t, float& yaw, float& pitch) {
     if (!(much > 0)) return;
-    pitch += much * .22f * kDeg * (std::sin(t * 71) + .6f * std::sin(t * 113 + 1));
-    yaw += much * .12f * kDeg * (std::sin(t * 59 + 2) + .5f * std::sin(t * 97));
+    pitch += much * .025f * kDeg * (std::sin(t * 37) + .6f * std::sin(t * 23 + 1));
+    yaw += much * .015f * kDeg * (std::sin(t * 29 + 2) + .5f * std::sin(t * 41));
 }
 
 struct Eyes {

@@ -101,7 +101,6 @@ Riding uses Skate 3's own controls; vise-skate passes your pad straight to Skate
 | Hold **D-pad down** | Leonida's list, with three rows of ours: **CINEMATIC** (**B** / Circle, or **A** / Cross while a destination is set; again = off): Leonida's own cinematic camera, the one it has for cars, and if that one does not take her on the board, changing shots of ours. **CAMERA 1/2** (**X** / Square, or **B** / Circle while a destination is set, because Leonida uses X to remove it) and **FIRST PERSON** (**Y** / Triangle). Markers is Leonida's own |
 | Hold **LB** | Leonida's wheel (inventory); Skate slows down with the game. Its MODS tab has **Place marker** and **Return to marker** (needs Mod Wheel 0.2.2). **D-pad down** places the marker and **D-pad up** returns to it while the wheel is up too; left and right stay the wheel's (radio). The same on foot with the board in her hand; it is one marker, the newest counts |
 | Hold **L3 + R3 + LT + RT** | Bail on purpose |
-| First person: hold **R3**, move the **right stick** | Look around; let go and she looks ahead again. Not with L3, LB, RB or a trigger held (ini `first_person_look`) |
 | **A** or **X** after a fall | Get back up |
 | Off the board, board in hand: **X** | Jump as in Skate 3; Leonida still vaults, climbs and grabs ledges |
 | Off the board: **LT** | Leonida's: she targets people, and while she does every button is Leonida's (**Y** robs, **X** talks, **RT** attacks). The board stays in her hand |
@@ -160,13 +159,14 @@ The board rolls as the ground under it lets it. The ground is what the game's ow
 | Ground | Rolls |
 |---|---|
 | Roads, concrete, plain wood and metal | As before |
-| Rough: brick, cobbles, rock, piers and decks, gratings | A little slower, the view shakes a little |
-| Loose: dirt, gravel, sand, dead leaves, short golf grass | Clearly slower, pushes give about two thirds, more shaking |
+| Rough: brick, cobbles, rock, piers and decks, gratings | Slows down to 5 m/s (a full push gives 8 to 9), no faster by pushing |
+| Loose: dirt, gravel, dead leaves, short golf grass | Slows down to 3.5 m/s |
+| Sand | Brakes hard, then under walking pace however much she pushes |
 | Grass and mud | Stops within about 5 m from pushing speed |
 
 It also has Skate's own sound for each of them. Placed ramps, cars and rails roll as before, wherever they stand.
 Skate app > **Settings** > **Grass and dirt**: no effect, Light, Normal, Strong. ini, each 1 = normal, 0 = off: `ground_rough`,
-`ground_loose`, `ground_grass`, `ground_shake`; `ground_surfaces=0` = one sound for everything, as before.
+`ground_loose`, `ground_grass`, `ground_sand`, `ground_shake` (the view trembles by a pixel or two); `ground_surfaces=0` = one sound for everything, as before.
 
 ### pushing, stamina and sweat
 

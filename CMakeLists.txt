@@ -47,6 +47,7 @@ add_library(vise_skate_asi SHARED
     src/camera.cpp
     src/controls.cpp
     src/cardio.cpp          # skating counts as cardio (game training record)
+    src/waypoint.cpp        # waypoint arrow while skating (painted by the overlay thread)
     src/audio_out.cpp
     src/world_walls.cpp     # 0.4.0 (2026-12-08): wall quads for the host world
     src/world_fine.cpp      # 0.6.0 (2026-12-08): fine local heightfield (stairs, curbs, ramps)
@@ -212,8 +213,19 @@ if(VISE_SKATE_TESTS)
         target_compile_options(cardio_test PRIVATE /EHsc /utf-8)
         set_target_properties(cardio_test PROPERTIES LINK_FLAGS "/ENTRY:wmainCRTStartup")
         add_test(NAME cardio_test COMMAND cardio_test "${CMAKE_CURRENT_SOURCE_DIR}/tests/cardio_test.ini")
+        add_executable(waypoint_test tests/waypoint_test.cpp src/waypoint.cpp)
+        target_compile_features(waypoint_test PRIVATE cxx_std_20)
+        target_include_directories(waypoint_test PRIVATE "${VISE_SDK_DIR}")
+        target_compile_definitions(waypoint_test PRIVATE NOMINMAX)
+        target_compile_options(waypoint_test PRIVATE /EHsc /utf-8)
+        target_link_libraries(waypoint_test PRIVATE user32 gdi32)
+        add_test(NAME waypoint_test COMMAND waypoint_test)
     endif()
 
+    # Stop from the board: dismount first
+    add_executable(step_off_test tests/step_off_test.cpp)
+    target_compile_features(step_off_test PRIVATE cxx_std_20)
+    add_test(NAME step_off_test COMMAND step_off_test)
     # 2026-12-11 fall guard decision: boosted jumps, ceilings, real fall-throughs (fall_guard_core.hpp)
     add_executable(fall_guard_test tests/fall_guard_test.cpp)
     target_compile_features(fall_guard_test PRIVATE cxx_std_20)

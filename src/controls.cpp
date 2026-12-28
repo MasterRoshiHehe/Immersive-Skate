@@ -50,6 +50,24 @@ constexpr uint32_t kHudActions[] = {
     0x51AA7A35u,  // INPUT_REGULAR_RADAR (not named in the table)
 };
 
+// The game's map button (View; touchpad click on a PlayStation pad).
+constexpr uint32_t kMapAction = 0xE31C6A41u;  // INPUT_MAP
+
+// What Leonida's LB wheel needs to open and be steered (sticks, slot left / right). Its face-button shortcuts stay blocked:
+// LB + A / X / B are Skate's boosts and gun mode.
+constexpr uint32_t kWheelActions[] = {
+    0xAC4BD4F1u,  // INPUT_OPEN_WHEEL_MENU
+    0x1F6D95E5u,  // INPUT_SELECT_ITEM_WHEEL
+    0x77E56FB3u,  // INPUT_SELECT_NEXT_WHEEL
+    0xBA60039Fu,  // INPUT_RADIAL_MENU_NAV_UD
+    0x390948DCu,  // INPUT_RADIAL_MENU_NAV_LR
+    0xE71F89B8u,  // INPUT_RADIAL_MENU_SLOT_NAV_NEXT
+    0x93D6723Fu,  // INPUT_RADIAL_MENU_SLOT_NAV_PREV
+    0x9E6A9358u,  // INPUT_RADIAL_MENU_SLOT_NAV_NEXT_ALTERNATE
+    0xD33B28BEu,  // INPUT_RADIAL_MENU_SLOT_NAV_PREV_ALTERNATE
+};
+bool wheel_action(uint32_t h) { return std::find(std::begin(kWheelActions), std::end(kWheelActions), h) != std::end(kWheelActions); }
+
 struct State {
     const vise_host_api_v1* host = nullptr;
     bool enabled = true;
@@ -62,6 +80,11 @@ struct State {
     std::vector<bool> hud_family;        // parallel to set: the game's HUD / minimap button (kHudActions)
     bool hud_passthrough = false;
     bool hud_controls = true;            // ini hud_controls
+    std::vector<bool> map_family;        // parallel to set: INPUT_MAP and the map's own menu
+    bool map_passthrough = false;
+    bool map_button = true;              // ini map_button
+    bool wheel_passthrough = false;
+    bool lb_wheel = true;                // ini lb_wheel
     std::vector<uint32_t> phone_set;     // Phone launch shortcuts only
     std::vector<uint32_t> wheel_set;     // 2026-12-09 cardstyle2: the wheels (weapon / item / character / emote / radial)
     bool wheel_logged = false;
@@ -176,6 +199,7 @@ void add(uint32_t h, const std::string& name) {
     s.look_family.push_back(name.rfind("INPUT_LOOK_", 0) == 0 || name == "INPUT_AIM" ||
                             name == "INPUT_AIM_IN_AIR");  // 2026-12-10 GTA reticle (forced aim)
     s.hud_family.push_back(std::find(std::begin(kHudActions), std::end(kHudActions), h) != std::end(kHudActions));
+    s.map_family.push_back(h == kMapAction || name.rfind("INPUT_MAP_", 0) == 0);
 }
 
 std::string hex(uint32_t h) {
@@ -209,6 +233,8 @@ void init(const vise_host_api_v1* host, const std::wstring& ini) {
     QueryPerformanceFrequency(&s.freq);
     s.enabled = ini_str(ini, L"suppress_controls", L"1") != "0";
     s.hud_controls = ini_str(ini, L"hud_controls", L"1") != "0";
+    s.map_button = ini_str(ini, L"map_button", L"1") != "0";
+    s.lb_wheel = ini_str(ini, L"lb_wheel", L"1") != "0";
     s.mode = ini_str(ini, L"controls_mode", L"all");
     std::string keep_s = ini_str(ini, L"controls_keep", L"");
     if (keep_s.empty()) keep_s = kDefaultKeep;
@@ -309,6 +335,7 @@ void suppress_wheel() {
     vise::Host h(s.host);
     uint32_t failed = 0;
     for (uint32_t a : s.wheel_set) {
+        if (s.wheel_passthrough && wheel_action(a)) continue;
         vise::NativeCall c;
         c.push_i32(kPad0);
         c.push_u32(a);
@@ -333,7 +360,9 @@ void suppress() {
         if (s.menu_passthrough && s.menu_family[i]) continue;  // skate list menu open: let it be driven
         if (s.look_passthrough && s.look_family[i]) continue;  // 2026-12-10 gun aim: right stick turns GTA's camera
         if (s.hud_passthrough && s.hud_family[i]) continue;    // riding: d-pad down shows Leonida's HUD / minimap
+        if (s.map_passthrough && s.map_family[i]) continue;    // riding: the map button opens Leonida's map
         const uint32_t a = s.set[i];
+        if (s.wheel_passthrough && wheel_action(a)) continue;  // riding: LB opens Leonida's wheel beside the key list
         vise::NativeCall c;
         c.push_i32(kPad0);
         c.push_u32(a);
@@ -377,6 +406,28 @@ void set_hud_passthrough(bool on) {
     for (bool f : s.hud_family) n += f ? 1u : 0u;
     logf(VISE_LOG_INFO, "HUD passthrough on: %zu of %zu HUD / minimap actions reach the game while riding without LB "
                         "(ini hud_controls)", n, std::size(kHudActions));
+}
+
+void set_map_passthrough(bool on) { S().map_passthrough = on && S().map_button; }
+
+bool set_wheel_passthrough(bool on) {
+    State& s = S();
+    return s.wheel_passthrough = on && s.lb_wheel;
+}
+
+void log_pressed(const char* what) {
+    constexpr uint64_t IS_CONTROL_PRESSED = 0x6A8DA5B50C5DE432ull;  // i32 pad, u32 action -> b
+    State& s = S();
+    if (!s.host) return;
+    std::string line;
+    for (const ActionId& a : kActionTable) {
+        vise::NativeCall c;
+        c.push_i32(kPad0);
+        c.push_u32(a.hash);
+        if (vise::Host(s.host).invoke_native(IS_CONTROL_PRESSED, c) != VISE_OK) return;
+        if (c.return_bool(0) && line.size() < 800) line += ' ' + (a.name ? std::string(a.name) : hex(a.hash));
+    }
+    logf(VISE_LOG_INFO, "%s: the game reads:%s", what, line.empty() ? " nothing" : line.c_str());
 }
 
 void set_menu_passthrough(bool on) {

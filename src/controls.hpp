@@ -38,6 +38,14 @@ std::size_t count();
 void set_menu_passthrough(bool on);
 // While on, suppress() leaves the game's HUD / minimap button alone (riding, LB up, no skate menu / editor / replay).
 void set_hud_passthrough(bool on);
+// While on, suppress() leaves the game's map button and the map's own menu alone (riding; not for a Create press, which is
+// Skate's replay but the same View button to the game).
+void set_map_passthrough(bool on);
+// While on, Leonida's wheel can open on LB and be steered; its face-button shortcuts stay blocked. Returns whether it is on
+// (ini lb_wheel).
+bool set_wheel_passthrough(bool on);
+// Logs every game action that reads as pressed now. Call it before suppress(), which hides them.
+void log_pressed(const char* what);
 // Skate's pad buttons without the d-pad (XInput bits 0..3), so no emotes. The runtime's gesture slots stay filled: an
 // empty slot puts it in ERROR on a d-pad press. Call it only while LB is up: LB + d-pad is the marker.
 inline uint16_t without_gestures(uint16_t buttons, bool keep) {

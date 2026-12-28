@@ -55,3 +55,6 @@ Skate 3 data
   The Skate simulation, sounds and HUD fonts need Skate 3 data converted from the user's own copy of Skate 3
   (setup.ps1 -SkateData, or an existing SK8V conversion; setup.config.ps1 SkateDataDir). None of it is in this
   repository.
+
+Training record (src/third_party/training_levels.hpp, ped_attributes.hpp; memory access in src/cardio.cpp)
+  From VISE's plugins/vise-menu (MIT, Copyright (c) 2026 letilav0), which took it from ACDevkit/Kerosene (MIT).

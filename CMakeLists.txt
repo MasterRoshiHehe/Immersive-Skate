@@ -46,6 +46,7 @@ add_library(vise_skate_asi SHARED
     src/board.cpp
     src/camera.cpp
     src/controls.cpp
+    src/cardio.cpp          # skating counts as cardio (game training record)
     src/audio_out.cpp
     src/world_walls.cpp     # 0.4.0 (2026-12-08): wall quads for the host world
     src/world_fine.cpp      # 0.6.0 (2026-12-08): fine local heightfield (stairs, curbs, ramps)
@@ -202,6 +203,17 @@ if(VISE_SKATE_TESTS)
         target_compile_options(prop_gate_test PRIVATE /W4 /permissive- /utf-8 /EHsc)
     endif()
     add_test(NAME prop_gate_test COMMAND prop_gate_test)
+    # Skating as cardio: the rules, and the record write on made-up story memory
+    if(WIN32)
+        add_executable(cardio_test tests/cardio_test.cpp src/cardio.cpp)
+        target_compile_features(cardio_test PRIVATE cxx_std_20)
+        target_include_directories(cardio_test PRIVATE "${VISE_SDK_DIR}" "${SK8V_INCLUDE_DIR}")
+        target_compile_definitions(cardio_test PRIVATE NOMINMAX)
+        target_compile_options(cardio_test PRIVATE /EHsc /utf-8)
+        set_target_properties(cardio_test PROPERTIES LINK_FLAGS "/ENTRY:wmainCRTStartup")
+        add_test(NAME cardio_test COMMAND cardio_test "${CMAKE_CURRENT_SOURCE_DIR}/tests/cardio_test.ini")
+    endif()
+
     # 2026-12-11 fall guard decision: boosted jumps, ceilings, real fall-throughs (fall_guard_core.hpp)
     add_executable(fall_guard_test tests/fall_guard_test.cpp)
     target_compile_features(fall_guard_test PRIVATE cxx_std_20)

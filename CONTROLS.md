@@ -71,7 +71,7 @@ Take out the phone and open **Skate**. It works on foot and while riding (she ro
 | **Board** | Pick the board model (saved for next time) |
 | **Skater** | Stance, posture, style, trucks, wheels and board of the character you play. Lucia and Jason each keep their own, in `plugins\skate\skater_setup.ini` |
 | **Teleport** | Skate park and saved spots, save where you stand, delete a saved spot |
-| **Settings** | Physics, fall mode, boost strengths (speed 1 m/s, jump 5 m/s a step, up to 30 / 40), replay, difficulty, style, airtime, sounds, collision, hit reactions, hat / props, ragdoll, card position |
+| **Settings** | Physics, grass and dirt, fall mode, boost strengths (speed 1 m/s, jump 5 m/s a step, up to 30 / 40), replay, difficulty, style, airtime, sounds, collision, hit reactions, hat / props, ragdoll, card position |
 | **Park editor** | See [build a skate park](#build-a-skate-park) |
 | **Debug** | Collision checks, views, tools and logs. You can ignore these for normal riding |
 
@@ -101,6 +101,7 @@ Riding uses Skate 3's own controls; vise-skate passes your pad straight to Skate
 | Hold **D-pad down** | Leonida's list, with three rows of ours: **CINEMATIC** (**B** / Circle, or **A** / Cross while a destination is set; again = off): Leonida's own cinematic camera, the one it has for cars, and if that one does not take her on the board, changing shots of ours. **CAMERA 1/2** (**X** / Square, or **B** / Circle while a destination is set, because Leonida uses X to remove it) and **FIRST PERSON** (**Y** / Triangle). Markers is Leonida's own |
 | Hold **LB** | Leonida's wheel (inventory); Skate slows down with the game. Its MODS tab has **Place marker** and **Return to marker** (needs Mod Wheel 0.2.2). **D-pad down** places the marker and **D-pad up** returns to it while the wheel is up too; left and right stay the wheel's (radio). The same on foot with the board in her hand; it is one marker, the newest counts |
 | Hold **L3 + R3 + LT + RT** | Bail on purpose |
+| First person: hold **R3**, move the **right stick** | Look around; let go and she looks ahead again. Not with L3, LB, RB or a trigger held (ini `first_person_look`) |
 | **A** or **X** after a fall | Get back up |
 | Off the board, board in hand: **X** | Jump as in Skate 3; Leonida still vaults, climbs and grabs ledges |
 | Off the board: **LT** | Leonida's: she targets people, and while she does every button is Leonida's (**Y** robs, **X** talks, **RT** attacks). The board stays in her hand |
@@ -151,6 +152,21 @@ over something hip-high a bit less and up, into a wall only a little (`gta_falls
 She also falls when a wall, a curb or a small object stops the board dead, from 4.5 m/s (16 km/h) on:
 `gta_falls_from_mps`, or `gta_falls_uncalled=0` for only Skate's own falls. A bail Skate lets her run out on her feet plays
 Skate's run-out to the end (1.4 to 2.6 seconds), then she is Leonida's; `gta_falls_run_out=1` makes it a ragdoll fall instead.
+
+### grass, dirt and gravel
+
+The board rolls as the ground under it lets it. The ground is what the game's own map says it is.
+
+| Ground | Rolls |
+|---|---|
+| Roads, concrete, plain wood and metal | As before |
+| Rough: brick, cobbles, rock, piers and decks, gratings | A little slower, the view shakes a little |
+| Loose: dirt, gravel, sand, dead leaves, short golf grass | Clearly slower, pushes give about two thirds, more shaking |
+| Grass and mud | Stops within about 5 m from pushing speed |
+
+It also has Skate's own sound for each of them. Placed ramps, cars and rails roll as before, wherever they stand.
+Skate app > **Settings** > **Grass and dirt**: no effect, Light, Normal, Strong. ini, each 1 = normal, 0 = off: `ground_rough`,
+`ground_loose`, `ground_grass`, `ground_shake`; `ground_surfaces=0` = one sound for everything, as before.
 
 ### pushing, stamina and sweat
 

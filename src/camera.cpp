@@ -408,6 +408,14 @@ void apply(const Pose& p) {
     nat(nh::SET_CAM_FOV, f, "SET_CAM_FOV");
 }
 
+// The ground's shaking is only shown, so nothing that reads the camera afterwards sees it.
+Pose rattled(Pose p) {
+    view::rattle(std::clamp(g_shake.load(), 0.0f, 3.0f), static_cast<float>(GetTickCount64() % 600000) * 0.001f, p.yaw, p.pitch);
+    return p;
+}
+float fp_yaw() { return wrap(S().look.yaw + g_glance_yaw.load()); }
+float fp_pitch() { return std::clamp(S().look.pitch + g_glance_pitch.load(), -75 * kDeg, 75 * kDeg); }
+
 bool read3(uint64_t hash, const char* what, float out[3]) {
     vise::NativeCall c;
     if (!nat(hash, c, what)) return false;
@@ -1240,8 +1248,8 @@ void update(const SvOutput& o) {
         const cine::View v = cine_view(o, dt);
         apply({v.at[0], v.at[1], v.at[2], v.pitch, v.yaw, v.fov});
     }
-    if (s.fp) p.yaw = s.look.yaw, p.pitch = s.look.pitch, p.fov = s.fp_v;  // the place comes in eyes(), once her body is posed
-    else if (!s.phone_own && !s.cine_own) apply(p);
+    if (s.fp) p.yaw = fp_yaw(), p.pitch = fp_pitch(), p.fov = s.fp_v;  // the place comes in eyes(), once her body is posed
+    else if (!s.phone_own && !s.cine_own) apply(rattled(p));
     const ULONGLONG now = GetTickCount64();
     if (yielded && !yield && (!s.fp || s.eye.init || s.cine_own)) {  // gun aim or phone over: ease back to the (already posed) skate camera
         yielded = false;
@@ -1315,10 +1323,10 @@ void eyes(const float root[3], const float head[3], const float up[3]) {
     if (!wants_eyes() || !std::isfinite(root[0] + root[1] + root[2] + head[0] + head[1] + head[2] + up[0] + up[1] + up[2])) return;
     Pose p = s.last;
     float at[3];
-    s.eye.tick(root, head, up, s.look.yaw, s.fp_from ? s.fp_place : nullptr, s.fp_dt, at);
+    s.eye.tick(root, head, up, fp_yaw(), s.fp_from ? s.fp_place : nullptr, s.fp_dt, at);
     s.fp_from = false, s.fp_dt = 0;
-    p.x = at[0], p.y = at[1], p.z = at[2], p.yaw = s.look.yaw, p.pitch = s.look.pitch, p.fov = s.fp_v;
-    if (!s.phone_own && !s.cine_own) apply(p);
+    p.x = at[0], p.y = at[1], p.z = at[2], p.yaw = fp_yaw(), p.pitch = fp_pitch(), p.fov = s.fp_v;
+    if (!s.phone_own && !s.cine_own) apply(rattled(p));
     s.last = p;
     if (!s.render_on && !g_yield.load() && !g_phone_camera.load()) start_render();
     const ULONGLONG now = GetTickCount64();

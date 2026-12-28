@@ -2,12 +2,13 @@
 // the user's choices. The skate tick owns settings, runtime calls and writes.
 namespace native_ride {
 constexpr char page[]="vise_skate_settings";
-enum Field {Foot,Gravity,Flip,Air,Difficulty,Style,Smooth,Icons,Grind,CameraHigh,Fields};
-constexpr const wchar_t* keys[]={L"Goofy",L"GravityTenths",L"FlipTenths",L"UnlimitedAir",L"Difficulty",L"Style",L"SmoothMotion",L"ReplayIcons",L"GrindAssistLevel",L"camera_type"};
+enum Field {Foot,Gravity,Flip,Air,Difficulty,Style,Smooth,Icons,Grind,CameraHigh,Ground,Fields};
+constexpr const wchar_t* keys[]={L"Goofy",L"GravityTenths",L"FlipTenths",L"UnlimitedAir",L"Difficulty",L"Style",L"SmoothMotion",L"ReplayIcons",L"GrindAssistLevel",L"camera_type",L"GroundSlow"};
 int value(int field){
     switch(field){
         case CameraHigh:return camera::g_type.load();
         case Grind:return ride_rates::grind;
+        case Ground:return rideprefs::ground.load();
         case Foot:return camera::g_goofy.load()!=0;
         case Gravity:case Flip:return ride_rates::values[field-Gravity];
         case Air:return rideprefs::airtime();

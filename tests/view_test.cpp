@@ -77,6 +77,42 @@ int main() {
         for (int i = 0; i < 12; ++i) o.tick(.9f, dt);
         CK(!o.on);
     }
+    {  // R3 held: the right stick looks around
+        Glance g;
+        for (int i = 0; i < 30; ++i) g.tick(true, false, false, 1, 0, dt);
+        CK(!g.on && !g.takes && g.yaw == 0);  // without R3 the stick is Skate's
+        for (int i = 0; i < 30; ++i) g.tick(true, true, false, 1, 0, dt);
+        CK(!g.on && !g.takes && g.yaw == 0);  // R3 pressed in the middle of a flick: still Skate's
+        g.tick(true, false, false, 0, 0, dt), g.tick(true, true, false, 0, 0, dt);
+        CK(g.on && g.takes);
+        for (int i = 0; i < 300; ++i) g.tick(true, true, false, 1, .2f, dt);
+        CK(near(g.yaw, -Glance::kSide, .001f) && g.pitch > 0 && g.pitch <= Glance::kHigh);  // right = clockwise; never through her neck
+        for (int i = 0; i < 300; ++i) g.tick(true, true, false, 0, 0, dt);
+        CK(near(g.yaw, -Glance::kSide, .001f));  // stays while R3 is held
+        for (int i = 0; i < 60; ++i) g.tick(true, false, false, 1, 0, dt);
+        CK(!g.on && g.takes && g.yaw == 0 && g.pitch == 0);  // let go: ahead again, and no trick from the stick still out
+        g.tick(true, false, false, 0, 0, dt);
+        CK(!g.takes);
+        g.tick(true, true, true, 0, 0, dt);
+        CK(!g.on);  // with L3 or a trigger it is the bail buttons
+        g.tick(true, false, false, 0, 0, dt), g.tick(true, true, false, 0, 0, dt);
+        g.tick(false, true, false, 0, 0, dt);
+        CK(!g.on && !g.takes);
+        g.tick(true, true, false, NAN, 0, dt);
+        CK(std::isfinite(g.yaw));
+    }
+    {  // rough ground: under half a degree
+        float most = 0;
+        for (int i = 0; i < 3000; ++i) {
+            float y = 0, p = 0;
+            rattle(1, i * .011f, y, p);
+            most = std::max({most, std::fabs(y), std::fabs(p)});
+        }
+        CK(most > .2f * kDeg && most < .5f * kDeg);
+        float y = 1, p = 2;
+        rattle(0, 1, y, p);
+        CK(y == 1 && p == 2);
+    }
     std::printf("view_test: %d failed\n", bad);
     return bad != 0;
 }

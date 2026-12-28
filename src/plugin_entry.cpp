@@ -81,7 +81,9 @@
 #include "step_off_core.hpp"
 #include "fall_core.hpp"
 #include "push_core.hpp"
+#include "view_core.hpp"
 #include "effort_core.hpp"
+#include "ground_core.hpp"
 #include "skater_setup.hpp"
 #include "floor_gaps.hpp"
 #include "start_blend.hpp"
@@ -147,7 +149,7 @@
 
 namespace {
 
-constexpr const char* kVersion = "0.15.1-chain35";  // 0.15.1 (2026-12-19): board deck collision on by default while skating (deck_coll_skating=1; toggle stays in the ini and controls). // 0.15.0 (2026-12-19): instant replay, free-flight park editing, ride tuning (PR #3, geneticd), keybind conflict fixes, Skate 3 park pieces generated at setup from your own Skate 3 copy (8 pieces). // 0.14.0 (2026-12-14): X jump boost without a grab, 30 s air-time backstop (no 5 s reset), boosts in the air and on rails (60 m/s cap), Speed / Jump boost rows in Settings, fall guard ignores falls with ground below, bridge sites (drawbridges always world collision, remembered pose), long bridge leaves keep the rider; needs bridges.tsv from the setup's world data. // 0.13.1 (2026-12-14): skate menu drawn only while LB is held and remembers its page, bowl coping edge fix, audio survives a pause. // 0.13.0 (2026-12-11): hybrid collision default (live map + world-cache tiles), props cover, forgiving falls, jump boost 25, new LB key list, bridge fixes. // 0.12.1 (2026-12-11): board deck collision off by default while skating. // 0.12.0 (2026-12-11): wipeout modes (normal / forgiving / off), floor pushes at once + 3 s throttle, phone blocked on LB, movers, VISE 0.4.0 hot-reload paths. // 0.11.0 (2026-12-10): gun mode, NPC body-part contact + rumble, collision rows, prop shape decoder fix. // 0.10.1 (2026-12-10): body collision auto, LB card latch, board back on the rack archetype, first stable release. // 0.10.0 (2026-12-09 overnight): vehicle-only ragdoll, hold-LB quick menu + boosts, anim-review bone-count fix + placement modes, rail editor (object rails), ramps, edges pass 2 (off), gameplay-cam sync (PORT.md sections 37-43). // 0.9.1 (2026-12-09): board-in-hand lifecycle start / put-away, bail remount fix, transition costs (PORT.md section 35). // 0.9.0 (2026-12-09): hit reactions (reactions.cpp) + bail handoff to Leonida ragdoll (PORT.md section 32). // 0.8.8 (2026-12-09): garment re-anchoring per limb, cloth diag, prop hide (PORT.md section 29). // 2026-12-09: phone blocked while skating + 2 s after (d-pad up). // 0.8.7 (2026-12-09): lip rails not carved under (bowl lip bumps; PORT.md 28b). // 0.8.6 (2026-12-08): hide park rails (rails editor; PORT.md section 28). // 0.8.5 (2026-12-08): bake cleanup, collision view rework + layer toggles (PORT.md section 27).  // 0.8.4 (2026-12-08): bake\prebake\ cells from the decoded .zbn collision (PORT.md section 26). // 0.8.2 (2026-12-08): rail clearance, radio bake rows, custom rails (PORT.md section 24)
+constexpr const char* kVersion = "0.15.1-chain36";  // 0.15.1 (2026-12-19): board deck collision on by default while skating (deck_coll_skating=1; toggle stays in the ini and controls). // 0.15.0 (2026-12-19): instant replay, free-flight park editing, ride tuning (PR #3, geneticd), keybind conflict fixes, Skate 3 park pieces generated at setup from your own Skate 3 copy (8 pieces). // 0.14.0 (2026-12-14): X jump boost without a grab, 30 s air-time backstop (no 5 s reset), boosts in the air and on rails (60 m/s cap), Speed / Jump boost rows in Settings, fall guard ignores falls with ground below, bridge sites (drawbridges always world collision, remembered pose), long bridge leaves keep the rider; needs bridges.tsv from the setup's world data. // 0.13.1 (2026-12-14): skate menu drawn only while LB is held and remembers its page, bowl coping edge fix, audio survives a pause. // 0.13.0 (2026-12-11): hybrid collision default (live map + world-cache tiles), props cover, forgiving falls, jump boost 25, new LB key list, bridge fixes. // 0.12.1 (2026-12-11): board deck collision off by default while skating. // 0.12.0 (2026-12-11): wipeout modes (normal / forgiving / off), floor pushes at once + 3 s throttle, phone blocked on LB, movers, VISE 0.4.0 hot-reload paths. // 0.11.0 (2026-12-10): gun mode, NPC body-part contact + rumble, collision rows, prop shape decoder fix. // 0.10.1 (2026-12-10): body collision auto, LB card latch, board back on the rack archetype, first stable release. // 0.10.0 (2026-12-09 overnight): vehicle-only ragdoll, hold-LB quick menu + boosts, anim-review bone-count fix + placement modes, rail editor (object rails), ramps, edges pass 2 (off), gameplay-cam sync (PORT.md sections 37-43). // 0.9.1 (2026-12-09): board-in-hand lifecycle start / put-away, bail remount fix, transition costs (PORT.md section 35). // 0.9.0 (2026-12-09): hit reactions (reactions.cpp) + bail handoff to Leonida ragdoll (PORT.md section 32). // 0.8.8 (2026-12-09): garment re-anchoring per limb, cloth diag, prop hide (PORT.md section 29). // 2026-12-09: phone blocked while skating + 2 s after (d-pad up). // 0.8.7 (2026-12-09): lip rails not carved under (bowl lip bumps; PORT.md 28b). // 0.8.6 (2026-12-08): hide park rails (rails editor; PORT.md section 28). // 0.8.5 (2026-12-08): bake cleanup, collision view rework + layer toggles (PORT.md section 27).  // 0.8.4 (2026-12-08): bake\prebake\ cells from the decoded .zbn collision (PORT.md section 26). // 0.8.2 (2026-12-08): rail clearance, radio bake rows, custom rails (PORT.md section 24)
 constexpr float kPi = 3.14159265358979f;
 constexpr float kDegToRad = kPi / 180.0f;
 constexpr float kRadToDeg = 180.0f / kPi;
@@ -175,6 +177,7 @@ constexpr uint64_t IS_PED_IN_ANY_VEHICLE = 0xE2DA35F466854298ull;          // h,
 constexpr uint64_t IS_PED_ON_FOOT = 0x4C80A64DFE011982ull;                 // h -> b
 constexpr uint64_t GET_FRAME_TIME = 0xEB31C3C7A18DFDD6ull;                 // -> f32
 constexpr uint64_t GET_GROUND_Z_AND_NORMAL = 0x9CE61954D5D63565ull;        // v3, ptr f32, ptr v3 -> b
+constexpr uint64_t GET_GROUND_Z_AND_MATERIAL = 0x004F7197441A49C1ull;      // v3, i32 kinds, i32 not these, ptr f32, ptr u32, ptr u32 -> b
 constexpr uint64_t DISABLE_CONTROL_ACTION = 0xF863094301664992ull;         // i32 pad, u32 action hash, b ->
 constexpr uint64_t IS_CONTROL_PRESSED = 0x6A8DA5B50C5DE432ull;             // i32 pad, u32 action hash -> b
 constexpr uint64_t CREATE_CAMERA = 0x15B993B9A8320786ull;                  // u32 cam hash, b -> i32
@@ -3490,6 +3493,9 @@ namespace rideprefs {
 std::atomic<unsigned> difficulty{0}, style{0};  // Easy = the runtime's default (owner 2026-12-14: PR #3 had Normal)
 std::atomic<bool> diff_user{false};  // sv_set_difficulty is sent only after the user (or the ini) picked a level; quickmenu's motor boost owns it otherwise
 int icons=0;
+std::atomic<int> ground{2};  // how much grass, dirt and gravel slow the board
+const char* grounds[]{"Grass and dirt: no effect","Grass and dirt: Light","Grass and dirt: Normal","Grass and dirt: Strong"};
+void VISE_CALL ground_next(void*) { ground=(ground.load()+1)%4; }
 std::atomic<bool> dirty{true};
 const char* levels[]{"Difficulty: Easy","Difficulty: Normal","Difficulty: Hardcore"};
 const char* styles[]{"Style: Default","Style: Loose","Style: Gonzo","Style: Aggressive"};
@@ -3501,6 +3507,7 @@ void load(const wchar_t* file) {
     for(int i=0;i<2;++i)
         ride_rates::values[i]=std::clamp(int(GetPrivateProfileIntW(L"Ride",i?L"FlipTenths":L"GravityTenths",10,file)),ride_rates::low[i],ride_rates::high[i]);
     ride_rates::grind=std::clamp(int(GetPrivateProfileIntW(L"Ride",L"GrindAssistLevel",2,file)),0,4);
+    ground=std::clamp(int(GetPrivateProfileIntW(L"Ride",L"GroundSlow",2,file)),0,3);
     icons=GetPrivateProfileIntW(L"Ride",L"ReplayIcons",0,file)%3;
     rideclip::smoothing=GetPrivateProfileIntW(L"Ride",L"SmoothMotion",1,file)!=0;
     unlimited=GetPrivateProfileIntW(L"Ride",L"UnlimitedAir",1,file)!=0;
@@ -3727,6 +3734,81 @@ void cardio_speed_tick(const SvPad& pad, ULONGLONG now) {
     told_ride = g->active_since;
 }
 
+// Grass, dirt and gravel slow the board (ground_core.hpp). What is under it comes from the triangles Skate rides on, whose number
+// world_cache sets by the map's own surface; where those have none, Leonida is asked. ini [Ride] GroundSlow 0..3 (Settings), and
+// per kind ground_rough / ground_loose / ground_grass, ground_shake: 1 = as built, 0 = off, more = harder.
+bool ground_ask(const SvVec3& at, ground::Kind& kind, const char*& name, uint32_t& id) {
+    Runtime& r = g->run;
+    static bool gta_off = false;
+    if (r.ground_at) {
+        SvGround gr{};
+        gr.size = sizeof(gr);
+        uint32_t got = 0;
+        auto f = [&] { got = r.ground_at(r.rt, &at, 0.6f, &gr); };
+        if (!guarded(f)) return runtime_fault("sv_ground_at"), false;
+        if (got && gr.material) return kind = ground::kind_of(id = gr.material), name = "the map", true;
+    }
+    if (gta_off) return false;
+    Out16 z{}, mat{}, flags{};
+    z.v[0] = NAN;
+    vise::NativeCall c;
+    c.push_vec3({at.x, at.y, at.z + 0.3f});
+    c.push_i32(1), c.push_i32(0);  // the map only
+    c.push_u64(reinterpret_cast<uint64_t>(&z));
+    c.push_u64(reinterpret_cast<uint64_t>(&mat));
+    c.push_u64(reinterpret_cast<uint64_t>(&flags));
+    if (!nat(nh::GET_GROUND_Z_AND_MATERIAL, c, "_GET_GROUND_Z_AND_MATERIAL_FOR_3D_COORD")) return gta_off = true, false;
+    if (!c.return_bool(0) || !std::isfinite(z.v[0])) return false;
+    if (std::fabs(at.z - z.v[0]) > 0.3f) return kind = ground::Kind::smooth, name = "something on the ground", id = 0, true;
+    uint32_t hash = 0;
+    std::memcpy(&hash, &mat.v[0], 4);
+    const std::string_view n = ground::from_script(hash);
+    if (n.empty()) return false;
+    return id = ground::id_of(n), kind = ground::kind_of(id), name = n.data(), true;
+}
+
+void ground_tick(const SvPad& pad, float dt, ULONGLONG now) {
+    static ground::Slow slow;
+    static const float per[4] = {0, static_cast<float>(std::clamp(ini_num(g->ini_path, "ground_rough", 1), 0.0, 5.0)),
+                                 static_cast<float>(std::clamp(ini_num(g->ini_path, "ground_loose", 1), 0.0, 5.0)),
+                                 static_cast<float>(std::clamp(ini_num(g->ini_path, "ground_grass", 1), 0.0, 5.0))};
+    static const float shakes = static_cast<float>(std::clamp(ini_num(g->ini_path, "ground_shake", 1), 0.0, 3.0));
+    static constexpr float kLevels[] = {0, .5f, 1, 1.6f};
+    static ULONGLONG next = 0, told = 0;
+    static int kind_told = -1, level_told = -1, lines = 0;
+    static float from = 0;
+    const int level = rideprefs::ground.load();
+    if (level != level_told) LOGI("ground: %s (rough x%.2f, loose x%.2f, grass x%.2f)", rideprefs::grounds[level], per[1], per[2], per[3]), level_told = level;
+    for (int i = 0; i < 4; ++i) slow.strength[i] = per[i] * kLevels[level];
+    ground::In in;
+    const uint32_t ss = g->life_have ? g->life.skate_state : 0;
+    in.wheels_down = level > 0 && ss >= 100u && ss <= 102u && !g->stale_now;
+    in.pushing = (pad.buttons & (kXA | kXX)) && !(pad.buttons & kXLShoulder);
+    const SvVec3 v = g->out.velocity;
+    in.vx = v.x, in.vy = v.y, in.vz = v.z;
+    const float speed = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+    if (in.wheels_down && now >= next) {
+        next = now + 50;
+        const char* name = "";
+        uint32_t id = 0;
+        in.known = ground_ask(g->out.board_position, in.kind, name, id);
+        if (!g->run.live()) return;
+        if (in.known && static_cast<int>(in.kind) != kind_told && lines < 200 && now - told > 300) {
+            LOGI("ground: %s (number %u, from %s) at %.1f m/s; it took %.1f m/s of speed on the one before", ground::kNames[static_cast<int>(in.kind)],
+                 id, name, speed, slow.given - from);
+            kind_told = static_cast<int>(in.kind), told = now, from = slow.given, ++lines;
+        }
+    }
+    const float by = slow.tick(in, dt);
+    camera::g_shake.store(slow.shake(speed) * shakes);
+    if (!(by < 0) || !(speed > 0.02f)) return;
+    static auto fn = reinterpret_cast<SvAddVelocityFn>(GetProcAddress(g->run.mod, "sv_add_velocity"));
+    if (!fn) return;
+    const SvVec3 dv{v.x / speed * by, v.y / speed * by, v.z / speed * by};
+    auto f = [&] { fn(g->run.rt, &dv, 1u); };
+    if (!guarded(f)) runtime_fault("sv_add_velocity");
+}
+
 void skate_tick(const SvPad& pad, float dt) {
     Runtime& r = g->run;
     if (g->skate == SkateState::off) {
@@ -3870,7 +3952,7 @@ void skate_tick(const SvPad& pad, float dt) {
     }
     rideprefs::apply(r,g->skate == SkateState::activating);
     skaters::push(r, g->skate == SkateState::activating);
-    if (g->skate == SkateState::active) cardio_speed_tick(pad, now);
+    if (g->skate == SkateState::active) cardio_speed_tick(pad, now), ground_tick(pad, dt, now);
     if (g->skate == SkateState::activating) {
         g->skate = SkateState::active;
         g->active_since = now;
@@ -7477,6 +7559,21 @@ void tick_body() {
             wheel_stick = !camera::g_yield.load() && (wheel_stick ? wheel_open || !centred : wheel_open && centred);
             if (wheel_stick) run_pad.right_x = run_pad.right_y = 0;
         }
+        {  // first person: R3 held and the right stick look around (view::Glance; ini first_person_look, 0 = off)
+            static const bool can = ini_num(p.ini_path, "first_person_look", 1) != 0;
+            static view::Glance look;
+            static bool told = false;
+            constexpr uint16_t kOther = kXLThumb | kXLShoulder | kXRShoulder;
+            const bool others = (pad.buttons & kOther) || pad.left_trigger > 40 || pad.right_trigger > 40;
+            look.tick(can && p.skate == SkateState::active && camera::wants_eyes() && !gameOwns && !flight.on && !camera::g_phone.load() && !gun::aiming &&
+                          !life_off_board() && !bail::active() && !skate_ui::menu_open(),
+                      (pad.buttons & kXRThumb) != 0, others, pad.right_x / 32767.0f, pad.right_y / 32767.0f, dt);
+            if (look.on) run_pad.buttons = static_cast<uint16_t>(run_pad.buttons & ~kXRThumb);
+            if (look.takes) run_pad.right_x = run_pad.right_y = 0;
+            camera::g_glance_yaw = look.yaw, camera::g_glance_pitch = look.pitch;
+            if (look.on && !told) LOGI("first person: looking around with R3 held");
+            told = look.on;
+        }
         qi.buttons = static_cast<uint16_t>(pad.buttons & ~pm.mask);  // 2026-12-09 padmenu: list-page presses are the card's
         qi.riding = p.skate == SkateState::active && p.run.live();
         const char* st = p.out.state_utf8;
@@ -8119,6 +8216,7 @@ int ext_rows(int which, ExtRow* out, int max) {
         act("Instant replay / Return to ride", &rideprefs::replay);
         act(rideprefs::levels[rideprefs::difficulty.load()], &rideprefs::level);
         act(rideprefs::styles[rideprefs::style.load()], &rideprefs::change);
+        act(rideprefs::grounds[rideprefs::ground.load()], &rideprefs::ground_next);
         tog("Unlimited airtime", &rideprefs::airtime, &rideprefs::air_toggle);
         tog("Audio: Skate 3 sounds", &audio_out::enabled, &audio_out::menu_toggle);
         tog("World: walls + cars/peds", [] { return walls::enabled() || dynamic::enabled(); }, &on_world_toggle);

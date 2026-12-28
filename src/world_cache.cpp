@@ -2,6 +2,7 @@
 #include "world_cache.hpp"
 
 #include "world_bake.hpp"
+#include "ground_core.hpp"
 #include "world_cache_core.hpp"
 
 #include <windows.h>
@@ -122,6 +123,7 @@ float plan_dist(int cx, int cy, float px, float py) {
     return std::hypot(dx, dy);
 }
 
+bool g_surfaces = true;  // ini ground_surfaces: Skate knows what each triangle is made of (its sounds, ground_core.hpp)
 void read_tile(const std::wstring& dir, float walk_nz, Done& d, const LARGE_INTEGER& freq) {
     LARGE_INTEGER t0, t1;
     QueryPerformanceCounter(&t0);
@@ -153,6 +155,9 @@ void read_tile(const std::wstring& dir, float walk_nz, Done& d, const LARGE_INTE
             d.bad = true, d.err = why;
         } else {
             wcache_core::build_surfaces(*t, walk_nz);
+            if (g_surfaces)
+                for (size_t i = 0; i < t->tris.size(); ++i)
+                    if (const size_t m = t->mat[i]; m < t->mats.size()) t->tris[i].material = ground::from_tile(t->mats[m]);
             d.tile = std::move(t);
         }
     }
@@ -236,6 +241,7 @@ void init(const vise_host_api_v1* host, const std::wstring& ini_path, const std:
     c.radius = static_cast<float>(std::clamp(ini_num(ini_path, "wcache_radius", 96.0), 16.0, 512.0));
     c.push_radius = static_cast<float>(std::clamp(ini_num(ini_path, "wcache_push_radius", 64.0), 0.0, static_cast<double>(c.radius)));
     c.max_tris = static_cast<uint32_t>(std::clamp(ini_num(ini_path, "wcache_max_tris", 400000.0), 1000.0, 900000.0));
+    g_surfaces = ini_num(ini_path, "ground_surfaces", 1.0) != 0.0;
     c.walk_nz = static_cast<float>(std::clamp(ini_num(ini_path, "wcache_walk_nz", 0.5), 0.05, 1.0));
     c.below = static_cast<float>(std::clamp(ini_num(ini_path, "wcache_band_below", 4.0), 0.0, 100.0));
     c.above = static_cast<float>(std::clamp(ini_num(ini_path, "wcache_band_above", 2.0), 0.0, 100.0));

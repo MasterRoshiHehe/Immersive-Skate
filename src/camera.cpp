@@ -414,6 +414,37 @@ Pose rattled(Pose p) {
     return p;
 }
 
+// Looking behind, seen from in front of her. Only shown, like the shaking: Leonida's camera and the minimap keep the way she rides.
+Pose turned(Pose p, const SvVec3& her) {
+    view::behind(her.x, her.y, p.x, p.y, p.yaw);
+    struct alignas(16) Out { float v[4]; };
+    const float from[3] = {her.x, her.y, her.z + 0.4f};
+    vise::NativeCall c, r;
+    c.push_vec3({from[0], from[1], from[2]});
+    c.push_vec3({p.x, p.y, p.z});
+    c.push_i32(1 | 16);  // map, objects
+    c.push_i32(0);
+    c.push_i32(4);
+    if (!nat(0x5CE1AA79C886F927ull, c, "START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE") || !c.return_i32(0)) return p;
+    Out hit{}, at{}, n{};
+    alignas(16) uint64_t ent[2]{};
+    r.push_i32(c.return_i32(0));
+    r.push_u64(reinterpret_cast<uint64_t>(&hit));
+    r.push_u64(reinterpret_cast<uint64_t>(&at));
+    r.push_u64(reinterpret_cast<uint64_t>(&n));
+    r.push_u64(reinterpret_cast<uint64_t>(ent));
+    r.push_bool(false);
+    int32_t h = 0;
+    if (!nat(0xAEF704E212175383ull, r, "GET_SHAPE_TEST_RESULT") || r.return_i32(0) != 2) return p;
+    std::memcpy(&h, hit.v, 4);
+    const float d[3] = {p.x - from[0], p.y - from[1], p.z - from[2]};
+    const float all = std::hypot(d[0], d[1], d[2]), free = std::hypot(at.v[0] - from[0], at.v[1] - from[1], at.v[2] - from[2]);
+    if (!h || !std::isfinite(free) || !(all > 0.1f)) return p;
+    const float k = std::clamp((free - 0.25f) / all, 0.0f, 1.0f);  // a wall there: this side of it
+    p.x = from[0] + d[0] * k, p.y = from[1] + d[1] * k, p.z = from[2] + d[2] * k;
+    return p;
+}
+
 bool read3(uint64_t hash, const char* what, float out[3]) {
     vise::NativeCall c;
     if (!nat(hash, c, what)) return false;
@@ -1247,7 +1278,7 @@ void update(const SvOutput& o) {
         apply({v.at[0], v.at[1], v.at[2], v.pitch, v.yaw, v.fov});
     }
     if (s.fp) p.yaw = s.look.yaw, p.pitch = s.look.pitch, p.fov = s.fp_v;  // the place comes in eyes(), once her body is posed
-    else if (!s.phone_own && !s.cine_own) apply(rattled(p));
+    else if (!s.phone_own && !s.cine_own) apply(rattled(g_behind.load() ? turned(p, o.skater_position) : p));
     const ULONGLONG now = GetTickCount64();
     if (yielded && !yield && (!s.fp || s.eye.init || s.cine_own)) {  // gun aim or phone over: ease back to the (already posed) skate camera
         yielded = false;
@@ -1321,10 +1352,12 @@ void eyes(const float root[3], const float head[3], const float up[3]) {
     if (!wants_eyes() || !std::isfinite(root[0] + root[1] + root[2] + head[0] + head[1] + head[2] + up[0] + up[1] + up[2])) return;
     Pose p = s.last;
     float at[3];
-    s.eye.tick(root, head, up, s.look.yaw, s.fp_from ? s.fp_place : nullptr, s.fp_dt, at);
+    const float yaw = g_behind.load() ? view::wrap(s.look.yaw + view::kPi) : s.look.yaw;
+    s.eye.tick(root, head, up, yaw, s.fp_from ? s.fp_place : nullptr, s.fp_dt, at);
     s.fp_from = false, s.fp_dt = 0;
-    p.x = at[0], p.y = at[1], p.z = at[2], p.yaw = s.look.yaw, p.pitch = s.look.pitch, p.fov = s.fp_v;
+    p.x = at[0], p.y = at[1], p.z = at[2], p.yaw = yaw, p.pitch = s.look.pitch, p.fov = s.fp_v;
     if (!s.phone_own && !s.cine_own) apply(rattled(p));
+    p.yaw = s.look.yaw;
     s.last = p;
     if (!s.render_on && !g_yield.load() && !g_phone_camera.load()) start_render();
     const ULONGLONG now = GetTickCount64();

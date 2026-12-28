@@ -1,10 +1,11 @@
 # Immersive Skate changelog
 
 All rounds are on top of [vise-skate](https://github.com/xdyujx/vise-skate) 0.15.1 by xdyujx. Each round is one commit, newest first.
-The log file calls them `chain1` to `chain48`. All of it is vibecoded with Claude.
+The log file calls them `chain1` to `chain49`. All of it is vibecoded with Claude.
 
-## Weather, ground and pushing (36-48)
+## Weather, ground and pushing (36-49)
 
+- **49**: Hold R3 on the board to look behind.
 - **48**: A loose board slows down and stops.
 - **47**: Lower road studs.
 - **46**: Push rhythm costs more stamina, calmer legs.

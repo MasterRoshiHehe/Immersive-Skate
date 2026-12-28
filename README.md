@@ -1,7 +1,7 @@
 # Immersive Skate
 
 Skate 3 skateboarding in the story mode of **Leonida**. Immersive Skate is a changed version of
-[xdyujx/vise-skate](https://github.com/xdyujx/vise-skate) 0.15.1, with 48 rounds of additions on top.
+[xdyujx/vise-skate](https://github.com/xdyujx/vise-skate) 0.15.1, with 49 rounds of additions on top.
 
 > **This is vibecoded.** Every change here was written by Claude (Anthropic's AI). MasterRoshiHehe decided what to build,
 > played it and said what was wrong. No human has reviewed the code line by line. Back up your files and your save.
@@ -19,6 +19,7 @@ Skate 3 skateboarding in the story mode of **Leonida**. Immersive Skate is a cha
 
 **Riding**
 - The phone, the game's wheel, map, hold menus and minimap work on the board. First person and a cinematic camera too.
+  Hold **R3** to look behind.
 - The settings are an app on the phone instead of a menu on the screen.
 - Pushing costs stamina and makes her sweat. Push in rhythm to go faster. Riding trains cardio, rough ground a little strength.
 

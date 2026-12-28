@@ -81,4 +81,26 @@ struct Over {
     }
 };
 
+// Look behind while R3 is held, as in Leonida. Skate uses the right stick for its tricks and nothing of a click alone, so a click
+// that comes with a flick is no look, and neither is one with L3, LB or RB (those have their own actions).
+struct Behind {
+    bool on = false, spent = false;
+    float held = 0;
+    bool tick(unsigned buttons, int stick_x, int stick_y, bool allowed, float dt) {
+        constexpr unsigned kR3 = 0x80, kOthers = 0x40 | 0x100 | 0x200;
+        constexpr float kFlick = .4f * 32767, kBrief = .07f;
+        if (!(buttons & kR3)) return spent = on = false, held = 0, false;
+        if (!allowed || (buttons & kOthers)) spent = true, on = false;
+        if (spent || on) return on;
+        if (std::hypot(static_cast<float>(stick_x), static_cast<float>(stick_y)) > kFlick) return spent = true, false;
+        held += dt;
+        return on = held >= kBrief;
+    }
+};
+
+// The same camera on her other side.
+inline void behind(float cx, float cy, float& x, float& y, float& yaw) {
+    x = 2 * cx - x, y = 2 * cy - y, yaw = wrap(yaw + kPi);
+}
+
 }  // namespace view

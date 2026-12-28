@@ -55,6 +55,8 @@ inline std::atomic<bool> g_phone_task{false};  // the game runs her phone task n
 inline std::atomic<float> g_head_up{1.0f};
 // How much the ground under the board shakes the view, 0..1 (ground_core.hpp).
 inline std::atomic<float> g_shake{0.0f};
+// R3 held on the board: the view is turned round (view::Behind).
+inline std::atomic<bool> g_behind{false};
 
 // Plugin entry (no natives): reads the ini camera* keys.
 void init(const vise_host_api_v1* host, const std::wstring& ini_path);

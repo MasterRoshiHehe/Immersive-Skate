@@ -89,6 +89,30 @@ int main() {
         rattle(0, 1, y, p);
         CK(y == 1 && p == 2);
     }
+    {  // look behind: R3 held, stick at rest
+        const float dt = 1 / 60.f;
+        const auto hold = [&](Behind& b, unsigned buttons, int x, int y, bool ok, int n) {
+            bool on = false;
+            for (int i = 0; i < n; ++i) on = b.tick(buttons, x, y, ok, dt);
+            return on;
+        };
+        Behind b;
+        CK(!hold(b, 0x80, 0, 0, true, 2) && hold(b, 0x80, 3000, -2000, true, 6));  // within a tenth of a second
+        CK(hold(b, 0x80 | 0x1000, 0, 32767, true, 5));                             // tricks and pushes go on meanwhile
+        CK(!hold(b, 0, 0, 0, true, 1));
+        CK(!hold(b, 0x80, 0, -30000, true, 5) && !hold(b, 0x80, 0, 0, true, 60));  // clicked in a flick: not until the next click
+        CK(!hold(b, 0, 0, 0, true, 1) && hold(b, 0x80, 0, 0, true, 10));
+        CK(!hold(b, 0x80 | 0x40, 0, 0, true, 1) && !hold(b, 0x80, 0, 0, true, 60));  // L3 + R3 is something else
+        for (unsigned other : {0x40u, 0x100u, 0x200u}) {
+            hold(b, 0, 0, 0, true, 1);
+            CK(!hold(b, 0x80 | other, 0, 0, true, 60));
+        }
+        hold(b, 0, 0, 0, true, 1);
+        CK(!hold(b, 0x80, 0, 0, false, 60) && !hold(b, 0x80, 0, 0, true, 60));  // a menu was up when it was clicked
+        float x = 10, y = 4, yaw = 3;
+        behind(12, 5, x, y, yaw);
+        CK(x == 14 && y == 6 && std::fabs(yaw - (3 - kPi)) < 1e-5f);
+    }
     std::printf("view_test: %d failed\n", bad);
     return bad != 0;
 }

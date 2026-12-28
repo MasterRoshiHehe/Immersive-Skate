@@ -70,6 +70,8 @@ constexpr uint64_t SET_VIEW_MODE_FIRST_PERSON = 0xF800DCFF50A3EC2Bull;    // i32
 constexpr uint64_t IS_CINEMATIC_CAM_RENDERING = 0xCE552407408387F8ull;    // -> b
 constexpr uint64_t FORCE_CINEMATIC_CAM_RENDERING = 0xD505EC79F6B13A40ull;  // b on, b (the scripts pass 0)
 constexpr uint64_t IS_IN_FULL_FIRST_PERSON_MODE = 0x6BA55EF6A2A154F5ull;  // -> b, the view mode she is set to; no arguments
+constexpr uint64_t GET_FINAL_RENDERED_CAM_FOV = 0xE1AF7095FB508868ull;  // -> f32 deg
+constexpr uint64_t FORCE_CINEMATIC_VEHICLE_CAM = 0x3D071693B6654C41ull;  // b: the in-car shots; the scripts call it right before the next one
 constexpr uint64_t GET_FINAL_RENDERED_CAM_ROT = 0x7A22D9359FD97A42ull;  // i32 order -> v3 radians (x pitch, z yaw)
 }  // namespace nh
 
@@ -157,7 +159,6 @@ struct State {
     int cine_shot = -1;
     cine::Camera cine_cam;
     bool phone_own = false;  // our camera shows her phone (phone_view.hpp)
-    float phone_yaw = 0;
     // first person (view_core.hpp): the camera is posed in eyes(), after her body is
     bool fp = false, fp_was = false, fp_on = false, fp_from = false;
     bool fp_gta = false;     // what Leonida says; fp_own = what the D-pad down list set when Leonida did not follow (-1 = nothing)
@@ -995,14 +996,37 @@ static bool cine_rendering() {
     return nat(nh::IS_CINEMATIC_CAM_RENDERING, c, "IS_CINEMATIC_CAM_RENDERING") && c.return_bool(0);
 }
 static void cine_force(bool on) {
-    vise::NativeCall c;
+    vise::NativeCall car, c;
+    car.push_bool(on);  // the shots it has for someone in a car, not the ones on foot
+    nat(nh::FORCE_CINEMATIC_VEHICLE_CAM, car, "_FORCE_CINEMATIC_VEHICLE_CAM");
     c.push_bool(on);
     c.push_bool(false);  // the scripts' own second argument
     nat(nh::FORCE_CINEMATIC_CAM_RENDERING, c, "_FORCE_CINEMATIC_CAM_RENDERING");
 }
-// True while Leonida has the screen for its own cinematic camera. It gets kTryMs to come up, once a session; if it does not take
-// her on the board, or drops her, the shots are ours.
-static bool cine_tick(bool other) {
+// Leonida's own shot has her in it (its car shots are made for a car: one that looks elsewhere is no use).
+static bool cine_sees(const SvOutput& o) {
+    static ULONGLONG next = 0;
+    static int told = 0;
+    State& s = S();
+    vise::NativeCall c, f;
+    c.push_i32(2);
+    float at[3];
+    if (!read3(nh::GET_FINAL_RENDERED_CAM_COORD, "GET_FINAL_RENDERED_CAM_COORD", at) || !nat(nh::GET_FINAL_RENDERED_CAM_ROT, c, "GET_FINAL_RENDERED_CAM_ROT") ||
+        !nat(nh::GET_FINAL_RENDERED_CAM_FOV, f, "GET_FINAL_RENDERED_CAM_FOV"))
+        return true;
+    const cine::Look l = cine::look({at[0], at[1], at[2]}, c.return_vec3(0).z, c.return_vec3(0).x,
+                                    {o.skater_position.x, o.skater_position.y, o.skater_position.z + cine::kChest});
+    const ULONGLONG now = GetTickCount64();
+    if (now >= next && told < 60) {
+        next = now + 1000, ++told;
+        CLOGI("cinematic: GTA's %s shot: %.1f m from her, %+.1f m up, %.0f deg off its middle, fov %.0f, she does %.1f m/s", s.cine_gta == State::Gta::runs ? "car" : "first",
+              l.dist, at[2] - o.skater_position.z, l.off / kDeg, f.return_f32(0), std::hypot(o.velocity.x, o.velocity.y));
+    }
+    return l.sees;
+}
+// True while Leonida has the screen for its own cinematic camera, the one it has for cars. It gets kTryMs to come up, once a
+// session; if it does not take her on the board, drops her or looks elsewhere, the shots are ours.
+static bool cine_tick(bool other, const SvOutput& o) {
     constexpr ULONGLONG kTryMs = 1500;
     State& s = S();
     const ULONGLONG now = GetTickCount64();
@@ -1022,11 +1046,11 @@ static bool cine_tick(bool other) {
     if (!s.cine_at) s.cine_at = now;
     if (s.cine_gta == G::untried) s.cine_gta = G::trying;
     cine_force(true);
-    if (cine_rendering()) {
-        if (s.cine_gta != G::runs) CLOGI("cinematic: GTA's own camera has her, %llu ms after it was asked", now - s.cine_at);
+    if (cine_rendering() && cine_sees(o)) {
+        if (s.cine_gta != G::runs) CLOGI("cinematic: GTA's own car camera has her, %llu ms after it was asked", now - s.cine_at);
         s.cine_gta = G::runs, s.cine_at = now;
     } else if (now - s.cine_at >= kTryMs) {
-        CLOGI("cinematic: GTA's own camera %s on the board: our shots from here on", s.cine_gta == G::runs ? "dropped her" : "does not take her");
+        CLOGI("cinematic: GTA's own car camera %s on the board: our shots from here on", s.cine_gta == G::runs ? "dropped her" : "does not take her");
         cine_force(false);
         s.cine_gta = G::refused, s.cine_at = 0, s.cine_own = true;
         s.cine_cam.reset(), s.cine_shot = -1;
@@ -1076,7 +1100,7 @@ void update(const SvOutput& o) {
     constexpr int kPhoneEaseMs = 100;  // over before the phone's own view wants to start
     static bool yielded = false;
     const bool aim = g_yield.load(), phone = g_phone_camera.load() && !aim;
-    const bool gta_cine = cine_tick(aim || phone);
+    const bool gta_cine = cine_tick(aim || phone, o);
     const bool yield = aim || phone || gta_cine;
     // 2026-12-10 (user: the first aim of a session snapped, later aims eased): on a session's first aim the gun task
     // 0x152 is already running and GTA's _IS_PED_AIMING takes 2 frames and flickers 1/0/1 (later aims: 0 -> 1 in one
@@ -1307,45 +1331,51 @@ void eyes(const float root[3], const float head[3], const float up[3]) {
           std::hypot(gta[0] - at[0], gta[1] - at[1], gta[2] - at[2]));
 }
 
-void phone_look(const float head[3], const float left[3], const float right[3]) {
+void phone_look(const Phone& her) {
     State& s = S();
     if (!s.on) return;
     static phone_view::Watch watch;
     static ULONGLONG next = 0;
+    static float lens = 0;  // Leonida's own
     phone_view::In in;
-    in.now = GetTickCount64(), in.out = g_phone.load() && head != nullptr, in.task = g_phone_task.load();
+    in.now = GetTickCount64(), in.out = g_phone.load() && her.head != nullptr, in.task = g_phone_task.load();
     if (!g_phone.load()) watch.tick(in, {}), next = 0;
     if (!in.out) return;
-    vise::NativeCall c;
+    vise::NativeCall c, f;
     c.push_i32(2);
     in.known = read3(nh::GET_FINAL_RENDERED_CAM_COORD, "GET_FINAL_RENDERED_CAM_COORD", in.cam) &&
                nat(nh::GET_FINAL_RENDERED_CAM_ROT, c, "GET_FINAL_RENDERED_CAM_ROT");
     if (!in.known) return;
-    in.pitch = c.return_vec3(0).x, in.yaw = c.return_vec3(0).z;
+    if (nat(nh::GET_FINAL_RENDERED_CAM_FOV, f, "GET_FINAL_RENDERED_CAM_FOV")) in.fov = f.return_f32(0);
+    in.pitch = c.return_vec3(0).x, in.yaw = c.return_vec3(0).z, in.heading = her.heading, in.turn = her.turn;
+    const float* const head = her.head;
     std::memcpy(in.head, head, sizeof(in.head));
-    const float* const hands[2] = {left, right};
     for (int h = 0; h < 2; ++h)
-        if (hands[h]) in.hand[h].known = true, std::memcpy(in.hand[h].at, hands[h], sizeof(in.hand[h].at));
+        if (her.hand[h]) in.hand[h].known = true, std::memcpy(in.hand[h].at, her.hand[h], sizeof(in.hand[h].at));
     const phone_view::Seen seen = phone_view::look(in);
+    if (!watch.ours && in.task && in.fov > 5 && in.fov < phone_view::kLong) lens = in.fov;
     const bool take = watch.tick(in, seen);
     if (take || in.now >= next) {
         next = in.now + 500;
         const auto rel = [&](const float* p, int k) { return p ? p[k] - head[k] : NAN; };
+        const float *left = her.hand[0], *right = her.hand[1];
         CLOGI("phone view: head (%.2f, %.2f, %.2f), from it: camera (%.2f, %.2f, %.2f), left hand (%.2f, %.2f, %.2f), right hand "
-              "(%.2f, %.2f, %.2f) | camera yaw %.1f pitch %.1f | %s hand is up (%.2f m), %.2f m from the camera, %.0f deg off its middle: %s%s",
+              "(%.2f, %.2f, %.2f) | camera yaw %.1f pitch %.1f fov %.1f, she faces %.1f, arm turned %.0f | %s hand is up (%.2f m), %.2f m from the "
+              "camera, %.1f deg off its place: %s%s | she is %s, visible %d, alpha %d",
               head[0], head[1], head[2], rel(in.cam, 0), rel(in.cam, 1), rel(in.cam, 2), rel(left, 0), rel(left, 1), rel(left, 2),
-              rel(right, 0), rel(right, 1), rel(right, 2), in.yaw / kDeg, in.pitch / kDeg, seen.hand < 0 ? "no" : seen.hand ? "right" : "left",
-              seen.reach, seen.dist, seen.off / kDeg, seen.fine ? "in the picture" : "NOT in the picture", watch.ours ? " (our camera)" : "");
+              rel(right, 0), rel(right, 1), rel(right, 2), in.yaw / kDeg, in.pitch / kDeg, in.fov, in.heading / kDeg, in.turn / kDeg,
+              seen.hand < 0 ? "no" : seen.hand ? "right" : "left", seen.reach, seen.dist, seen.off / kDeg, seen.fine ? "in the picture" : "NOT in the picture",
+              watch.ours ? " (our camera)" : "", her.drawn < 0 ? "?" : her.drawn ? "on the screen" : "NOT on the screen", her.visible, her.alpha);
     }
     if (!watch.ours || seen.hand < 0) return;
-    Pose p = s.last;
-    static float from[3], pitch = 0;  // eyes from her head; kept once the hand goes down with the phone
-    if (take) s.phone_yaw = in.yaw;
-    if (take || seen.reach < phone_view::kReach) {
-        phone_view::aim(in, seen.hand, from, s.phone_yaw, pitch);
-        for (int k = 0; k < 3; ++k) from[k] -= head[k];
+    static float from[3];  // camera from her head; kept once the hand goes down with the phone
+    static phone_view::View v;
+    if (take || (in.task && seen.reach < phone_view::kReach)) {
+        v = phone_view::aim(in, seen.hand, lens);
+        for (int k = 0; k < 3; ++k) from[k] = v.at[k] - head[k];
     }
-    p.x = head[0] + from[0], p.y = head[1] + from[1], p.z = head[2] + from[2], p.yaw = s.phone_yaw, p.pitch = pitch, p.fov = 50.0f;
+    Pose p = s.last;
+    p.x = head[0] + from[0], p.y = head[1] + from[1], p.z = head[2] + from[2], p.yaw = v.yaw, p.pitch = v.pitch, p.fov = v.fov;
     s.phone_own = true;
     apply(p);
     if (!take) return;
@@ -1353,7 +1383,7 @@ void phone_look(const float head[3], const float left[3], const float right[3]) 
     render(true, true, 150);
     s.render_on = true;
     s.next_check = in.now + 500;
-    CLOGI("phone view: GTA's camera does not show the phone: ours, from her eyes at her %s hand", seen.hand ? "right" : "left");
+    CLOGI("phone view: GTA's camera does not show the phone in her %s hand: ours, at the place it has on foot, fov %.1f", seen.hand ? "right" : "left", v.fov);
 }
 
 bool gameplay_rendering(){
@@ -1385,7 +1415,7 @@ void toggle_first_person() {
 void off(const char* why,bool photo) {
     State& s = S();
     if (!photo && s.on && s.have_last) sync_gameplay(s.last, why);  // before have_last is cleared
-    set_cinematic(false), cine_tick(false);
+    set_cinematic(false), cine_tick(false, SvOutput{});
     if (s.off_n)
         CLOGI("minimap: GTA's camera was %.1f deg from Skate's on average, %.1f at most (%u syncs, %s)",
               s.off_sum / s.off_n / kDeg, s.off_max / kDeg, s.off_n, s.cfg.sync_every_frame ? "every frame" : "timed");

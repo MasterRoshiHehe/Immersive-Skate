@@ -60,6 +60,10 @@ int main() {
         CK(std::isfinite(v.at[0] + v.at[1] + v.at[2] + v.yaw + v.pitch));
     }
     CK(c.shot == kLow && c.cuts <= 9);
+    // Leonida's own shot: has her, looks away, too far
+    CK(look({0, -5, 1}, 0, 0, {0, 0, 1}).sees && look({0, -5, 1}, 0, 0, {0, 0, 1}).off < .01f);
+    CK(look({5, 0, 6}, kPi / 2, -kPi / 4, {0, 0, 1}).off < .01f);
+    CK(!look({0, -5, 1}, kPi, 0, {0, 0, 1}).sees && !look({0, -95, 1}, 0, 0, {0, 0, 1}).sees);
     std::puts(bad ? "cine: FAILED" : "cine: ok");
     return bad != 0;
 }

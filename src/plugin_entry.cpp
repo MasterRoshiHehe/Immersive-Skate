@@ -147,7 +147,7 @@
 
 namespace {
 
-constexpr const char* kVersion = "0.15.1-chain34";  // 0.15.1 (2026-12-19): board deck collision on by default while skating (deck_coll_skating=1; toggle stays in the ini and controls). // 0.15.0 (2026-12-19): instant replay, free-flight park editing, ride tuning (PR #3, geneticd), keybind conflict fixes, Skate 3 park pieces generated at setup from your own Skate 3 copy (8 pieces). // 0.14.0 (2026-12-14): X jump boost without a grab, 30 s air-time backstop (no 5 s reset), boosts in the air and on rails (60 m/s cap), Speed / Jump boost rows in Settings, fall guard ignores falls with ground below, bridge sites (drawbridges always world collision, remembered pose), long bridge leaves keep the rider; needs bridges.tsv from the setup's world data. // 0.13.1 (2026-12-14): skate menu drawn only while LB is held and remembers its page, bowl coping edge fix, audio survives a pause. // 0.13.0 (2026-12-11): hybrid collision default (live map + world-cache tiles), props cover, forgiving falls, jump boost 25, new LB key list, bridge fixes. // 0.12.1 (2026-12-11): board deck collision off by default while skating. // 0.12.0 (2026-12-11): wipeout modes (normal / forgiving / off), floor pushes at once + 3 s throttle, phone blocked on LB, movers, VISE 0.4.0 hot-reload paths. // 0.11.0 (2026-12-10): gun mode, NPC body-part contact + rumble, collision rows, prop shape decoder fix. // 0.10.1 (2026-12-10): body collision auto, LB card latch, board back on the rack archetype, first stable release. // 0.10.0 (2026-12-09 overnight): vehicle-only ragdoll, hold-LB quick menu + boosts, anim-review bone-count fix + placement modes, rail editor (object rails), ramps, edges pass 2 (off), gameplay-cam sync (PORT.md sections 37-43). // 0.9.1 (2026-12-09): board-in-hand lifecycle start / put-away, bail remount fix, transition costs (PORT.md section 35). // 0.9.0 (2026-12-09): hit reactions (reactions.cpp) + bail handoff to Leonida ragdoll (PORT.md section 32). // 0.8.8 (2026-12-09): garment re-anchoring per limb, cloth diag, prop hide (PORT.md section 29). // 2026-12-09: phone blocked while skating + 2 s after (d-pad up). // 0.8.7 (2026-12-09): lip rails not carved under (bowl lip bumps; PORT.md 28b). // 0.8.6 (2026-12-08): hide park rails (rails editor; PORT.md section 28). // 0.8.5 (2026-12-08): bake cleanup, collision view rework + layer toggles (PORT.md section 27).  // 0.8.4 (2026-12-08): bake\prebake\ cells from the decoded .zbn collision (PORT.md section 26). // 0.8.2 (2026-12-08): rail clearance, radio bake rows, custom rails (PORT.md section 24)
+constexpr const char* kVersion = "0.15.1-chain35";  // 0.15.1 (2026-12-19): board deck collision on by default while skating (deck_coll_skating=1; toggle stays in the ini and controls). // 0.15.0 (2026-12-19): instant replay, free-flight park editing, ride tuning (PR #3, geneticd), keybind conflict fixes, Skate 3 park pieces generated at setup from your own Skate 3 copy (8 pieces). // 0.14.0 (2026-12-14): X jump boost without a grab, 30 s air-time backstop (no 5 s reset), boosts in the air and on rails (60 m/s cap), Speed / Jump boost rows in Settings, fall guard ignores falls with ground below, bridge sites (drawbridges always world collision, remembered pose), long bridge leaves keep the rider; needs bridges.tsv from the setup's world data. // 0.13.1 (2026-12-14): skate menu drawn only while LB is held and remembers its page, bowl coping edge fix, audio survives a pause. // 0.13.0 (2026-12-11): hybrid collision default (live map + world-cache tiles), props cover, forgiving falls, jump boost 25, new LB key list, bridge fixes. // 0.12.1 (2026-12-11): board deck collision off by default while skating. // 0.12.0 (2026-12-11): wipeout modes (normal / forgiving / off), floor pushes at once + 3 s throttle, phone blocked on LB, movers, VISE 0.4.0 hot-reload paths. // 0.11.0 (2026-12-10): gun mode, NPC body-part contact + rumble, collision rows, prop shape decoder fix. // 0.10.1 (2026-12-10): body collision auto, LB card latch, board back on the rack archetype, first stable release. // 0.10.0 (2026-12-09 overnight): vehicle-only ragdoll, hold-LB quick menu + boosts, anim-review bone-count fix + placement modes, rail editor (object rails), ramps, edges pass 2 (off), gameplay-cam sync (PORT.md sections 37-43). // 0.9.1 (2026-12-09): board-in-hand lifecycle start / put-away, bail remount fix, transition costs (PORT.md section 35). // 0.9.0 (2026-12-09): hit reactions (reactions.cpp) + bail handoff to Leonida ragdoll (PORT.md section 32). // 0.8.8 (2026-12-09): garment re-anchoring per limb, cloth diag, prop hide (PORT.md section 29). // 2026-12-09: phone blocked while skating + 2 s after (d-pad up). // 0.8.7 (2026-12-09): lip rails not carved under (bowl lip bumps; PORT.md 28b). // 0.8.6 (2026-12-08): hide park rails (rails editor; PORT.md section 28). // 0.8.5 (2026-12-08): bake cleanup, collision view rework + layer toggles (PORT.md section 27).  // 0.8.4 (2026-12-08): bake\prebake\ cells from the decoded .zbn collision (PORT.md section 26). // 0.8.2 (2026-12-08): rail clearance, radio bake rows, custom rails (PORT.md section 24)
 constexpr float kPi = 3.14159265358979f;
 constexpr float kDegToRad = kPi / 180.0f;
 constexpr float kRadToDeg = 180.0f / kPi;
@@ -1013,6 +1013,7 @@ void disable_control(uint32_t action) {
 
 // 2026-12-09 vanishing cars: fixed by ini place_bools=0,0,0 (the 2nd bool ran GTA's teleport overlap clear; brain
 // notes/2026-12-09-car-vanish.md). 2026-12-11 menu-cleanup: the "A/B: Keep cars" menu override is gone.
+bool g_phone_unseen = false;  // her phone is up and the game says she is not drawn: once more, with SET_ENTITY_COORDS
 void place_ped(const vise::NativeHandle& h, const vise::Vec3& p) {
     vise::NativeCall c;
     c.push_handle(h);
@@ -3990,6 +3991,12 @@ void skate_tick(const SvPad& pad, float dt) {
         if (!ainj::place(ped, {drawn.x, drawn.y, drawn.z + g->cfg.ped_z_offset}, facing)) {
             place_ped(ped, {drawn.x, drawn.y, drawn.z + g->cfg.ped_z_offset});
             set_heading(ped, facing);
+        } else if (camera::g_phone_camera.load() || camera::g_phone.load()) {
+            // Her matrix alone tells the game's world nothing: it goes on drawing her where it last heard of her, and once
+            // that is out of the picture not at all. SET_ENTITY_HEADING ends in 0xA9AE40, which puts her in it anew, and
+            // unlike SET_ENTITY_COORDS leaves her tasks (the phone) alone.
+            set_heading(ped, facing);
+            if (std::exchange(g_phone_unseen, false)) place_ped(ped, {drawn.x, drawn.y, drawn.z + g->cfg.ped_z_offset});
         }
     }
     cam_update(rideclip::visual ? rideclip::display.out:o);
@@ -7265,7 +7272,7 @@ void tick_body() {
         camera::g_phone_camera.store(po.camera);
         camera::g_phone_task.store(pi.task);
         ainj::set_phone_hold(po.camera || po.out);
-        pose::set_gta_body(po.camera || po.out);
+        pose::set_phone_arm(po.out && pi.task && p.skate == SkateState::active);
         if (out != was) {
             LOGI("phone while skating: %s", out ? "out, the pad is GTA's" : "away");
             camera::g_phone.store(out);
@@ -7737,15 +7744,36 @@ void tick_body() {
                 const float top[3] = {up[0] * c - up[1] * s, up[0] * s + up[1] * c, up[2]};
                 camera::eyes(root, head, top);
             }
+            camera::Phone her;
+            float at_[2][3], head_[3];
             if (camera::g_phone.load() || camera::g_phone_camera.load()) {
                 static const char* const names[5] = {"SKEL_Head", "PH_L_Hand", "PH_R_Hand", "SKEL_L_Hand", "SKEL_R_Hand"};
                 pose::StageBone b[5];
                 uint32_t total = 0;
                 pose::stage_bones(names, 5, b, total);
-                const auto where = [&](int prop, int hand) { return b[prop].obj_ok ? b[prop].obj_world : b[hand].obj_ok ? b[hand].obj_world : nullptr; };
-                camera::phone_look(b[0].obj_ok ? b[0].obj_world : nullptr, where(1, 3), where(2, 4));
-            } else {
-                camera::phone_look(nullptr, nullptr, nullptr);
+                if (b[0].target_ok || b[0].obj_ok) her.head = head_, std::memcpy(head_, b[0].target_ok ? b[0].target_world : b[0].obj_world, sizeof(head_));
+                for (int h = 0; h < 2; ++h) {  // the hand as posed for this frame, the phone's place in it as last drawn
+                    const pose::StageBone &prop = b[1 + h], &hand = b[3 + h];
+                    if (!prop.obj_ok && !hand.obj_ok) continue;
+                    for (int k = 0; k < 3; ++k)
+                        at_[h][k] = (prop.obj_ok ? prop.obj_world[k] : hand.obj_world[k]) + (hand.obj_ok && hand.target_ok ? hand.target_world[k] - hand.obj_world[k] : 0);
+                    her.hand[h] = at_[h];
+                }
+                her.heading = heading_rad(pp), her.turn = pose::phone_turn();
+                her.drawn = ent_bool(0x272487E09EC3EA2Aull, pp, "IS_ENTITY_ON_SCREEN"), her.visible = ent_bool(0x805BFB3500369134ull, pp, "IS_ENTITY_VISIBLE");
+                vise::NativeCall a;
+                a.push_handle(pp);
+                if (nat(0xB050D415E44AFE9Dull, a, "GET_ENTITY_ALPHA")) her.alpha = a.return_i32(0);
+            }
+            camera::phone_look(her);
+            {
+                static int gone = 0, tries = 0;
+                if (!her.head) gone = tries = 0;
+                else gone = her.drawn == 0 && camera::g_phone_task.load() ? gone + 1 : 0;
+                if (gone >= 20 && tries < 4) {
+                    gone = 0, ++tries, g_phone_unseen = true;
+                    LOGI("phone while skating: the game does not draw her: placed with SET_ENTITY_COORDS (%d of 4)", tries);
+                }
             }
         }
         const int64_t lp1 = perf::now();

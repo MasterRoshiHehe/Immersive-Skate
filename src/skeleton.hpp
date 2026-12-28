@@ -192,7 +192,8 @@ void slow_begin(uint64_t from, float rate);
 void slow_end(uint32_t ms);
 bool slow_on();
 uintptr_t hook_target();
-constexpr int kWatched = 6;
+constexpr int kWatched = 48;     // 0..5: hold_tick's arms; from kWatchPhone on: the way from her hips to her head and hands
+constexpr int kWatchPhone = 6;
 bool watched(int k, float q[4]);  // the game's own rotation of that bone in its last frame; false = none for 200 ms
 PoseFrame& hook_back_frame();         // tick only
 void hook_publish();                  // tick only

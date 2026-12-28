@@ -1907,6 +1907,7 @@ bool inject(uintptr_t S, uintptr_t src, uintptr_t idx, const PoseFrame& f, uint3
                 ++done;
             }
         }
+        if (e.w <= 0.0f) continue;  // only looked at: the pass after the writer still has this bone to do
         if (done == 2) ++wrote, g_inj_full[i] = 1;
         else if (done == 1) ++partial;
         else ++refused;

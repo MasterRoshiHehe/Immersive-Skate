@@ -5,6 +5,7 @@
 
 #include "skeleton.hpp"
 #include "hold_core.hpp"
+#include "phone_arm.hpp"
 #include "start_blend.hpp"
 
 #ifndef WIN32_LEAN_AND_MEAN
@@ -32,7 +33,8 @@
 #include "transition.hpp"  // 2026-12-09 transition timing
 
 namespace pose {
-std::atomic<bool> g_gta_body{false};   // her phone is out on the board: the whole body is the game's (set_gta_body)
+std::atomic<bool> g_phone_arm{false};  // her phone is up on the board: that arm is the game's (set_phone_arm)
+std::atomic<float> g_phone_turn{0};
 std::atomic<bool> g_upper_gta{false};  // 2026-12-10 gun aim: arms, neck, head from GTA (set_upper_gta)
 std::atomic<int> g_spine_full{3};       // 2026-12-10: SKEL_Spine<d> fully GTA's from this d (lower ones blend)
 std::atomic<bool> g_look{false};         // 2026-12-10: neck / head look at g_look_dir (model space) while aiming
@@ -179,8 +181,6 @@ struct State {
     bool kept_resent = false;      // the fallback re-send ran this ride
     blend::Start start;            // Leonida's pose at the ride's first frame, going over into Skate's
     bool start_pending = false;
-    bool start_local = false;      // this blend is seen from her, not from the world: she rolls on through it
-    bool body_gta = false;         // the hook has let go of her for set_gta_body
     uint32_t start_ms = 350;       // ini pose_start_blend_ms (0 = off)
     float tuck_arm_out = hold::kTuckArmOut;  // ini carry_tuck_arm_deg
     float arm_out = hold::kOutDeg;  // ini carry_arm_out_deg: how far the arm with the board stays off her side
@@ -947,9 +947,7 @@ void stop_skating_pose(const char* why) {
     g_s.refuse_logged = false;
     g_s.cov_logged = false;
     g_s.refuse_wait = 0;
-    const bool let_go = std::exchange(g_s.body_gta, false);  // she is the game's already: the last frame must not come back
-    if (let_go) skel::hook_fade(0);
-    if (std::exchange(g_s.end_soft, false) && !let_go && g_s.end_ms && g_s.output_mode && g_s.pose_frames) {
+    if (std::exchange(g_s.end_soft, false) && g_s.end_ms && g_s.output_mode && g_s.pose_frames) {
         skel::hook_fade(g_s.end_ms);
         g_s.end_until = GetTickCount64() + g_s.end_ms;
     } else {
@@ -1167,6 +1165,143 @@ void diag_periodic(const skel::Pose& p) {
     PLOG("pose: diag: rt local vs bind (deg): %s | roll corrections now (max this ride): %s", s.c_str(), rs.c_str());
 }
 
+// ---- the arm with her phone (phone_arm.hpp) ----
+// The hook keeps the game's own local rotations of the bones between her hips and her head and hands; from those comes
+// where Leonida has the phone. Everything but that arm stays Skate's.
+struct PhoneArm {
+    uint32_t rebuild = 0;
+    bool ok = false, told = false, was = false;
+    std::vector<int8_t> watch;        // -1 = not on the way
+    std::vector<uint8_t> below;       // 1 / 2: under the left / right upper arm, not the arm's own three bones
+    std::vector<float> local;         // Skate's rotation of those under their parent, 4 per bone
+    std::vector<uint8_t> have;
+    std::vector<blend::Xf> game;
+    int head = -1, arm[2][3] = {};
+    int side = -1;                    // the raised one
+    float w = 0;
+    ULONGLONG last = 0;
+    phone_arm::Turn turn;
+} g_phone;
+
+bool phone_plan() {
+    PhoneArm& h = g_phone;
+    if (h.rebuild == g_rebuilds + 1) return h.ok;
+    h = PhoneArm{};
+    h.rebuild = g_rebuilds + 1;
+    const size_t n = g_s.bones.size();
+    h.watch.assign(n, -1), h.below.assign(n, 0), h.local.assign(n * 4, 0.0f), h.have.assign(n, 0), h.game.assign(n, {});
+    auto find = [&](const char* name) {
+        for (size_t i = 0; i < n; ++i)
+            if (std::strcmp(g_s.bones[i].name, name) == 0) return g_s.bones[i].slot >= 0 ? static_cast<int>(i) : -1;
+        return -1;
+    };
+    h.head = find("SKEL_Head");
+    static const char* const names[2][3] = {{"SKEL_L_UpperArm", "SKEL_L_Forearm", "SKEL_L_Hand"}, {"SKEL_R_UpperArm", "SKEL_R_Forearm", "SKEL_R_Hand"}};
+    bool all = h.head >= 0;
+    for (int s = 0; s < 2; ++s)
+        for (int k = 0; k < 3; ++k) all = (h.arm[s][k] = find(names[s][k])) >= 0 && all;
+    if (!all) return PWARN("pose: phone: no head or arm bones: the arm stays Skate's"), false;
+    int next = skel::kWatchPhone;
+    for (const int end : {h.head, h.arm[0][2], h.arm[1][2]})
+        for (int a = end, guard = 0; a >= 0 && guard < 64; a = g_s.bones[a].parent, ++guard)
+            if (h.watch[a] < 0) {
+                if (next >= skel::kWatched) return PWARN("pose: phone: too many bones to her hands: the arm stays Skate's"), false;
+                h.watch[a] = static_cast<int8_t>(next++);
+            }
+    for (size_t i = 0; i < n; ++i)
+        for (int s = 0; s < 2; ++s) {
+            if (static_cast<int>(i) == h.arm[s][0] || static_cast<int>(i) == h.arm[s][1] || static_cast<int>(i) == h.arm[s][2]) continue;
+            for (int a = g_s.bones[i].parent, guard = 0; a >= 0 && guard < 64; a = g_s.bones[a].parent, ++guard)
+                if (a == h.arm[s][0]) h.below[i] = static_cast<uint8_t>(s + 1);
+        }
+    return h.ok = true;
+}
+
+// Moves the arm in this tick's Skate pose (g_s.rq / rtr).
+void phone_arm_tick(const skel::Pose& p, ULONGLONG now) {
+    constexpr float kInMs = 250, kOutMs = 220;
+    PhoneArm& h = g_phone;
+    const bool want = g_phone_arm.load(std::memory_order_relaxed) && g_s.output_mode && !g_upper_gta.load(std::memory_order_relaxed);
+    if (!want && h.w <= 0.0f && !h.was) return;
+    if (!phone_plan()) return;
+    const float ms = h.last && now - h.last < 200 ? static_cast<float>(now - h.last) : 0.0f;
+    h.last = now;
+    h.was = want;
+    if (!want && h.w <= 0.0f) {
+        h.side = -1, h.last = 0, h.turn = {}, g_phone_turn.store(0);
+        return;
+    }
+    bool seen = true;
+    blend::Xf base;
+    if (skel::Rec root{}; skel::read_rec_tick(p.root_at(), root)) std::memcpy(base.q, root.q, sizeof(base.q)), qnorm(base.q);
+    for (int i : g_s.order) {
+        if (h.watch[i] < 0) continue;
+        const skel::Bone& b = g_s.bones[i];
+        blend::Xf l;
+        std::memcpy(l.t, b.bt, sizeof(l.t));
+        if (!skel::watched(h.watch[i], l.q)) {
+            std::memcpy(l.q, b.bq, sizeof(l.q));
+            for (const auto& arm : h.arm) seen = seen && i != arm[0] && i != arm[1] && i != arm[2];
+        }
+        h.game[i] = blend::under(b.parent < 0 ? base : h.game[b.parent], l);
+    }
+    auto off = [&](int s) {
+        float d[3];
+        phone_arm::sub(h.game[h.arm[s][2]].t, h.game[h.head].t, d);
+        return phone_arm::length(d);
+    };
+    if (seen && h.w <= 0.0f) h.side = -1;
+    if (seen && want) {
+        const int up = off(1) <= off(0) ? 1 : 0;
+        if (h.side < 0 && off(up) < phone_arm::kRaised) h.side = up;
+    }
+    const int s = h.side;
+    if (s < 0) return;
+    const int *a = h.arm[s], other = h.arm[1 - s][0];
+    if (!g_s.rok[h.head] || !g_s.rok[a[0]] || !g_s.rok[a[1]] || !g_s.rok[a[2]] || !g_s.rok[other]) return h.w = 0, void();
+    phone_arm::Game g{h.game[h.head], h.game[a[0]], h.game[a[1]], h.game[a[2]]};
+    phone_arm::Body b;
+    const auto at = [&](int i) { return &g_s.rtr[size_t(i) * 3]; };
+    std::memcpy(b.head, at(h.head), sizeof(b.head)), std::memcpy(b.shoulder, at(a[0]), sizeof(b.shoulder));
+    const float sg = s ? 1.0f : -1.0f, r[2] = {(at(a[0])[0] - at(other)[0]) * sg, (at(a[0])[1] - at(other)[1]) * sg}, rl = std::hypot(r[0], r[1]);
+    if (rl > .05f) b.chest[0] = -r[1] / rl, b.chest[1] = r[0] / rl;  // up x right
+    const float turn = h.turn.tick(g, b, ms / 1000.0f);
+    phone_arm::Arm to;
+    const bool can = seen && phone_arm::solve(g, b, turn, to);
+    h.w = can && want ? std::min(1.0f, h.w + ms / kInMs) : std::max(0.0f, h.w - ms / kOutMs);
+    g_phone_turn.store(turn);
+    if (!can || h.w <= 0.0f) return;
+    const float w = h.w * h.w * (3.0f - 2.0f * h.w);
+    auto xf = [&](int i) {
+        blend::Xf x;
+        std::memcpy(x.q, &g_s.rq[size_t(i) * 4], sizeof(x.q)), std::memcpy(x.t, at(i), sizeof(x.t));
+        return x;
+    };
+    for (size_t i = 0; i < h.below.size(); ++i) {
+        const int up = g_s.bones[i].parent;
+        h.have[i] = h.below[i] == s + 1 && g_s.rok[i] && up >= 0 && g_s.rok[up];
+        if (h.have[i]) std::memcpy(&h.local[i * 4], blend::within(xf(up), xf(static_cast<int>(i))).q, 4 * sizeof(float));
+    }
+    const blend::Xf u = xf(a[0]), f = xf(a[1]), d = xf(a[2]), fl = blend::within(u, f), dl = blend::within(f, d);
+    blend::Xf nu = u, nf, nd;
+    blend::nlerp(u.q, to.upper, w, nu.q);
+    nf = blend::under(nu, fl), blend::nlerp(f.q, to.fore, w, nf.q);
+    nd = blend::under(nf, dl), blend::nlerp(d.q, to.hand, w, nd.q);
+    const blend::Xf* const done[3] = {&nu, &nf, &nd};
+    for (int k = 0; k < 3; ++k) {
+        std::memcpy(&g_s.rq[size_t(a[k]) * 4], done[k]->q, 4 * sizeof(float));
+        std::memcpy(&g_s.rtr[size_t(a[k]) * 3], done[k]->t, 3 * sizeof(float));
+    }
+    if (h.w >= 1.0f && !std::exchange(h.told, true))
+        PLOG("pose: phone: GTA's %s arm on Skate's body: hand (%.2f, %.2f, %.2f) from GTA's head, turned %.0f deg about hers, chest to (%.2f, %.2f), "
+             "arm %.2f of its length%s",
+             s ? "right" : "left", g.hand.t[0] - g.head.t[0], g.hand.t[1] - g.head.t[1], g.hand.t[2] - g.head.t[2], turn / phone_arm::kDeg, b.chest[0], b.chest[1],
+             std::hypot(to.wrist[0] - b.shoulder[0], to.wrist[1] - b.shoulder[1], to.wrist[2] - b.shoulder[2]) /
+                 (std::hypot(g.fore.t[0] - g.upper.t[0], g.fore.t[1] - g.upper.t[1], g.fore.t[2] - g.upper.t[2]) +
+                  std::hypot(g.hand.t[0] - g.fore.t[0], g.hand.t[1] - g.fore.t[1], g.hand.t[2] - g.fore.t[2])),
+             to.full ? "" : ": it does not reach all the way");
+}
+
 // The ride's first frames: from Leonida's pose to Skate's (start_blend.hpp). Before the first publish the records still hold
 // the game's own animation.
 void start_blend(const skel::Pose& p, const skel::Entity& ent, ULONGLONG now) {
@@ -1177,11 +1312,9 @@ void start_blend(const skel::Pose& p, const skel::Entity& ent, ULONGLONG now) {
         return;
     }
     blend::Xf at;
-    if (!g_s.start_local) {
-        quat_from_axes(ent.r[0], ent.r[1], ent.r[2], at.q);
-        qnorm(at.q);
-        std::memcpy(at.t, ent.t_world, sizeof(at.t));
-    }
+    quat_from_axes(ent.r[0], ent.r[1], ent.r[2], at.q);
+    qnorm(at.q);
+    std::memcpy(at.t, ent.t_world, sizeof(at.t));
     const size_t nb = g_s.total;
     g_s.start_pose.assign(nb, {});
     if (g_s.start_pending) {
@@ -1216,30 +1349,6 @@ void start_blend(const skel::Pose& p, const skel::Entity& ent, ULONGLONG now) {
     }
 }
 
-// Her phone's camera looks where she faces and at the hand Leonida's own animation holds the phone in. Skate's stance is sideways
-// and low, so arms on Skate's hips hold it out of the picture: while the phone is out nothing of her is Skate's.
-bool gta_body_tick() {
-    constexpr uint32_t kLetGoMs = 120;
-    const bool want = g_gta_body.load(std::memory_order_relaxed);
-    if (want != g_s.body_gta) {
-        g_s.body_gta = want;
-        if (want && g_s.output_mode && g_s.pose_frames) {
-            skel::hook_fade(kLetGoMs);
-        } else if (want) {
-            skel::hook_set_target(0);
-            skel::hook_clear();
-        } else {
-            skel::hook_fade(0);
-            skel::hook_clear();
-            g_s.start_pending = g_s.start_ms > 0;
-            g_s.start_local = true;
-            for (float& v : g_s.start.speed) v = 0.0f;
-        }
-        PLOG("pose: her body is %s", want ? "the game's (phone)" : "Skate's again");
-    }
-    return want;
-}
-
 void skate_tick(const TickIn& in, skel::Pose& p, bool have) {
     if (!(in.presentation_flags & 1)) {
         if (!g_s.flags_warned) {
@@ -1267,7 +1376,6 @@ void skate_tick(const TickIn& in, skel::Pose& p, bool have) {
         g_s.ride_ticks = 0;
         g_s.start.on = false;
         g_s.start_pending = g_s.start_ms > 0;
-        g_s.start_local = false;
         g_s.kept_resent = false;
         g_s.char_kept = g_s.char_set;  // decided below (model / scale / runtime handle)
     }
@@ -1408,9 +1516,10 @@ void skate_tick(const TickIn& in, skel::Pose& p, bool have) {
             g_body_at.store(GetTickCount64());
         }
     }
+    const ULONGLONG now = GetTickCount64();
+    phone_arm_tick(p, now);
     // GTA VI roll bones (the runtime moved them rigidly), measured always, replaced with pose_rolls=1
     apply_rolls();
-    const ULONGLONG now = GetTickCount64();
     if (g_s.diag_start_pending) {
         g_s.diag_start_pending = false;
         transition::Scope ts("pose.diag_start");
@@ -1421,7 +1530,6 @@ void skate_tick(const TickIn& in, skel::Pose& p, bool have) {
         g_s.next_diag = now + static_cast<ULONGLONG>(g_s.diag_secs) * 1000;
         diag_periodic(p);
     }
-    if (gta_body_tick()) return;
     start_blend(p, ent, now);
     skel::PoseFrame& f = skel::hook_back_frame();
     f.skel = p.skel;
@@ -1446,9 +1554,13 @@ void skate_tick(const TickIn& in, skel::Pose& p, bool have) {
     std::vector<uint8_t>& done = g_s.done;  // 0.8.0: reused scratch (no per-tick allocation)
     done.assign(g_s.total, 0);
     g_s.inject_planned = 0;
+    const PhoneArm& ph = g_phone;
+    const bool ph_on = ph.ok && ph.was && ph.watch.size() == g_s.bones.size();  // her phone is out: look at the game's own arms
+    const bool ph_arm = ph.ok && ph.w > 0.0f && ph.side >= 0 && ph.below.size() == g_s.bones.size();
     for (int i : g_s.order) {
         const skel::Bone& b = g_s.bones[i];
         if (b.slot < 0 || g_s.pslot[i] < -1) continue;
+        const bool ph_below = ph_arm && ph.below[i] == ph.side + 1;  // fingers, the phone, roll bones: with the arm
         const bool parent_ok = b.parent < 0 || done[b.parent] || !g_s.posed_name[b.parent];
         // 2026-12-10 gun aim: GTA's locals for the bones above the waist blend (the fully-GTA spine keeps GTA's shape:
         // its positions too, not Skate's), minus the left arm when aiming one-armed
@@ -1457,7 +1569,7 @@ void skate_tick(const TickIn& in, skel::Pose& p, bool have) {
                                static_cast<int>(g_s.spine_w[i]) - 1 >= g_spine_full.load(std::memory_order_relaxed);
         const bool one_arm = g_one_arm.load(std::memory_order_relaxed) && i < static_cast<int>(g_s.left_arm.size()) && g_s.left_arm[i];
         const bool gta_upper = spine_gta || (up && i < static_cast<int>(g_s.upper.size()) && g_s.upper[i] && !one_arm);
-        if (g_s.posed_name[i] && !gta_upper && parent_ok && g_s.rok[i]) {
+        if (g_s.posed_name[i] && !gta_upper && !ph_below && parent_ok && g_s.rok[i]) {
             skel::PoseEntry& e = f.e[f.n++];
             e = skel::PoseEntry{};
             e.slot = b.slot;
@@ -1516,6 +1628,10 @@ void skate_tick(const TickIn& in, skel::Pose& p, bool have) {
                 const int d = static_cast<int>(g_s.spine_w[i]) - 1, full = std::max(0, g_spine_full.load(std::memory_order_relaxed));
                 e.lt[0] = d >= full ? 1.0f : float(d + 1) / float(full + 1);
             }
+            if (ph_on && ph.watch[i] >= 0) {
+                e.watch = ph.watch[i];
+                if (!e.inject) e.inject = 2, e.w = 0.0f;  // set after the writer: only looked at before it
+            }
             done[i] = 1;
             continue;
         }
@@ -1546,6 +1662,11 @@ void skate_tick(const TickIn& in, skel::Pose& p, bool have) {
                 e.lt[1] = (neck ? 30.0f : 60.0f) * kPi / 180.0f;
             } else {
                 e.mode = skel::kPoseFollow;
+                if (ph_on && ph.watch[i] >= 0) e.inject = 2, e.w = 0.0f, e.watch = ph.watch[i];
+                if (ph_below && ph.have[i] && ph.w < 1.0f) {  // Skate's fingers go over into the game's
+                    e.inject = 2, e.w = 1.0f - ph.w;
+                    std::memcpy(e.lq, &ph.local[size_t(i) * 4], sizeof(e.lq));
+                }
             }
             done[i] = 1;
         }
@@ -2092,7 +2213,7 @@ bool stage_bones(const char* const* names, uint32_t n, StageBone* out, uint32_t&
     if (!skel::reread(p) || p.skel != g_s.skel || p.total != g_s.bones.size()) return false;
     skel::Entity ent{};
     if (!skel::read_entity(p, ent)) return false;
-    const bool have_target = g_s.skating_pose && !g_s.body_gta && g_s.rok.size() == g_s.bones.size() && g_s.rtr.size() == g_s.bones.size() * 3;
+    const bool have_target = g_s.skating_pose && g_s.rok.size() == g_s.bones.size() && g_s.rtr.size() == g_s.bones.size() * 3;
     for (uint32_t k = 0; k < n; ++k) {
         StageBone& o = out[k];
         o = StageBone{};
@@ -2157,7 +2278,7 @@ bool head(float at[3], float up[3]) {
     if (!skel::read_entity(p, ent)) return false;
     float q[4], t[3];
     skel::Rec r{};
-    if (g_s.skating_pose && !g_s.body_gta && g_s.rok.size() == g_s.bones.size() && g_s.rtr.size() == g_s.bones.size() * 3 && g_s.rok[size_t(i)]) {
+    if (g_s.skating_pose && g_s.rok.size() == g_s.bones.size() && g_s.rtr.size() == g_s.bones.size() * 3 && g_s.rok[size_t(i)]) {
         std::memcpy(q, &g_s.rq[size_t(i) * 4], sizeof(q));
         std::memcpy(t, &g_s.rtr[size_t(i) * 3], sizeof(t));
     } else if (g_s.bones[size_t(i)].slot >= 0 && uint32_t(g_s.bones[size_t(i)].slot) < p.slots && skel::read_rec(p.object_at(g_s.bones[size_t(i)].slot), r)) {
@@ -2253,7 +2374,8 @@ void init(const std::wstring& ini_path, const std::wstring& skate_dir, LogFn log
 
 void set_enabled(bool on) { g_s.enabled.store(on); }
 void set_upper_gta(bool on) { g_upper_gta.store(on); }
-void set_gta_body(bool on) { g_gta_body.store(on); }
+void set_phone_arm(bool on) { g_phone_arm.store(on); }
+float phone_turn() { return g_phone_turn.load(); }
 void set_spine_full(int d) { g_spine_full.store(d); }
 void set_one_arm(bool on) { g_one_arm.store(on); }
 bool body_heading(float& rad) {

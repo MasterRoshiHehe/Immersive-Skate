@@ -1,5 +1,6 @@
-// Her phone on the board: is it in Leonida's picture, and if not, where our own camera goes to see it. Pure maths, no natives
-// (tests/phone_view_test.cpp). Leonida shows the phone on its model in her hand, so a camera that misses the hand shows nothing.
+// Her phone on the board: does Leonida's camera show it as it does on foot, and if not, where our own goes to show it like that.
+// Pure maths, no natives (tests/phone_view_test.cpp). Leonida shows the phone on its model in her hand, through a long lens from
+// over her shoulder: a hand a few cm from its place is out of the picture.
 #pragma once
 
 #include <algorithm>
@@ -9,12 +10,16 @@
 namespace phone_view {
 
 inline constexpr float kPi = 3.14159265f, kDeg = kPi / 180;
-inline constexpr uint64_t kRaiseMs = 900;    // from the phone coming out: this long to lift it
+inline constexpr uint64_t kRaiseMs = 900;    // from the phone coming out: this long to lift it and for Leonida's camera to get there
+inline constexpr uint64_t kRaiseKnownMs = 450;  // the next times, once Leonida's camera missed it
 inline constexpr uint64_t kMissMs = 300;     // out of the picture this long, one glance is not enough
-inline constexpr float kReach = .62f;        // m from her head: a hand further off just hangs
+inline constexpr uint64_t kSurviveMs = 1500; // the phone went away this soon after our camera came: that was the camera
+inline constexpr float kReach = .5f;         // m from her head: a hand further off just hangs
 inline constexpr float kFar = 1.3f;          // m from the camera
-inline constexpr float kOff = 38 * kDeg;     // from the middle of the picture
-inline constexpr float kUp = .07f, kAhead = .10f;  // head bone -> eyes
+inline constexpr float kLong = 40;           // deg: Leonida's phone camera has a smaller field of view than this
+inline constexpr float kOff = 38 * kDeg, kOffLong = 2.5f * kDeg, kOffShare = .13f;  // from where the hand belongs; by the field of view
+// Where Leonida has the hand from its phone camera (chain34's log, on the board, camera one frame behind her taken out).
+inline constexpr float kAhead = .52f, kRight = .03f, kPitch = -16 * kDeg, kYawOff = .03f, kFov = 22;
 
 struct Hand {
     bool known = false;
@@ -26,6 +31,8 @@ struct In {
     bool known = false;  // head, camera
     float head[3] = {}, cam[3] = {};
     float yaw = 0, pitch = 0;  // the camera on the screen, Leonida's sense: forward = (-sin yaw, cos yaw)
+    float fov = 0;             // deg
+    float heading = 0, turn = 0;  // of her; how far the arm is turned about her head
     Hand hand[2];
     uint64_t now = 0;
 };
@@ -34,6 +41,16 @@ struct Seen {
     float reach = 0, dist = 0, off = 0;
     bool fine = false;
 };
+struct View {
+    float at[3] = {}, yaw = 0, pitch = 0, fov = kFov;
+};
+
+inline void axes(float yaw, float pitch, float f[3], float r[3], float u[3]) {
+    const float c = std::cos(pitch), s = std::sin(pitch), x = -std::sin(yaw), y = std::cos(yaw);
+    f[0] = x * c, f[1] = y * c, f[2] = s;
+    r[0] = y, r[1] = -x, r[2] = 0;
+    u[0] = -x * s, u[1] = -y * s, u[2] = c;
+}
 
 inline Seen look(const In& in) {
     Seen s;
@@ -45,47 +62,56 @@ inline Seen look(const In& in) {
     }
     if (s.hand < 0) return s;
     const float* p = in.hand[s.hand].at;
-    const float d[3] = {p[0] - in.cam[0], p[1] - in.cam[1], p[2] - in.cam[2]}, c = std::cos(in.pitch);
-    const float f[3] = {-std::sin(in.yaw) * c, std::cos(in.yaw) * c, std::sin(in.pitch)};
+    const float d[3] = {p[0] - in.cam[0], p[1] - in.cam[1], p[2] - in.cam[2]};
+    float f[3], r[3], u[3], c = 0;
+    axes(in.yaw, in.pitch, f, r, u);
     s.dist = std::hypot(d[0], d[1], d[2]);
-    s.off = s.dist > 1e-3f ? std::acos(std::clamp((d[0] * f[0] + d[1] * f[1] + d[2] * f[2]) / s.dist, -1.0f, 1.0f)) : kPi;
-    s.fine = s.dist < kFar && s.off < kOff;
+    for (int k = 0; k < 3; ++k) c += d[k] * (f[k] * kAhead + r[k] * kRight);
+    c /= std::hypot(kAhead, kRight);
+    s.off = s.dist > 1e-3f ? std::acos(std::clamp(c / s.dist, -1.0f, 1.0f)) : kPi;
+    const bool lens = in.fov > 1 && in.fov < kLong;
+    s.fine = s.dist < kFar && s.off < (lens ? std::max(kOffLong, kOffShare * in.fov * kDeg) : kOff);
     return s;
 }
 
-// From her eyes at the hand.
-inline void aim(const In& in, int hand, float at[3], float& yaw, float& pitch) {
-    const float* p = in.hand[hand].at;
-    float x = p[0] - in.head[0], y = p[1] - in.head[1];
-    const float n = std::hypot(x, y);
-    if (n > .02f) x /= n, y /= n;
-    else x = -std::sin(yaw), y = std::cos(yaw);
-    at[0] = in.head[0] + x * std::min(kAhead, n * .4f), at[1] = in.head[1] + y * std::min(kAhead, n * .4f), at[2] = in.head[2] + kUp;
-    const float d[3] = {p[0] - at[0], p[1] - at[1], p[2] - at[2]}, flat = std::hypot(d[0], d[1]);
-    if (flat > .02f) yaw = std::atan2(-d[0], d[1]);
-    pitch = std::clamp(std::atan2(d[2], flat), -80 * kDeg, 60 * kDeg);
+// The hand where Leonida has it in the picture; round her head as far as the arm is.
+inline View aim(const In& in, int hand, float fov) {
+    View v;
+    v.yaw = in.heading + in.turn + kYawOff, v.pitch = kPitch;
+    if (fov > 5 && fov < kLong) v.fov = fov;
+    float f[3], r[3], u[3];
+    axes(v.yaw, v.pitch, f, r, u);
+    for (int k = 0; k < 3; ++k) v.at[k] = in.hand[hand].at[k] - f[k] * kAhead - r[k] * kRight;
+    return v;
 }
 
 class Watch {
 public:
     bool ours = false;  // our camera shows the phone, until it is away
+    int lost = 0;       // times the phone went away right after ours came: twice and it stays Leonida's
     // true once, when ours takes over
     bool tick(const In& in, const Seen& s) {
+        if (ours && took_ && !in.task) {
+            if (in.now - took_ < kSurviveMs) ++lost;
+            else lost = 0;
+            took_ = 0;
+        }
         if (!in.out) {
             since_ = miss_ = 0, ours = false;
             return false;
         }
         if (!since_) since_ = in.now;
         if (ours) return false;
-        const bool miss = in.task && s.hand >= 0 && s.reach < kReach && !s.fine && in.now - since_ >= kRaiseMs;
+        const bool miss = lost < 2 && in.task && s.hand >= 0 && s.reach < kReach && !s.fine && in.now - since_ >= (known_ ? kRaiseKnownMs : kRaiseMs);
         if (!miss) miss_ = 0;
         else if (!miss_) miss_ = in.now;
-        else if (in.now - miss_ >= kMissMs) return ours = true;
+        else if (in.now - miss_ >= kMissMs) return took_ = in.now, known_ = ours = true;
         return false;
     }
 
 private:
-    uint64_t since_ = 0, miss_ = 0;
+    uint64_t since_ = 0, miss_ = 0, took_ = 0;
+    bool known_ = false;
 };
 
 }  // namespace phone_view

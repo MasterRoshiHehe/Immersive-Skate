@@ -72,9 +72,15 @@ void set_cinematic(bool on);
 // First person: while wants_eyes(), eyes() every tick once her body is posed: her place, her head and its up, world.
 bool wants_eyes();
 void eyes(const float root[3], const float head[3], const float up[3]);
-// While g_phone or g_phone_camera, every tick once her body is posed: her head and hands, world, as they are drawn. Leonida's
-// camera shows the phone; ours takes over when that one misses the hand it is in.
-void phone_look(const float head[3], const float left[3], const float right[3]);
+// While g_phone or g_phone_camera, every tick once her body is posed (else head = nullptr). Leonida's camera shows the phone; ours
+// takes over when that one misses the hand it is in.
+struct Phone {
+    const float* head = nullptr;                 // world, as posed for this frame
+    const float* hand[2] = {nullptr, nullptr};   // left, right: where the phone sits
+    float heading = 0, turn = 0;                 // rad: hers; the arm's about her head (pose::phone_turn)
+    int drawn = -1, visible = -1, alpha = -1;    // what the game says of her, for the log; -1 = not known
+};
+void phone_look(const Phone& her);
 
 // 2026-12-09 transition (PORT.md section 33): tick, from start_skating: create the script camera now (not rendered;
 // update() renders it after the first pose). A CREATE_CAMERA -1 is retried every tick, GTA's camera stays meanwhile.

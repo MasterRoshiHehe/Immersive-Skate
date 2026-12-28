@@ -38,6 +38,24 @@ struct View {
 
 inline float wrap(float a) { return std::remainder(a, 2 * kPi); }
 
+// Is she in a picture Leonida took?
+struct P3 {
+    float x, y, z;
+};
+struct Look {
+    float dist = 0, off = 0;
+    bool sees = false;
+};
+inline Look look(const P3& cam, float yaw, float pitch, const P3& her) {
+    const float d[3] = {her.x - cam.x, her.y - cam.y, her.z - cam.z}, c = std::cos(pitch);
+    Look l;
+    l.dist = std::hypot(d[0], d[1], d[2]);
+    const float in = d[0] * -std::sin(yaw) * c + d[1] * std::cos(yaw) * c + d[2] * std::sin(pitch);
+    l.off = l.dist > .05f ? std::acos(std::clamp(in / l.dist, -1.0f, 1.0f)) : 0;
+    l.sees = !std::isfinite(l.dist + l.off) || (l.dist < 90 && l.off < 50 * kDeg);
+    return l;
+}
+
 class Camera {
 public:
     int shot = -1;

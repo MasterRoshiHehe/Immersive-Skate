@@ -78,6 +78,7 @@ struct Cfg {
     std::unordered_set<uint64_t> props_all_skip_keys;  // bnd_props_all_skip: model keys never loaded
     std::vector<std::string> props_all_skip_names;     // bnd_props_all_skip: lowercase name parts never loaded
     bool wanted = true;           // bnd_wanted
+    bool fit_cars = true;         // bnd_car_fit: car shapes without the box around the whole car
     bool rails = true;            // bnd_rails
     int rails_ms = 500;           // bnd_rails_ms
     int still_ms = 1000;          // bnd_rails_still_ms

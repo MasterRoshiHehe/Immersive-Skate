@@ -29,6 +29,7 @@
 
 #include "world_dynamic.hpp"
 
+#include "car_shape_core.hpp"
 #include "reactions.hpp"  // 2026-12-09 reactions: hits / impulses -> ped ragdoll, car pushes
 #include "entity_bounds.hpp"  // 2026-12-09 entity bounds: exact templates, props, entity rails
 #include "ramps.hpp"          // 2026-12-09 forge: placed pieces are static triangles already (skip them here)
@@ -120,6 +121,9 @@ struct Cfg {
     int scan_fast_ms = 100;      // list re-read interval while the skater or a nearby car moves fast
     float fast_speed = 4.0f;     // m/s: "fast"
     float lookahead_s = 0.06f;   // bodies are sent where they will be this far ahead (runtime latency)
+    float lookahead_frames = 3;  // dyn_lookahead_frames: the same as a number of game frames (0 = lookahead_s): the runtime's
+                                 // step meets a body three frames after it was read, 0.1 s at 30 fps
+    bool turn = true;            // dyn_turn: a car that turns is sent as far round as it will be
     float widen_s = 0.05f;       // box grown along its motion by speed * this (each end), capped
     float widen_max = 1.0f;
     // 2026-12-09 dynbounds: peds as body parts (sv_set_ped_parts) instead of boxes
@@ -177,6 +181,8 @@ struct Track {
     float ax[3][3] = {};          // model axes with scale (right, forward, up) and origin of the last make_body
     vise::Vec3 origin{};
     bool axes_ok = false;
+    float yaw = 0, yaw_rate = 0;  // vehicles: heading of the last make_body and how fast it turns (rad/s)
+    LONGLONG yaw_at = 0;
     vise::Vec3 vel{};  // 2026-12-09 vehicle-ragdoll: last GET_ENTITY_VELOCITY (for the bail's vehicle-contact test)
     uint8_t ped_shape = 0;  // 2026-12-09 dynbounds: last send 0 box, 1 body parts, 2 column
     int ped_reject = 0;     // 2026-12-09 dynbounds: last pedshape::Reject of its bones
@@ -312,6 +318,8 @@ struct State {
     Sec sec;
     uint64_t total_sends = 0, total_hits = 0, total_impulses = 0, total_vanished = 0;
     uint32_t last_sent = 0, last_ret = 0;
+    float ahead = 0.06f;      // s, how far ahead bodies are sent now (lookahead_tick)
+    LONGLONG ahead_at = 0;
     LARGE_INTEGER freq{};
     std::vector<SvDynamicBody> bodies;
     // 2026-12-09 entity bounds
@@ -704,6 +712,38 @@ void mover_hinge(Track& t, float r[3], float f[3], float u[3]) {
               t.id, ebounds::name_of(t.model), t.hinge, t.hinge_deg, hb.rot[0], hb.rot[1], hb.rot[2], t.tip);
 }
 
+// How far ahead bodies are sent: some game frames, as long as those are now. Once per send.
+void lookahead_tick() {
+    State& s = S();
+    LARGE_INTEGER t;
+    QueryPerformanceCounter(&t);
+    const double dt = s.ahead_at && s.freq.QuadPart ? static_cast<double>(t.QuadPart - s.ahead_at) / static_cast<double>(s.freq.QuadPart) : 0;
+    s.ahead_at = t.QuadPart;
+    if (s.cfg.lookahead_frames <= 0) {
+        s.ahead = s.cfg.lookahead_s;
+        return;
+    }
+    if (dt < 0.002 || dt > 0.5) return;  // the first send, or the game stood still
+    const float want = std::clamp(s.cfg.lookahead_frames * static_cast<float>(dt), 0.02f, 0.15f);
+    s.ahead += (want - s.ahead) * 0.3f;  // one long frame does not throw every car forward
+}
+
+// rad/s, from her forward axis now and a tick ago; a jump (a new place, a crash) is no turn.
+float turn_rate(Track& t, const float f[3]) {
+    State& s = S();
+    LARGE_INTEGER q;
+    QueryPerformanceCounter(&q);
+    const float yaw = std::atan2(f[1], f[0]);
+    const double dt = t.yaw_at && s.freq.QuadPart ? static_cast<double>(q.QuadPart - t.yaw_at) / static_cast<double>(s.freq.QuadPart) : 0;
+    float rate = 0;
+    if (dt > 0.002 && dt < 0.2) {
+        rate = std::remainder(yaw - t.yaw, 6.2831853f) / static_cast<float>(dt);
+        rate = std::fabs(rate) < 3.5f ? t.yaw_rate + (rate - t.yaw_rate) * 0.5f : 0;
+    }
+    t.yaw = yaw, t.yaw_at = q.QuadPart, t.yaw_rate = rate;
+    return rate;
+}
+
 // Fills one body. Returns false (and counts why) when the entity is skipped.
 int mem_tris(uint64_t model);  // 2026-12-11 live prop shapes (below scan_props)
 
@@ -744,7 +784,7 @@ bool make_body(Track& t, SvDynamicBody& b) {
     if (!finite3(lv)) lv = {0, 0, 0};
     t.speed = std::sqrt(lv.x * lv.x + lv.y * lv.y + lv.z * lv.z);
     t.vel = lv;  // 2026-12-09 vehicle-ragdoll
-    const float la = s.cfg.lookahead_s;
+    const float la = s.ahead;
     float r[3], f[3], u[3];
     if (t.kind == kKindVehicle || t.kind == kKindObject) {  // 2026-12-09 entity bounds: objects too (any rotation)
         const vise::Vec3 ox = offset(t.h, {1, 0, 0}), oy = offset(t.h, {0, 1, 0}), oz = offset(t.h, {0, 0, 1}),
@@ -764,6 +804,12 @@ bool make_body(Track& t, SvDynamicBody& b) {
         f[0] = -std::sin(hd), f[1] = std::cos(hd), f[2] = 0;
         u[0] = 0, u[1] = 0, u[2] = 1;
     }
+    float now_ax[3][3];  // where it is now: rails and hits are worked out from these
+    for (int k = 0; k < 3; ++k) now_ax[0][k] = r[k], now_ax[1][k] = f[k], now_ax[2][k] = u[k];
+    const float turn = t.kind == kKindVehicle && s.cfg.turn ? turn_rate(t, f) : 0;
+    float moved[3] = {o.x, o.y, o.z};
+    const float along[3] = {lv.x, lv.y, lv.z};
+    carshape::ahead(la, turn, along, moved, r, f, u);
     auto len = [](const float* v) { return std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]); };
     const float sx = len(r), sy = len(f), sz = len(u);
     if (!(sx > 1e-4f && sy > 1e-4f && sz > 1e-4f && sx < 100.0f && sy < 100.0f && sz < 100.0f))
@@ -774,8 +820,8 @@ bool make_body(Track& t, SvDynamicBody& b) {
     b = {};
     b.size = sizeof(SvDynamicBody);
     b.model_hash = static_cast<uint32_t>(t.model);  // runtime key: low 32 bits (only names a missing template file)
-    const vise::Vec3 shift{lv.x * la, lv.y * la, lv.z * la};
-    o = {o.x + shift.x, o.y + shift.y, o.z + shift.z};
+    const vise::Vec3 was = o;
+    o = {moved[0], moved[1], moved[2]};
     b.position = {o.x, o.y, o.z};
     b.right = {r[0], r[1], r[2]};
     b.forward = {f[0], f[1], f[2]};
@@ -802,7 +848,7 @@ bool make_body(Track& t, SvDynamicBody& b) {
     b.flags = 1;  // the runtime may use the box (no exact GTA VI template exists)
     {  // 2026-12-09 entity bounds: exact template (the runtime's <low32>.svwc) or the box (model 0: never a lookup)
         t.exact = false;
-        for (int k = 0; k < 3; ++k) t.ax[0][k] = r[k], t.ax[1][k] = f[k], t.ax[2][k] = u[k];
+        for (int k = 0; k < 3; ++k) t.ax[0][k] = now_ax[0][k], t.ax[1][k] = now_ax[1][k], t.ax[2][k] = now_ax[2][k];
         t.origin = t.pos;
         t.axes_ok = true;
         const float still = ebounds::cfg().still_speed;
@@ -843,9 +889,10 @@ bool make_body(Track& t, SvDynamicBody& b) {
             const vise::Vec3 gp = nat(nh::GET_WORLD_POSITION_OF_ENTITY_BONE, c, "GET_WORLD_POSITION_OF_ENTITY_BONE")
                                       ? c.return_vec3(0)
                                       : vise::Vec3{NAN, NAN, NAN};
-            const float dx = gp.x - o.x, dy = gp.y - o.y, dz = gp.z - o.z;
+            const float dx = gp.x - was.x, dy = gp.y - was.y, dz = gp.z - was.z;
             if (finite3(gp) && dx * dx + dy * dy + dz * dz < 100.0f) {  // a bone 10 m away is a bad read
-                b.grab_point = {gp.x + shift.x, gp.y + shift.y, gp.z + shift.z};
+                const float c = std::cos(turn * la), n = std::sin(turn * la);
+                b.grab_point = {o.x + dx * c - dy * n, o.y + dx * n + dy * c, o.z + dz};
                 b.grab_flags = 1;
             }
         }
@@ -894,7 +941,7 @@ uint8_t build_ped_parts(Track& t, const SvDynamicBody& b, bool bones) {
     tu.total_mass = s.cfg.ped_mass;
     const uint32_t tag = b.fallback.tag;
     const pedshape::V vel{b.linear_velocity.x, b.linear_velocity.y, b.linear_velocity.z};
-    const float la = s.cfg.lookahead_s;
+    const float la = s.ahead;
     const pedshape::V shift = vel * la;
     const size_t mark = s.parts.size();
     if (bones && model_has_bones(t)) {
@@ -2287,12 +2334,16 @@ void init(const vise_host_api_v1* host, const std::wstring& ini) {
     c.scan_fast_ms = std::clamp(static_cast<int>(ini_num(ini, "dyn_scan_fast_ms", 100)), 33, 5000);
     c.fast_speed = std::clamp(static_cast<float>(ini_num(ini, "dyn_fast_speed", 4)), 0.5f, 50.0f);
     c.lookahead_s = std::clamp(static_cast<float>(ini_num(ini, "dyn_lookahead_s", 0.06)), 0.0f, 0.5f);
+    c.lookahead_frames = std::clamp(static_cast<float>(ini_num(ini, "dyn_lookahead_frames", 3)), 0.0f, 6.0f);
+    c.turn = ini_num(ini, "dyn_turn", 1) != 0;
     c.widen_s = std::clamp(static_cast<float>(ini_num(ini, "dyn_widen_s", 0.05)), 0.0f, 0.5f);
     c.widen_max = std::clamp(static_cast<float>(ini_num(ini, "dyn_widen_max", 1.0)), 0.0f, 5.0f);
     // 2026-12-09 dynbounds
     c.ped_parts = ini_num(ini, "dyn_ped_parts", 1) != 0;
     c.ped_bones_max = std::clamp(static_cast<int>(ini_num(ini, "dyn_ped_bones_max", 8)), 0, 32);
     c.ped_bones_radius = std::clamp(static_cast<float>(ini_num(ini, "dyn_ped_bones_radius", 15)), 1.0f, 60.0f);
+    if (ini_num(ini, "dyn_ped_bones_wide", 1) != 0)  // the two above are written out in every ini from before
+        c.ped_bones_max = std::max(c.ped_bones_max, 16), c.ped_bones_radius = std::max(c.ped_bones_radius, 20.0f);
     c.ped_radius = std::clamp(static_cast<float>(ini_num(ini, "dyn_ped_radius", 0.25)), 0.1f, 0.6f);
     c.ped_part_scale = std::clamp(static_cast<float>(ini_num(ini, "dyn_ped_part_scale", 1.0)), 0.5f, 2.0f);
     c.ped_mass = std::clamp(static_cast<float>(ini_num(ini, "dyn_ped_mass", 75)), 1.0f, 200.0f);  // 2026-12-10 (user): >= 1 kg (light NPCs: the skater plows through)
@@ -2340,9 +2391,9 @@ void init(const vise_host_api_v1* host, const std::wstring& ini) {
           "scale %.2f, %.0f kg a ped; peds sent as parts get no box",
           c.ped_parts ? "ON" : "off (ini dyn_ped_parts=0: boxes)", c.ped_bones_max, c.ped_bones_radius,
           pedshape::kBodyParts, pedshape::kBones, c.ped_radius, c.ped_part_scale, c.ped_mass);
-    DLOGI("config 0.6.0: lists every %d ms while the skater or a car within 20 m moves > %.1f m/s; bodies sent %.0f ms "
+    DLOGI("config 0.6.0: lists every %d ms while the skater or a car within 20 m moves > %.1f m/s; bodies sent %.0f game frames (0: %.0f ms) "
           "ahead along their velocity, boxes grown by speed x %.2f s per end (max %.1f m)",
-          c.scan_fast_ms, c.fast_speed, c.lookahead_s * 1000.0f, c.widen_s, c.widen_max);
+          c.scan_fast_ms, c.fast_speed, c.lookahead_frames, c.lookahead_s * 1000.0f, c.widen_s, c.widen_max);
     DLOGI("config: %s; nearest %d within %.0f m, lists re-read every %d ms, ped half width %.2f m, angular velocity %s, "
           "skitch grab points %s",
           c.on ? "on" : "OFF (ini world_dynamic=0)", c.max_bodies, c.radius, c.scan_ms, c.ped_half,
@@ -2606,6 +2657,7 @@ bool tick(const vise::NativeHandle& player, bool skating, HMODULE rt_mod, void* 
     int exact_tris_obj = 0;    // 2026-12-09 dynobj2: props' template triangles (own budget)
     int exact_tris_mover = 0;  // 2026-12-10 (user): movers' template triangles (own budget)
     uint32_t veh = 0, peds = 0, exact = 0, objs = 0;
+    lookahead_tick();
     s.parts.clear();             // 2026-12-09 dynbounds
     const bool parts_on = parts_active();
     int taken = 0, posed = 0;    // bodies + peds as parts (dyn_max), peds posed from bones (dyn_ped_bones_max)

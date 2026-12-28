@@ -6,6 +6,7 @@
 
 #include "ride_replay.hpp"
 #include "camera.hpp"
+#include "gates.hpp"
 
 #include "board.hpp"       // 2026-12-09 lifecycle: board::game_image() (shared image lookup)
 #include "transition.hpp"  // 2026-12-09 transition timing
@@ -62,6 +63,7 @@ constexpr uint64_t GET_ENTITY_HEADING = 0x91D0AAF83DCF226Aull;  // h -> f32 radi
 constexpr uint64_t GET_GAMEPLAY_CAM_ROT = 0xA7D6A859FDAD2D4Aull;        // i32 order -> v3 radians
 constexpr uint64_t GET_FINAL_RENDERED_CAM_COORD = 0x13D4BE90ACAD1FDAull;  // -> v3
 constexpr uint64_t GET_GAMEPLAY_CAM_COORD = 0xF467A691A6ACDFDFull;        // -> v3
+constexpr uint64_t SET_VIEW_MODE_FIRST_PERSON = 0xF800DCFF50A3EC2Bull;    // i32 on; sets the view mode the next one reads (0x3CDC740)
 constexpr uint64_t IS_IN_FULL_FIRST_PERSON_MODE = 0x6BA55EF6A2A154F5ull;  // -> b, the view mode she is set to; no arguments
 constexpr uint64_t GET_FINAL_RENDERED_CAM_ROT = 0x7A22D9359FD97A42ull;  // i32 order -> v3 radians (x pitch, z yaw)
 }  // namespace nh
@@ -144,6 +146,8 @@ struct State {
     bool prewarmed = false;
     // first person (view_core.hpp): the camera is posed in eyes(), after her body is
     bool fp = false, fp_was = false, fp_on = false, fp_from = false;
+    bool fp_gta = false;     // what Leonida says; fp_own = what the D-pad down list set when Leonida did not follow (-1 = nothing)
+    int fp_own = -1;
     float fp_dt = 0, fp_v = 59, fp_place[3] = {};
     view::Look look;
     view::Eyes eye;
@@ -417,7 +421,10 @@ void eyes_choose(const SvOutput& o, float dt) {
     if (!s.cfg.eyes) return;
     if (!g_phone.load()) {
         vise::NativeCall c;
-        s.fp_on = nat(nh::IS_IN_FULL_FIRST_PERSON_MODE, c, "_IS_IN_FULL_FIRST_PERSON_MODE") && c.return_bool(0);
+        const bool gta = nat(nh::IS_IN_FULL_FIRST_PERSON_MODE, c, "_IS_IN_FULL_FIRST_PERSON_MODE") && c.return_bool(0);
+        if (gta != s.fp_gta) s.fp_own = -1;
+        s.fp_gta = gta;
+        s.fp_on = s.fp_own < 0 ? gta : s.fp_own != 0;
     }
     const bool over = s.over.tick(g_head_up.load(), dt) && !s.cfg.eyes_over;
     s.fp = s.fp_on && !over && !rideclip::playing && !rideclip::handed_off && !rideclip::flight.on;
@@ -1198,8 +1205,22 @@ void eyes(const float root[3], const float head[3], const float up[3]) {
 }
 
 bool gameplay_rendering(){
+    const gates::Raw own;  // the game's answer, not the one its scripts get while she rides
     vise::NativeCall c;
     return nat(0xB7CB1BED799F158Eull,c,"IS_GAMEPLAY_CAM_RENDERING") && c.return_bool(0);
+}
+bool first_person() { return S().fp_on; }
+void toggle_first_person() {
+    State& s = S();
+    if (!s.cfg.eyes) return;
+    const bool on = !s.fp_on;
+    vise::NativeCall set, get;
+    set.push_i32(on);
+    const bool ok = nat(nh::SET_VIEW_MODE_FIRST_PERSON, set, "_SET_VIEW_MODE_FIRST_PERSON");
+    const bool is = nat(nh::IS_IN_FULL_FIRST_PERSON_MODE, get, "_IS_IN_FULL_FIRST_PERSON_MODE") && get.return_bool(0);
+    s.fp_gta = is;
+    s.fp_own = is == on ? -1 : on;  // Leonida did not take it: ours until Leonida's own changes
+    CLOGI("first person %s from the D-pad down list: call %s, GTA says %s", on ? "on" : "off", ok ? "ok" : "failed", is ? "first person" : "third person");
 }
 void off(const char* why,bool photo) {
     State& s = S();
@@ -1259,6 +1280,7 @@ void off(const char* why,bool photo) {
     s.rendering = false;
     s.frames = 0;
     s.fp = s.fp_was = s.fp_on = s.fp_from = false;
+    s.fp_own = -1;
     s.look.init = false, s.eye.reset(), s.over = {};
 }
 

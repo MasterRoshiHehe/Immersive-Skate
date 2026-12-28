@@ -61,6 +61,8 @@ void update(const SvOutput& out);
 // destroyed by idle_tick once the ease is done (2026-12-09 lifecycle).
 void off(const char* why,bool photo=false);
 bool gameplay_rendering();
+bool first_person();  // tick: she is in it, or set to it
+void toggle_first_person();  // tick, riding: Leonida's view mode, so she is in the same one when she gets off
 // First person: while wants_eyes(), eyes() every tick once her body is posed: her place, her head and its up, world.
 bool wants_eyes();
 void eyes(const float root[3], const float head[3], const float up[3]);

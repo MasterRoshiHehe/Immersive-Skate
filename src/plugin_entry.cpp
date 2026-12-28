@@ -73,6 +73,7 @@
 #include "fall_guard_core.hpp"  // 2026-12-11: the fall guard's per-tick decision (tests/fall_guard_test.cpp)
 #include "camera.hpp"    // 2026-12-08: skate camera (runtime / host chase)
 #include "cardio.hpp"
+#include "camera_rows.hpp"
 #include "gates.hpp"
 #include "carry_core.hpp"
 #include "jump_core.hpp"
@@ -144,7 +145,7 @@
 
 namespace {
 
-constexpr const char* kVersion = "0.15.1-chain29";  // 0.15.1 (2026-12-19): board deck collision on by default while skating (deck_coll_skating=1; toggle stays in the ini and controls). // 0.15.0 (2026-12-19): instant replay, free-flight park editing, ride tuning (PR #3, geneticd), keybind conflict fixes, Skate 3 park pieces generated at setup from your own Skate 3 copy (8 pieces). // 0.14.0 (2026-12-14): X jump boost without a grab, 30 s air-time backstop (no 5 s reset), boosts in the air and on rails (60 m/s cap), Speed / Jump boost rows in Settings, fall guard ignores falls with ground below, bridge sites (drawbridges always world collision, remembered pose), long bridge leaves keep the rider; needs bridges.tsv from the setup's world data. // 0.13.1 (2026-12-14): skate menu drawn only while LB is held and remembers its page, bowl coping edge fix, audio survives a pause. // 0.13.0 (2026-12-11): hybrid collision default (live map + world-cache tiles), props cover, forgiving falls, jump boost 25, new LB key list, bridge fixes. // 0.12.1 (2026-12-11): board deck collision off by default while skating. // 0.12.0 (2026-12-11): wipeout modes (normal / forgiving / off), floor pushes at once + 3 s throttle, phone blocked on LB, movers, VISE 0.4.0 hot-reload paths. // 0.11.0 (2026-12-10): gun mode, NPC body-part contact + rumble, collision rows, prop shape decoder fix. // 0.10.1 (2026-12-10): body collision auto, LB card latch, board back on the rack archetype, first stable release. // 0.10.0 (2026-12-09 overnight): vehicle-only ragdoll, hold-LB quick menu + boosts, anim-review bone-count fix + placement modes, rail editor (object rails), ramps, edges pass 2 (off), gameplay-cam sync (PORT.md sections 37-43). // 0.9.1 (2026-12-09): board-in-hand lifecycle start / put-away, bail remount fix, transition costs (PORT.md section 35). // 0.9.0 (2026-12-09): hit reactions (reactions.cpp) + bail handoff to Leonida ragdoll (PORT.md section 32). // 0.8.8 (2026-12-09): garment re-anchoring per limb, cloth diag, prop hide (PORT.md section 29). // 2026-12-09: phone blocked while skating + 2 s after (d-pad up). // 0.8.7 (2026-12-09): lip rails not carved under (bowl lip bumps; PORT.md 28b). // 0.8.6 (2026-12-08): hide park rails (rails editor; PORT.md section 28). // 0.8.5 (2026-12-08): bake cleanup, collision view rework + layer toggles (PORT.md section 27).  // 0.8.4 (2026-12-08): bake\prebake\ cells from the decoded .zbn collision (PORT.md section 26). // 0.8.2 (2026-12-08): rail clearance, radio bake rows, custom rails (PORT.md section 24)
+constexpr const char* kVersion = "0.15.1-chain30";  // 0.15.1 (2026-12-19): board deck collision on by default while skating (deck_coll_skating=1; toggle stays in the ini and controls). // 0.15.0 (2026-12-19): instant replay, free-flight park editing, ride tuning (PR #3, geneticd), keybind conflict fixes, Skate 3 park pieces generated at setup from your own Skate 3 copy (8 pieces). // 0.14.0 (2026-12-14): X jump boost without a grab, 30 s air-time backstop (no 5 s reset), boosts in the air and on rails (60 m/s cap), Speed / Jump boost rows in Settings, fall guard ignores falls with ground below, bridge sites (drawbridges always world collision, remembered pose), long bridge leaves keep the rider; needs bridges.tsv from the setup's world data. // 0.13.1 (2026-12-14): skate menu drawn only while LB is held and remembers its page, bowl coping edge fix, audio survives a pause. // 0.13.0 (2026-12-11): hybrid collision default (live map + world-cache tiles), props cover, forgiving falls, jump boost 25, new LB key list, bridge fixes. // 0.12.1 (2026-12-11): board deck collision off by default while skating. // 0.12.0 (2026-12-11): wipeout modes (normal / forgiving / off), floor pushes at once + 3 s throttle, phone blocked on LB, movers, VISE 0.4.0 hot-reload paths. // 0.11.0 (2026-12-10): gun mode, NPC body-part contact + rumble, collision rows, prop shape decoder fix. // 0.10.1 (2026-12-10): body collision auto, LB card latch, board back on the rack archetype, first stable release. // 0.10.0 (2026-12-09 overnight): vehicle-only ragdoll, hold-LB quick menu + boosts, anim-review bone-count fix + placement modes, rail editor (object rails), ramps, edges pass 2 (off), gameplay-cam sync (PORT.md sections 37-43). // 0.9.1 (2026-12-09): board-in-hand lifecycle start / put-away, bail remount fix, transition costs (PORT.md section 35). // 0.9.0 (2026-12-09): hit reactions (reactions.cpp) + bail handoff to Leonida ragdoll (PORT.md section 32). // 0.8.8 (2026-12-09): garment re-anchoring per limb, cloth diag, prop hide (PORT.md section 29). // 2026-12-09: phone blocked while skating + 2 s after (d-pad up). // 0.8.7 (2026-12-09): lip rails not carved under (bowl lip bumps; PORT.md 28b). // 0.8.6 (2026-12-08): hide park rails (rails editor; PORT.md section 28). // 0.8.5 (2026-12-08): bake cleanup, collision view rework + layer toggles (PORT.md section 27).  // 0.8.4 (2026-12-08): bake\prebake\ cells from the decoded .zbn collision (PORT.md section 26). // 0.8.2 (2026-12-08): rail clearance, radio bake rows, custom rails (PORT.md section 24)
 constexpr float kPi = 3.14159265358979f;
 constexpr float kDegToRad = kPi / 180.0f;
 constexpr float kRadToDeg = 180.0f / kPi;
@@ -7071,6 +7072,7 @@ void tick_body() {
             static bool was = false;
             static int logged = 0;
             if (wheel_open && !was && logged < 3) ++logged, controls::log_pressed("LB while skating (wheel let through)");
+            if (wheel_open && !was) gates::note("LB pressed on the board");
             was = wheel_open;
         }
         if (pin.board_out && !rideclip::handed_off && !photo_guard::live.active) controls::suppress_wheel();
@@ -7102,6 +7104,19 @@ void tick_body() {
        // pad back once every button is up again.
         static ULONGLONG up_at = 0;
         static bool out = false, wait_up = false;
+        {  // a tap of D-pad up: what stands against the phone, and whether it came
+            static bool was_up = false;
+            static ULONGLONG look_at = 0;
+            const bool up = dpadFree && (raw_pad.buttons & kXDpadUp);
+            if (up && !was_up) {
+                static int logged = 0;
+                if (logged < 6) ++logged, controls::log_pressed("D-pad up on the board");
+                gates::note("D-pad up on the board");
+                look_at = now + 1200;
+            }
+            was_up = up;
+            if (look_at && now >= look_at) look_at = 0, gates::note("1.2 s after D-pad up");
+        }
         if (dpadFree && (raw_pad.buttons & kXDpadUp)) up_at = now;
         const bool was = out;
         out = p.skate == SkateState::active && controls::dpad_game() && !gun::aiming && (was || (up_at && now - up_at < 3000)) &&
@@ -7140,14 +7155,33 @@ void tick_body() {
         const hold_menu::Out ho = menu.tick(hi);
         controls::set_hold_passthrough(ho.on, ho.lb && !ho.wheel, ho.list);
         gta_list = ho.list;
-        {  // The list's Camera button (X) switches Skate's two cameras. First person (Y), cinematic (B) and markers are Leonida's.
-            static bool was_x = false;
-            const bool x = raw_pad.buttons & kXX;
-            if (ho.list && x && !was_x) {
-                camera::g_type.store(camera::g_type.load() ? 0 : 1);
-                LOGI("hold menu: Camera -> Skate's %s camera", camera::g_type.load() ? "high" : "low");
+        {  // The list's camera rows: the game leaves them out while Skate's camera is on screen, so they are ours (camera_rows.cpp).
+           // Camera switches Skate's two cameras, First person Leonida's own view mode, unless something else already did.
+            static uint16_t was = 0;
+            static ULONGLONG fp_at = 0;
+            static bool fp_was = false;
+            camera_rows::View rows;
+            rows.on = ho.list && camera_rows::enabled();
+            if (rows.on) {
+                rows.ps = rideprefs::icons == 1 || (!rideprefs::icons && p.pad.sony);
+                vise::NativeCall mark;
+                rows.destination = nat(0x3954A11BDFD4E440ull, mark, "IS_WAYPOINT_ACTIVE") && mark.return_bool(0);
+                rows.camera = camera::g_type.load() ? 1 : 0;
+                const uint16_t key = camera_rows::camera_button(rows.destination) == camera_rows::Button::circle ? kXB : kXX;
+                const uint16_t hit = raw_pad.buttons & ~was;
+                if (hit & key) {
+                    rows.camera ^= 1;
+                    camera::g_type.store(rows.camera);
+                    LOGI("hold menu: Camera -> Skate's %s camera", rows.camera ? "high" : "low");
+                }
+                if (hit & kXY) fp_at = now + 150, fp_was = camera::first_person();
             }
-            was_x = x;
+            camera_rows::publish(rows);
+            if (fp_at && now >= fp_at) {
+                fp_at = 0;
+                if (p.skate == SkateState::active && camera::first_person() == fp_was) camera::toggle_first_person();
+            }
+            was = raw_pad.buttons;
             static int seen = 0;
             static uint16_t was_b = 0;
             const uint16_t face = raw_pad.buttons & (kXX | kXY | kXB);
@@ -7159,6 +7193,7 @@ void tick_body() {
             lb = ho.lb;
             if (p.last_wall_dt > 0) least = std::min(least, p.last_frame_dt / p.last_wall_dt);
             if (!told && now - since > 600 && logged < 12) {
+                gates::note(lb ? "LB held for 0.8 s" : "D-pad held for 0.8 s");
                 told = true, ++logged;
                 controls::log_pressed(lb ? "hold menu, LB" : "hold menu, D-pad");
                 controls::log_time_scale();
@@ -7495,7 +7530,7 @@ void tick_body() {
     {  // stage B body pose (pose.cpp): natives here, the rest in pose.cpp / the hook
         if (r & kRPoseHookTest) pose::request_test();
         const vise::NativeHandle pp = player_ped();
-        gates::tick(p.skate == SkateState::active && p.hold.held && !bail::active() && same(p.hold.ped, pp), pp);
+        gates::tick(p.skate == SkateState::active && p.hold.held && !bail::active() && same(p.hold.ped, pp), p.skate != SkateState::off, pp);
         pose::TickIn pin;
         pin.ped_lo = pp.lo;
         pin.ped_hi = pp.hi;
@@ -7667,7 +7702,7 @@ void tick_body() {
             static ULONGLONG next = 0;
             static int was = -1;
             static bool ok = true;
-            if (ok && (riding || loose) && now >= next) {
+            if (ok && now >= next) {  // on foot too: the log then shows when they went in
                 next = now + 700;
                 int worn = 0;
                 int bit = 1;
@@ -7985,6 +8020,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info) {
         cardio::init(host, p->ini_path);
         waypoint::init(host, p->ini_path);
         gates::init(host, p->ini_path);
+        camera_rows::init(ini_str(p->ini_path, "camera_rows", "1") != "0");
         controls::init(host, p->ini_path);  // logs the final suppressed set
         camera::init(host, p->ini_path);
         walls::init(host, p->ini_path);    // 0.4.0, logs its config

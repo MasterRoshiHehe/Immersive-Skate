@@ -14,6 +14,7 @@
 // before the first body is sent; world_dynamic sends model 0 (box) for a model whose file was not in place.
 
 #include "entity_bounds.hpp"
+#include "car_shape_core.hpp"
 #include "mover_core.hpp"  // 2026-12-10 (user): mover / fixed tiers by model name
 
 #include <algorithm>
@@ -168,6 +169,33 @@ void read_index() {
     }
 }
 
+bool read_file(const std::wstring& p, std::vector<char>& out);
+
+// Many cars carry one more box around the whole car, bonnet and all, that the game's own contacts pass over: she stopped
+// in the air in front of them. Taken out here (car_shape_core.hpp); the templates in the source folder stay as they are.
+// 0 as it was, 1 changed, -1 failed.
+int fitted(const std::wstring& src, const std::wstring& dst, bool& same) {
+    std::vector<char> in, out, have;
+    if (!read_file(src, in)) return -1;
+    const bool changed = carshape::without_envelope(in, out);
+    const std::vector<char>& want = changed ? out : in;
+    same = read_file(dst, have) && have == want;
+    if (same) return changed;
+    const std::wstring part = dst + L".part";
+    {
+        std::ofstream f(part, std::ios::binary | std::ios::trunc);
+        f.write(want.data(), static_cast<std::streamsize>(want.size()));
+        if (!f) return -1;
+    }
+    if (!MoveFileExW(part.c_str(), dst.c_str(), MOVEFILE_REPLACE_EXISTING)) {
+        const DWORD e = GetLastError();
+        DeleteFileW(part.c_str());
+        SetLastError(e);
+        return -1;
+    }
+    return changed;
+}
+
 // Copies <key64>.svwc -> <rt_dir>\<low32>.svwc when missing or different (size / older). File I/O only.
 void copy_templates() {
     State& s = S();
@@ -175,7 +203,8 @@ void copy_templates() {
     CreateDirectoryW(s.rt_dir.c_str(), nullptr);
     std::unordered_map<uint32_t, int> lows;
     for (const auto& kv : s.index) ++lows[static_cast<uint32_t>(kv.first)];
-    uint32_t same = 0;
+    uint32_t same = 0, cars = 0, cars_changed = 0;
+    const ULONGLONG t0 = GetTickCount64();
     for (auto& kv : s.index) {
         const uint32_t low = static_cast<uint32_t>(kv.first);
         if (lows[low] > 1) {
@@ -191,6 +220,20 @@ void copy_templates() {
         WIN32_FILE_ATTRIBUTE_DATA a{}, b{};
         if (!file_info(src, a)) {
             ++s.copy_failed;
+            continue;
+        }
+        if (kv.second.cls == kVehicle && s.cfg.fit_cars) {  // read each start: a few hundred small files
+            bool is = false;
+            const int r = fitted(src, dst, is);
+            if (r < 0) {
+                ++s.copy_failed;
+                BLOGW("car %s: %s not written (error %lu)", kv.second.name.c_str(), narrow(dst).c_str(), GetLastError());
+                kv.second.copied = file_info(dst, b);  // the one of an earlier start
+                continue;
+            }
+            ++cars, cars_changed += r;
+            kv.second.copied = true;
+            ++(is ? same : s.copied);
             continue;
         }
         if (file_info(dst, b) && a.nFileSizeLow == b.nFileSizeLow && a.nFileSizeHigh == b.nFileSizeHigh &&
@@ -209,6 +252,8 @@ void copy_templates() {
     }
     BLOGI("runtime templates %s: %u copied, %u already current, %u failed, %u low-32 collisions skipped",
           narrow(s.rt_dir).c_str(), s.copied, same, s.copy_failed, s.collisions);
+    BLOGI("cars: the box around the whole car taken out of %u of %u (ini bnd_car_fit=%d), all templates in %llu ms", cars_changed, cars,
+          s.cfg.fit_cars ? 1 : 0, GetTickCount64() - t0);
 }
 
 bool read_file(const std::wstring& p, std::vector<char>& out) {
@@ -280,13 +325,27 @@ bool load(uint64_t key, const Entry& e) {
     for (int k = 0; k < 3; ++k) m.lo[k] = e.lo[k], m.hi[k] = e.hi[k];
     std::vector<char> b;
     if (!read_file(s.dir + L"\\" + key_name(key, L"svwc"), b)) return false;
+    bool refit = false;
+    if (e.cls == kVehicle && s.cfg.fit_cars) {
+        std::vector<char> f;
+        if (carshape::without_envelope(b, f)) b = std::move(f), refit = true;
+    }
     const bool raw = parse_svwc(b, m.tris);
     if (raw) m.material = static_cast<uint8_t>(b[20 + static_cast<size_t>(*reinterpret_cast<const uint32_t*>(&b[12])) * 16 + 36]);
     m.n_tris = raw ? static_cast<uint32_t>(m.tris.size() / 9) : e.tris;
     if (raw) build_edges(m);
     std::ifstream rf(s.dir + L"\\" + key_name(key, L"rails"));
     std::string line;
-    while (std::getline(rf, line)) {
+    if (refit && raw) {  // the old lips are that box's
+        std::vector<carshape::Tri> t(m.tris.size() / 9);
+        std::memcpy(t.data(), m.tris.data(), m.tris.size() * sizeof(float));
+        for (const auto& l : carshape::lips(t)) {
+            Rail r{};
+            for (int k = 0; k < 3; ++k) r.a[k] = l.a[k], r.b[k] = l.b[k];
+            m.rails.push_back(r);
+        }
+    }
+    while (!(refit && raw) && std::getline(rf, line)) {
         if (line.empty() || line[0] == '#') continue;
         Rail r{};
         if (sscanf_s(line.c_str(), "%f %f %f %f %f %f", &r.a[0], &r.a[1], &r.a[2], &r.b[0], &r.b[1], &r.b[2]) == 6)
@@ -366,6 +425,7 @@ void init(const vise_host_api_v1* host, const std::wstring& ini) {
                   c.props_all_skip_names.size());
     }
     c.wanted = ini_num(ini, "bnd_wanted", 1) != 0;
+    c.fit_cars = ini_num(ini, "bnd_car_fit", 1) != 0;
     c.rails = ini_num(ini, "bnd_rails", 1) != 0;
     c.rails_ms = std::clamp(static_cast<int>(ini_num(ini, "bnd_rails_ms", 500)), 100, 10000);
     c.still_ms = std::clamp(static_cast<int>(ini_num(ini, "bnd_rails_still_ms", 1000)), 0, 30000);

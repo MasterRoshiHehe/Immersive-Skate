@@ -12,6 +12,7 @@
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
+#include <iterator>
 
 namespace gates {
 namespace {
@@ -45,6 +46,14 @@ constexpr uint8_t kMayUseFirst[] = {0x41, 0x57, 0x41, 0x56, 0x56, 0x57, 0x55, 0x
 constexpr uint64_t kCanPhone = 0x6F1311684178A291ull;  // (h, i32 state, b) -> b
 constexpr int32_t kPhoneState = 9;
 
+// Is Leonida's own camera on screen: no arguments. The wheel's state refuses to start, and ends, on a no.
+constexpr uint64_t kCamRva = 0x03CD4260;
+constexpr uint8_t kCamFirst[] = {0x56, 0x57, 0x48, 0x83, 0xEC, 0x28, 0x83, 0x79, 0x10, 0x00};
+// _IS_PED_ACTIVE(ped, i32 flags): the wheel's state asks it with 1026.
+constexpr uint64_t kActiveRva = 0x04BCFBB0;
+constexpr uint8_t kActiveFirst[] = {0x56, 0x57, 0x48, 0x83, 0xEC, 0x38, 0x83, 0x79, 0x10, 0x00};
+constexpr int32_t kActiveFlags = 1026;
+
 const vise_host_api_v1* g_host = nullptr;
 bool g_on = false;
 void* g_native[kAsks] = {};
@@ -52,7 +61,8 @@ void* g_may_use = nullptr;
 
 std::atomic<uint64_t> g_until{0};  // riding until this time: a tick that stops coming ends it
 std::atomic<uint64_t> g_lo{0}, g_hi{0};
-std::atomic<uint32_t> g_said[kAsks] = {}, g_refused{0};
+std::atomic<uint32_t> g_said[kAsks] = {}, g_refused{0}, g_cam_said{0}, g_active_said{0};
+Native g_cam = nullptr, g_active = nullptr;
 std::atomic<void*> g_ped{nullptr};       // the game's object of the player, seen during our own question
 std::atomic<uint32_t> g_asking{0};       // the thread that asks it
 std::atomic<int> g_raw{-1};
@@ -70,9 +80,28 @@ void logf(vise_log_level_t level, const char* f, ...) {
 
 bool riding_now() { return GetTickCount64() < g_until.load(std::memory_order_relaxed); }
 
+bool ours() { return g_asking.load(std::memory_order_relaxed) == GetCurrentThreadId(); }
+
+void cam_asked(Call* c) {
+    const bool look = c && c->out && c->count >= 0 && riding_now() && !ours();
+    g_cam(c);
+    if (!look || (c->out[0] & 0xFF)) return;
+    g_cam_said.fetch_add(1, std::memory_order_relaxed);
+    c->out[0] = 1;
+}
+
+void active_asked(Call* c) {
+    const bool look = c && c->args && c->out && c->count >= 0 && riding_now() && !ours() && static_cast<int32_t>(c->args[2]) == kActiveFlags &&
+                      c->args[0] == g_lo.load(std::memory_order_relaxed) && c->args[1] == g_hi.load(std::memory_order_relaxed);
+    g_active(c);
+    if (!look || (c->out[0] & 0xFF)) return;
+    g_active_said.fetch_add(1, std::memory_order_relaxed);
+    c->out[0] = 1;
+}
+
 template <int I>
 void asked(Call* c) {
-    const bool look = c && c->args && c->out && c->count >= 0 && riding_now();
+    const bool look = c && c->args && c->out && c->count >= 0 && riding_now() && !ours();
     const uint64_t lo = look ? c->args[0] : 0, hi = look ? c->args[1] : 0;  // before: the answer may go in the same place
     reinterpret_cast<Native>(g_native[I])(c);
     if (!look || lo != g_lo.load(std::memory_order_relaxed) || hi != g_hi.load(std::memory_order_relaxed)) return;
@@ -84,7 +113,7 @@ constexpr Native kDetour[kAsks] = {&asked<0>, &asked<1>, &asked<2>, &asked<3>};
 
 uint32_t may_use(void* ped, int32_t state, uint32_t flag) {
     const uint32_t yes = reinterpret_cast<MayUse>(g_may_use)(ped, state, flag);
-    if (g_asking.load(std::memory_order_relaxed) == GetCurrentThreadId()) {
+    if (ours()) {
         g_ped.store(ped, std::memory_order_relaxed);
         g_raw.store(yes & 0xFF ? 1 : 0, std::memory_order_relaxed);
         return yes;
@@ -108,7 +137,78 @@ bool hook(const char* name, uint64_t rva, void* detour, void** original, const u
     return st == VISE_OK;
 }
 
+// The questions the wheel's and the phone's own code ask (the wheel: 973ba46b f_3bb6a2 with 947d f_18ca62; the phone:
+// 973ba46b f_7ee9ea, f_792ff5, f_441ac2). `want` = the answer that lets them open.
+enum class Form { none, ped, ped_i32, ped_state, hash };
+struct Condition {
+    const char* name;
+    uint64_t hash;
+    Form form;
+    int32_t arg;
+    bool want;
+};
+constexpr Condition kConditions[] = {
+    {"GTA camera", 0xB7CB1BED799F158Eull, Form::none, 0, true},
+    {"active", 0x2E7315027B8AAD03ull, Form::ped_i32, kActiveFlags, true},
+    {"dead", 0x7736AFC7CCE82124ull, Form::ped_i32, 1, false},
+    {"ragdoll", 0xA7E3A4AAB81B1688ull, Form::ped, 0, false},
+    {"falling", 0x0E3B205C046D5EFDull, Form::ped, 0, false},
+    {"melee", 0xE152AEA6B1DF64D3ull, Form::ped, 0, false},
+    {"cinematic", 0xCE552407408387F8ull, Form::none, 0, false},
+    {"may enter phone", kCanPhone, Form::ped_state, -1, true},
+    {"may use phone", 0xC8FCA87ACD4A3FA2ull, Form::ped, 0, true},
+    {"phone out", 0x7D0DA88AD501AD08ull, Form::ped, 0, false},
+    {"phone key on", 0xDFE5F354C7FB0E05ull, Form::hash, 0x05FA5BA2, true},
+    {"running", 0xE890D75D3AD79003ull, Form::ped, 0, false},
+    {"sprinting", 0xD3F03E97A81BA832ull, Form::ped, 0, false},
+    {"aiming", 0x4A3021953243129Dull, Form::ped, 0, false},
+    {"carrying", 0xC422CF44DBFC497Full, Form::ped, 0, false},
+    {"swimming", 0xED6A4B3D621CD89Cull, Form::ped, 0, false},
+};
+constexpr int kConditionCount = static_cast<int>(std::size(kConditions));
+vise::NativeHandle g_player{};
+
+// One bit a condition: `yes` = what the game itself says, `failed` = the call did not go through.
+void ask_all(uint32_t& yes, uint32_t& failed) {
+    yes = failed = 0;
+    const Raw raw;
+    for (int i = 0; i < kConditionCount; ++i) {
+        const Condition& q = kConditions[i];
+        vise::NativeCall c;
+        if (q.form == Form::ped || q.form == Form::ped_i32 || q.form == Form::ped_state) c.push_handle(g_player);
+        if (q.form == Form::ped_i32 || q.form == Form::ped_state) c.push_i32(q.arg);
+        if (q.form == Form::ped_state) c.push_bool(false);
+        if (q.form == Form::hash) c.push_u32(static_cast<uint32_t>(q.arg));
+        if (vise::Host(g_host).invoke_native(q.hash, c) != VISE_OK) failed |= 1u << i;
+        else if (c.return_bool(0)) yes |= 1u << i;
+    }
+}
+void say_all(const char* what, uint32_t yes, uint32_t failed) {
+    char against[400] = "", all[400] = "";
+    int a = 0, b = 0;
+    for (int i = 0; i < kConditionCount; ++i) {
+        const Condition& q = kConditions[i];
+        const bool on = yes >> i & 1, bad = failed >> i & 1;
+        if (b < 360) b += std::snprintf(all + b, sizeof(all) - b, "%s %s=%s", b ? "," : "", q.name, bad ? "?" : on ? "1" : "0");
+        if (!bad && on != q.want && a < 360) a += std::snprintf(against + a, sizeof(against) - a, "%s %s", a ? "," : "", q.name);
+    }
+    logf(VISE_LOG_INFO, "%s:%s", what, all);
+    logf(VISE_LOG_INFO, "%s: against the wheel or the phone:%s", what, a ? against : " nothing");
+}
+
 }  // namespace
+
+Raw::Raw() { g_asking.store(GetCurrentThreadId(), std::memory_order_relaxed); }
+Raw::~Raw() { g_asking.store(0, std::memory_order_relaxed); }
+
+void note(const char* what) {
+    static int left = 40;
+    if (!g_on || !g_player.valid() || left <= 0) return;
+    --left;
+    uint32_t yes = 0, failed = 0;
+    ask_all(yes, failed);
+    say_all(what, yes, failed);
+}
 
 void init(const vise_host_api_v1* host, const std::wstring& ini_path) {
     g_host = host;
@@ -118,15 +218,32 @@ void init(const vise_host_api_v1* host, const std::wstring& ini_path) {
     for (int i = 0; i < kAsks; ++i)
         n += hook(kAsk[i].name, kAsk[i].rva, reinterpret_cast<void*>(kDetour[i]), &g_native[i], kAsk[i].first, sizeof(kAsk[i].first));
     const bool phone = hook("the phone's check", kMayUseRva, reinterpret_cast<void*>(&may_use), &g_may_use, kMayUseFirst, sizeof(kMayUseFirst));
-    g_on = n || phone;
-    logf(VISE_LOG_INFO, "%d of %d questions and the phone's check (%s) answered for her while she rides (ini board_checks)", n, kAsks, phone ? "yes" : "no");
+    const bool cam = hook("the camera's check", kCamRva, reinterpret_cast<void*>(&cam_asked), reinterpret_cast<void**>(&g_cam), kCamFirst, sizeof(kCamFirst));
+    const bool active = hook("_IS_PED_ACTIVE", kActiveRva, reinterpret_cast<void*>(&active_asked), reinterpret_cast<void**>(&g_active), kActiveFirst, sizeof(kActiveFirst));
+    g_on = n || phone || cam || active;
+    logf(VISE_LOG_INFO, "%d of %d questions, the phone's check (%s), the camera's (%s) and the active one (%s) answered for her while she rides (ini board_checks)",
+         n, kAsks, phone ? "yes" : "no", cam ? "yes" : "no", active ? "yes" : "no");
 }
 
-void tick(bool riding, const vise::NativeHandle& ped) {
+void tick(bool riding, bool board, const vise::NativeHandle& ped) {
     if (!g_on) return;
+    g_player = ped;
+    {  // twice a second; one line when an answer changes, on foot only for the first few (what they are when it does work)
+        static ULONGLONG next = 0;
+        static uint32_t last[2] = {~0u, ~0u};
+        static int left[2] = {8, 60};
+        const ULONGLONG at = GetTickCount64();
+        if (at >= next && left[board] > 0 && ped.valid()) {
+            next = at + 500;
+            uint32_t yes = 0, failed = 0;
+            ask_all(yes, failed);
+            if (yes != last[board]) --left[board], say_all(riding ? "riding" : board ? "board out" : "on foot", yes, failed);
+            last[board] = yes;
+        }
+    }
     static bool was = false;
     static ULONGLONG next_ask = 0, next_log = 0;
-    static uint32_t shown[kAsks + 1] = {};
+    static uint32_t shown[kAsks + 3] = {};
     static int raw = -1;
     const ULONGLONG now = GetTickCount64();
     if (!riding) {
@@ -145,9 +262,11 @@ void tick(bool riding, const vise::NativeHandle& ped) {
         c.push_handle(ped);
         c.push_i32(kPhoneState);
         c.push_bool(true);
-        g_asking.store(GetCurrentThreadId(), std::memory_order_relaxed);
-        const vise_status_t st = vise::Host(g_host).invoke_native(kCanPhone, c);
-        g_asking.store(0, std::memory_order_relaxed);
+        vise_status_t st;
+        {
+            const Raw own;
+            st = vise::Host(g_host).invoke_native(kCanPhone, c);
+        }
         if (st == VISE_OK && g_raw.load() != raw) {
             raw = g_raw.load();
             logf(VISE_LOG_INFO, "the phone on the board: the game itself says %s", raw ? "yes" : "no");
@@ -156,14 +275,14 @@ void tick(bool riding, const vise::NativeHandle& ped) {
     g_until.store(now + 400, std::memory_order_relaxed);
     if (now < next_log) return;
     next_log = now + 5000;
-    char b[300] = "";
+    char b[400] = "";
     int n = 0;
     bool more = false;
-    for (int i = 0; i <= kAsks; ++i) {
-        const uint32_t v = i < kAsks ? g_said[i].load() : g_refused.load();
+    for (int i = 0; i < kAsks + 3; ++i) {
+        const uint32_t v = i < kAsks ? g_said[i].load() : (i == kAsks ? g_refused : i == kAsks + 1 ? g_cam_said : g_active_said).load();
         more |= v && !shown[i];
         shown[i] = v;
-        if (v && n < 250) n += std::snprintf(b + n, sizeof(b) - n, " %s %u", i < kAsks ? kAsk[i].name : "phone refused", v);
+        if (v && n < 340) n += std::snprintf(b + n, sizeof(b) - n, " %s %u", i < kAsks ? kAsk[i].name : i == kAsks ? "phone refused" : i == kAsks + 1 ? "GTA camera not on screen" : "not active", v);
     }
     if (more) logf(VISE_LOG_INFO, "answered for her so far:%s", b);
 }

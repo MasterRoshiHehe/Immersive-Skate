@@ -4,6 +4,7 @@
 #include "editor_mouse.hpp"
 #include "trick_hud.hpp"
 #include "log_panel.hpp"  // 2026-12-08: log panel (PORT.md section 25)
+#include "camera_rows.hpp"
 #include "bake_panel.hpp"  // 2026-12-08: bake progress panel (PORT.md section 23)
 #include "collision_view.hpp"  // 0.8.5: the view's selection + projection run here (PORT.md section 27)
 #include "skate_data.hpp"  // 2026-12-09 runtime-data: card thumbnails from skate_previews.bin (gen_skate_previews.py)
@@ -1531,6 +1532,10 @@ void run() {
     BYTE t_alpha = 0;
     // 2026-12-08 bake progress panel (bake_panel.cpp paints; created only while a bake runs / its result shows)
     bake_panel::Painter bpaint;
+    HWND rwnd = nullptr;
+    camera_rows::Painter rpaint;
+    POINT r_pos{};
+    BYTE r_alpha = 0;
     HWND bwnd = nullptr;
     POINT b_pos{-1, -1};
     SIZE b_size{};
@@ -1612,7 +1617,8 @@ void run() {
         const bool want_tricks = allowed && trick_hud::enabled();
         const bool want_bake = bake_panel::enabled();  // independent of the legend A/B toggle
         const bool want_logp = log_panel::enabled();
-        if ((want_legend || want_view || want_tricks || want_bake || want_logp) && (!game || !IsWindow(game))) {
+        const bool want_rows = camera_rows::enabled();
+        if ((want_legend || want_view || want_tricks || want_bake || want_logp || want_rows) && (!game || !IsWindow(game))) {
             game = nullptr;
             if (now >= next_find) {
                 game = find_game_window(hwnd ? hwnd : vwnd);
@@ -1961,6 +1967,31 @@ void run() {
                 }
             }
         }
+        // ---- the camera rows of Leonida's D-pad down list (camera_rows.cpp) ----
+        {
+            RECT client{};
+            const char* why = want_rows ? game_why(client) : "off";
+            camera_rows::PaintOut ro;
+            if (why || !rpaint.frame(client.right - client.left, client.bottom - client.top, ro)) {
+                if (rwnd) DestroyWindow(rwnd);
+                rwnd = nullptr;
+            } else {
+                const bool fresh = !rwnd;
+                if (fresh) rwnd = make_window(self_mod, L"vise-skate camera rows");
+                POINT pos{client.left + ro.pos.x, client.top + ro.pos.y};
+                if (rwnd && (fresh || ro.repainted || ro.alpha != r_alpha || pos.x != r_pos.x || pos.y != r_pos.y)) {
+                    POINT src{0, 0};
+                    BLENDFUNCTION bf{AC_SRC_OVER, 0, ro.alpha, AC_SRC_ALPHA};
+                    if (UpdateLayeredWindow(rwnd, gdi.screen, &pos, &ro.size, ro.dc, &src, 0, &bf, ULW_ALPHA) && fresh) {
+                        ShowWindow(rwnd, SW_SHOWNOACTIVATE);
+                        SetWindowPos(rwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+                        queue_log("camera rows: %ld x %ld px at (%ld, %ld) in a %ld x %ld client", ro.size.cx, ro.size.cy, ro.pos.x, ro.pos.y,
+                                  client.right - client.left, client.bottom - client.top);
+                    }
+                    r_pos = pos, r_alpha = ro.alpha;
+                }
+            }
+        }
         // ---- log panel (log_panel.cpp): tails vise.log; drawing only ----
         {
             RECT client{};
@@ -2000,7 +2031,7 @@ void run() {
             }
         }
         // 2026-12-09 cardstyle: + a visible frame still in its show delay, so the fade starts on time
-        wait_ms = (hwnd || vwnd || twnd || bwnd || lwnd || (want_legend && now - pub <= kStaleMs)) ? 15 : 50;
+        wait_ms = (hwnd || vwnd || twnd || bwnd || lwnd || rwnd || (want_legend && now - pub <= kStaleMs)) ? 15 : 50;
         LARGE_INTEGER t1;
         QueryPerformanceCounter(&t1);
         s.thr_qpc.fetch_add(static_cast<uint64_t>(t1.QuadPart - t0.QuadPart));
@@ -2012,6 +2043,8 @@ void run() {
     tpaint.release();
     if (bwnd) DestroyWindow(bwnd);
     bpaint.release();
+    if (rwnd) DestroyWindow(rwnd);
+    rpaint.release();
     if (lwnd) DestroyWindow(lwnd);
     lpaint.release();
     if (vwnd) DestroyWindow(vwnd);

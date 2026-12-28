@@ -98,7 +98,7 @@ Riding uses Skate 3's own controls; vise-skate passes your pad straight to Skate
 | **Y** | Step off / back on the board |
 | **D-pad** (without LB) | Leonida's own D-pad, as on foot: phone, player menu, talk / context, HUD and minimap. With her phone out she rolls on and the pad is the phone's |
 | Hold a **D-pad** direction | Leonida's own hold menus (scanner, partner, quick navigation, player menu). While one is up Leonida has the buttons and the right stick, the left stick still steers, and Skate slows down with the game (ini `hold_menus`) |
-| Hold **D-pad down** | Leonida's camera list: **X** (Camera) switches Skate's two cameras, **Y** first person; cinematic and markers are Leonida's own |
+| Hold **D-pad down** | Leonida's list, with two rows of Skate's: **CAMERA 1/2** (**X** / Square, or **B** / Circle while a destination is set, because Leonida uses X to remove it) and **FIRST PERSON** (**Y** / Triangle). Markers is Leonida's own |
 | Hold **LB** | Leonida's wheel (inventory); Skate slows down with the game. Its MODS tab has **Place marker** and **Return to marker** (needs Mod Wheel 0.2.2). Once the wheel is up the D-pad is the wheel's |
 | Hold **L3 + R3 + LT + RT** | Bail on purpose |
 | **A** or **X** after a fall | Get back up |

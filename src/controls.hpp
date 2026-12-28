@@ -30,6 +30,7 @@ void cancel_phone();
 // 2026-12-09 cardstyle2: the wheel actions only (names with WHEEL / QUICK_SELECT / RADIAL_MENU, next / prev weapon),
 // every tick while the board is out, so LB never opens the game's wheels then (also during a bail handoff).
 void suppress_wheel();
+void feed(uint32_t action, float value);  // what the game reads for this action next frame
 void disable(const uint32_t* actions, size_t n);  // these actions, this tick
 
 std::size_t count();

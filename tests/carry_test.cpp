@@ -20,15 +20,14 @@ int main() {
         return out;
     };
     using V = std::vector<Do>;
-    Keys none, y, ycar, lt, rt, half, busy;
-    y.y = true, ycar.y = ycar.car = true, lt.lt = 255, rt.rt = 255, half.rt = 150, busy.y = busy.busy = true;
-    CK(play(Where::hand, {{none, 50}, {y, 1000}, {none, 50}}) == V{Do::ride});            // no car: at once, once
-    CK(play(Where::hand, {{none, 50}, {ycar, 200}, {none, 500}}) == V{Do::ride});         // car: tap
-    CK(play(Where::hand, {{none, 50}, {ycar, 2000}, {none, 500}}) == V{Do::car});         // car: hold
-    CK(play(Where::loose, {{none, 50}, {ycar, 2000}}) == V{Do::car});
+    Keys none, y, lt, rt, half, busy;
+    y.y = true, lt.lt = 255, rt.rt = 255, half.rt = 150, busy.y = busy.busy = true;
+    CK(play(Where::hand, {{none, 50}, {y, 200}, {none, 500}}) == V{Do::ride});   // tap
+    CK(play(Where::hand, {{none, 50}, {y, 2000}, {none, 500}}) == V{Do::other});  // hold, once
+    CK(play(Where::loose, {{none, 50}, {y, 2000}}) == V{Do::other});
     CK(play(Where::hand, {{y, 1000}, {none, 50}}).empty());                               // down since before
     CK(play(Where::hand, {{none, 50}, {busy, 200}, {y, 500}, {none, 50}}).empty());       // began in a menu
-    CK(play(Where::hand, {{none, 50}, {ycar, 100}, {busy, 100}, {ycar, 900}}).empty());
+    CK(play(Where::hand, {{none, 50}, {y, 100}, {busy, 100}, {y, 900}}).empty());
     CK(play(Where::hand, {{none, 50}, {lt, 300}, {none, 50}, {rt, 300}}) == (V{Do::drop, Do::toss}));
     CK(play(Where::loose, {{none, 50}, {lt, 300}, {none, 50}, {rt, 300}}) == (V{Do::fetch, Do::fetch}));
     CK(play(Where::hand, {{none, 50}, {rt, 300}, {half, 300}, {rt, 300}}) == V{Do::toss});  // a wobble is one press
@@ -36,7 +35,7 @@ int main() {
     for (Where w : {Where::off, Where::ride}) CK(play(w, {{none, 50}, {y, 300}, {none, 50}, {lt, 300}, {rt, 300}}).empty());
     Keys far = y;
     far.board_near = false;
-    CK(play(Where::left, {{none, 50}, {far, 300}}).empty() && play(Where::left, {{none, 50}, {y, 300}}) == V{Do::ride});
+    CK(play(Where::left, {{none, 50}, {far, 300}, {none, 50}}).empty() && play(Where::left, {{none, 50}, {y, 300}, {none, 50}}) == V{Do::ride});
 
     {  // mount: one press once she stands, done when she rides
         Mount m;

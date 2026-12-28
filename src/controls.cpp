@@ -308,6 +308,9 @@ void phone_value(uint32_t action,float value,int group){
     c.push_i32(group);c.push_u32(action);c.push_f32(value);
     vise::Host(S().host).invoke_native(0x045C4FA1175DA798ull,c);
 }
+void feed(uint32_t action, float value) {
+    if (S().host) phone_value(action, value, kPad0);
+}
 void cancel_phone() {
     if (!S().host) return;
     for(int group : {kPad0,2}) phone_value(joaat("INPUT_CELLPHONE_CANCEL"),1.f,group);

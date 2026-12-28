@@ -9,22 +9,21 @@
 namespace carry {
 
 enum class Where { off, hand, loose, left, ride };  // loose: Skate's physics has the board; left: lying where she left it
-enum class Do { nothing, ride, car, drop, toss, fetch };
+enum class Do { nothing, ride, other, drop, toss, fetch };  // other: Triangle is for what she stands at (car, door)
 
 struct Keys {
     bool y = false;           // Triangle
     uint8_t lt = 0, rt = 0;
     bool busy = false;        // a menu, LB, a fall: presses belong to something else
-    bool car = false;         // a car she could get into (only read on a press)
     bool board_near = true;   // Where::left: the board is within reach
 };
 
-// Triangle: on the board at once; next to a car a tap is the board (on release) and holding it is the car. LT / RT: drop
+// Triangle: a tap is the board (on release), holding it is the car, door or whatever else she stands at. LT / RT: drop
 // / throw, or get the board back. A press that began while busy never counts.
 struct Buttons {
     static constexpr uint64_t kHoldMs = 350;
     bool y_was = true, lt_was = true, rt_was = true;  // true: what is down when this begins is not a press
-    uint64_t y_since = 0;                             // a press next to a car that is not decided yet
+    uint64_t y_since = 0;                             // a press that is not decided yet
 
     void reset() { *this = {}; }
     Do tick(const Keys& k, Where w, uint64_t now) {
@@ -37,12 +36,11 @@ struct Buttons {
             return Do::nothing;
         }
         if (y_since) {
-            if (now - y_since >= kHoldMs) return y_since = 0, Do::car;
+            if (now - y_since >= kHoldMs) return y_since = 0, Do::other;
             if (!k.y) return y_since = 0, Do::ride;
             return Do::nothing;
         }
         if (y_press && (w != Where::left || k.board_near)) {
-            if (!k.car) return Do::ride;
             y_since = now ? now : 1;
             return Do::nothing;
         }

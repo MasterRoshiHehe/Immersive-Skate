@@ -135,7 +135,7 @@ Riding uses Skate 3's own controls; vise-skate passes your pad straight to Skate
 | Hold **L3 + R3 + LT + RT** | Bail on purpose |
 | **A** or **X** after a fall | Get back up |
 | Off the board: **LT** / **RT** | Drop the board beside you / throw it ahead; either again brings it back |
-| Off the board, next to a car: **Y** | Tap: on the board. Hold: into the car, the board goes away |
+| Off the board: **Y** | Tap: on the board. Hold: the board goes away and Y is for the car, door or whatever you stand at |
 
 If you fall through the map, vise-skate puts you back at the last safe spot you rode and restarts skating by itself.
 

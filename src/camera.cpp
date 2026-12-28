@@ -56,6 +56,7 @@ constexpr uint64_t CLEAR_TIMECYCLE_MODIFIER = 0x29CB6E04F1C0B50Dull;         // 
 constexpr uint64_t CUT_GAMEPLAY_CAM_TO_RELATIVE_HEADING_AND_PITCH = 0x19A22EB794602C16ull;
 constexpr uint64_t PLAYER_PED_ID = 0x6471F11FF69D8A77ull;       // -> h
 constexpr uint64_t GET_ENTITY_HEADING = 0x91D0AAF83DCF226Aull;  // h -> f32 radians
+constexpr uint64_t GET_GAMEPLAY_CAM_ROT = 0xA7D6A859FDAD2D4Aull;        // i32 order -> v3 radians
 constexpr uint64_t GET_FINAL_RENDERED_CAM_ROT = 0x7A22D9359FD97A42ull;  // i32 order -> v3 radians (x pitch, z yaw)
 }  // namespace nh
 
@@ -81,6 +82,7 @@ struct Cfg {
     float match_ease_s = 0.8f;  // time constant of the ease back behind the skater once moving (camera_match_ease_s)
     bool sync_gameplay = true;  // 2026-12-09 gameplay-cam sync
     int sync_ms = 100;
+    bool sync_every_frame = true;  // Leonida's minimap turns with its gameplay camera: synced every 100 ms it turned in steps
 };
 
 struct Pose {
@@ -104,6 +106,9 @@ struct State {
     Pose last{}, from{};
     float blend_t = 1e9f;
     ULONGLONG next_sync = 0;  // 2026-12-09 gameplay-cam sync
+    float synced_yaw = NAN;  // what the last sync asked for; the next frame shows how close Leonida's camera came
+    float off_max = 0, off_sum = 0;
+    uint32_t off_n = 0;
     bool sync_logged = false;
     LARGE_INTEGER freq{}, prev{};
     ULONGLONG next_check = 0, next_log = 0;
@@ -858,6 +863,7 @@ void init(const vise_host_api_v1* host, const std::wstring& ini) {
     c.match = num(ini, L"camera_match_gta", 1, 0, 1) != 0.0f;
     c.match_ease_s = num(ini, L"camera_match_ease_s", 0.8, 0.05, 10.0);
     c.sync_gameplay = num(ini, L"camera_sync_gameplay", 1, 0, 1) != 0;
+    c.sync_every_frame = num(ini, L"camera_sync_every_frame", 1, 0, 1) != 0;
     c.sync_ms = static_cast<int>(num(ini, L"camera_sync_ms", 100, 0, 2000));
     s.vmode = static_cast<int>(num(ini, L"cam_vignette_fix", 1, 0, kVCount - 1));
     CLOGI("vignette fix: ini cam_vignette_fix = %s (cycle in game: Skate: debug > Camera: next vignette fix)",
@@ -872,6 +878,17 @@ void init(const vise_host_api_v1* host, const std::wstring& ini) {
 }
 
 static void sync_gameplay(const Pose& p, const char* why);  // 2026-12-09 gameplay-cam sync (defined before off)
+// How far Leonida's gameplay camera (and so the minimap) is from where the last sync put it; summed up in off().
+static void measure_sync() {
+    State& s = S();
+    if (!std::isfinite(s.synced_yaw)) return;
+    vise::NativeCall c;
+    c.push_i32(2);
+    if (!nat(nh::GET_GAMEPLAY_CAM_ROT, c, "GET_GAMEPLAY_CAM_ROT")) return;
+    const float d = std::fabs(wrap(c.return_vec3(0).z - s.synced_yaw));
+    if (!std::isfinite(d)) return;
+    s.off_max = std::max(s.off_max, d), s.off_sum += d, ++s.off_n;
+}
 
 void update(const SvOutput& o) {
     State& s = S();
@@ -1028,10 +1045,13 @@ void update(const SvOutput& o) {
     g_view_yaw.store(p.yaw), g_view_pitch.store(p.pitch), g_view_ok.store(true);
     s.have_last = true;
     ++s.frames;
-    if (!yield && s.cfg.sync_gameplay && now >= s.next_sync) {  // 2026-12-09 gameplay-cam sync (not while aiming)
+    if (yield) s.synced_yaw = NAN;  // Leonida's camera is the player's own while aiming
+    if (!yield && s.cfg.sync_gameplay && (s.cfg.sync_every_frame || now >= s.next_sync)) {  // not while aiming
+        measure_sync();
         s.next_sync = now + static_cast<ULONGLONG>(s.cfg.sync_ms);
         sync_gameplay(p, s.sync_logged ? nullptr : "first");
         s.sync_logged = true;
+        s.synced_yaw = p.yaw;
     }
     if (now >= s.next_log) {
         s.next_log = now + 2000;
@@ -1081,6 +1101,10 @@ bool gameplay_rendering(){
 void off(const char* why,bool photo) {
     State& s = S();
     if (!photo && s.on && s.have_last) sync_gameplay(s.last, why);  // before have_last is cleared
+    if (s.off_n)
+        CLOGI("minimap: GTA's camera was %.1f deg from Skate's on average, %.1f at most (%u syncs, %s)",
+              s.off_sum / s.off_n / kDeg, s.off_max / kDeg, s.off_n, s.cfg.sync_every_frame ? "every frame" : "timed");
+    s.synced_yaw = NAN, s.off_max = s.off_sum = 0, s.off_n = 0;
     s.init = false;
     s.have_last = false;
     s.blend_t = 1e9f;

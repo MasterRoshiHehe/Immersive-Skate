@@ -43,7 +43,6 @@ struct LegendIn {
     bool riding = false;         // skate state ACTIVE
     bool on_foot_ok = false;     // not skating and the player is free (only computed when needs_state())
     bool menu_open = false;      // skate list menu open / holding the pad
-    bool ring = false;           // Skate's LB actions are drawn around Leonida's wheel (skate_ring.cpp): no key list
     bool paused = false;         // game paused / loading / faded (only computed when needs_state())
     float marker_dist = -1.0f;   // 2D distance skater -> our marker guess (-1 = none)
     uint32_t marker_places = 0;  // place chords seen so far (marker.cpp)

@@ -48,7 +48,6 @@ add_library(vise_skate_asi SHARED
     src/controls.cpp
     src/cardio.cpp          # skating counts as cardio (game training record)
     src/waypoint.cpp        # the waypoint's route on the minimap while skating
-    src/skate_ring.cpp      # Skate's LB actions around Leonida's wheel
     src/audio_out.cpp
     src/world_walls.cpp     # 0.4.0 (2026-12-08): wall quads for the host world
     src/world_fine.cpp      # 0.6.0 (2026-12-08): fine local heightfield (stairs, curbs, ramps)
@@ -228,12 +227,6 @@ if(VISE_SKATE_TESTS)
         target_compile_definitions(guarded_read_test PRIVATE NOMINMAX)
         target_compile_options(guarded_read_test PRIVATE /EHa /utf-8)
         add_test(NAME guarded_read_test COMMAND guarded_read_test)
-        add_executable(skate_ring_test tests/skate_ring_test.cpp src/skate_ring.cpp)
-        target_compile_features(skate_ring_test PRIVATE cxx_std_20)
-        target_include_directories(skate_ring_test PRIVATE "${VISE_SDK_DIR}")
-        target_compile_definitions(skate_ring_test PRIVATE NOMINMAX)
-        target_compile_options(skate_ring_test PRIVATE /EHsc /utf-8)
-        add_test(NAME skate_ring_test COMMAND skate_ring_test)
     endif()
 
     # Stop from the board: dismount first

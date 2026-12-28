@@ -44,8 +44,6 @@ void set_map_passthrough(bool on);
 // While on, Leonida's wheel can open on LB and be steered; its face-button shortcuts stay blocked. Returns whether it is on
 // (ini lb_wheel).
 bool set_wheel_passthrough(bool on);
-// While on, suppress() leaves Leonida's "get in a vehicle" button alone (board in hand next to a car).
-void set_enter_passthrough(bool on);
 // Logs every game action that reads as pressed now. Call it before suppress(), which hides them.
 void log_pressed(const char* what);
 // Skate's pad buttons without the d-pad (XInput bits 0..3), so no emotes. The runtime's gesture slots stay filled: an

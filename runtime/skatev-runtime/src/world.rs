@@ -245,7 +245,7 @@ impl StaticWorld {
             walked.as_millis(),
             (t0.elapsed() - walked).as_millis(),
             area.changed.map_or(String::new(), |n| format!(", {n} triangles changed"))
-        ) + &format!("; merge {} ms, then {}", merging.as_millis(), area.note);
+        ) + &format!("; {} live triangles have a surface number ({} by their own tile triangle); merge {} ms, then {}", m.numbered, m.twins, merging.as_millis(), area.note);
         on.log(&line);
         {
             use crate::stats::*; // 2026-12-11 live stats

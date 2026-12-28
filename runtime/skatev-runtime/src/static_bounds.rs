@@ -1,6 +1,7 @@
 // Written by xdyujx for GTA VI (vise-skate), 2026-12-11: GTA VI 1.0.2.1 StaticBounds store reader + shadow comparison (Apache-2.0, see NOTICE).
 // Modified by xdyujx for GTA VI (vise-skate), 2026-12-11: decode_bound with the prop rule set (every child, type 13 = 8-corner box) for prop_shapes.rs.
 // Modified by xdyujx for GTA VI (vise-skate), 2026-12-11: host_sig mover bucket (still movers rebuild at once, not distance-gated; bridge-static).
+// Modified for Leonida (vise-skate chain38), 2026-12-26: a live triangle takes the surface number of the tile triangle it replaces.
 //! The static map collision GTA VI has streamed in, read from its own
 //! "StaticBounds" streaming module (`.zbn` resources; research:
 //! code/brain/world/skate/notes/2026-12-10-live-physics-level-research.md, 2026-12-11 update).
@@ -705,6 +706,65 @@ pub fn ask_now(since_last: Option<Duration>, gap: Duration, urgent: bool) -> boo
     urgent || since_last.is_none_or(|d| d >= gap)
 }
 
+/// The surface numbers of the host's tiles, for the live triangles that replace them. The live walk reads shape only
+/// (Leonida's materials are not Leonida V's), while the plugin numbers the tiles by the map's own surface names; both come
+/// from the same `.zbn` files through the same tessellation, so nearly every live triangle has its twin in the tiles.
+#[derive(Default)]
+struct Numbers {
+    /// Tile triangles by the `TWIN` cell of their centroid.
+    twins: rustc_hash::FxHashMap<[i32; 3], Vec<([f32; 3], u8)>>,
+    /// Numbered tile floor, for live floor cut differently.
+    floor: crate::ground_at::GroundIndex,
+}
+
+/// Two centroids closer than this are the same triangle (rounding of world coordinates); the cells are 2 x this.
+const TWIN: f32 = 0.02;
+/// Live floor may sit this far from the tile floor it takes its number from.
+const FLOOR_DZ: f32 = 0.25;
+
+fn middle(t: &Tri3) -> [f32; 3] {
+    std::array::from_fn(|k| (t[0][k] + t[1][k] + t[2][k]) / 3.0)
+}
+
+impl Numbers {
+    fn new(host: &crate::world::HostWorld) -> Numbers {
+        let tiles = || host.tris.iter().zip(&host.tile).filter(|(t, tile)| **tile && t.material != 0).map(|(t, _)| t);
+        let mut n = Numbers::default();
+        for t in tiles() {
+            let m = middle(&t.v);
+            n.twins.entry(m.map(|c| (c / (2.0 * TWIN)).floor() as i32)).or_default().push((m, t.material));
+        }
+        n.floor = crate::ground_at::GroundIndex::build(tiles().map(|t| (t.v, t.material)));
+        n
+    }
+
+    /// 0: the tiles know nothing here. The flag: found by the triangle itself, not by the floor near it.
+    fn of(&self, t: &Tri3) -> (u8, bool) {
+        if self.twins.is_empty() {
+            return (0, false);
+        }
+        let m = middle(t);
+        // the cell it is in and, per axis, the neighbour it is nearer to
+        let cells = m.map(|c| {
+            let f = c / (2.0 * TWIN);
+            let i = f.floor();
+            [i as i32, if f - i < 0.5 { i as i32 - 1 } else { i as i32 + 1 }]
+        });
+        for k in 0..8 {
+            let Some(near) = self.twins.get(&[cells[0][k & 1], cells[1][k >> 1 & 1], cells[2][k >> 2]]) else { continue };
+            if let Some((_, n)) = near.iter().find(|(c, _)| (0..3).all(|a| (c[a] - m[a]).abs() < TWIN)) {
+                return (*n, true);
+            }
+        }
+        let [a, b, c] = t.map(bevy_math::Vec3::from_array);
+        if (b - a).cross(c - a).normalize_or_zero().z.abs() < 0.5 {
+            return (0, false); // a wall: the floor beside it says nothing about it
+        }
+        let p = bevy_math::Vec3::new(m[0], m[1], m[2] + FLOOR_DZ - 0.1); // `at` looks from 0.1 m above the point
+        (self.floor.at(p, 2.0 * FLOOR_DZ - 0.1).map_or(0, |g| g.material), false)
+    }
+}
+
 fn centroid(t: &Tri3) -> [f32; 2] {
     [(t[0][0] + t[1][0] + t[2][0]) / 3.0, (t[0][1] + t[1][1] + t[2][1]) / 3.0]
 }
@@ -720,6 +780,9 @@ pub struct Merge {
     pub host: usize,
     pub tiles_kept: usize,
     pub tiles_dropped: usize,
+    /// Live triangles given a surface number, and those of them that found their own tile triangle.
+    pub numbered: usize,
+    pub twins: usize,
     /// 64 m cells where tiles stay whole: no live floor there, or a piece reaching it failed to decode.
     pub untrusted: usize,
     /// Cells (sorted) where tiles can matter: untrusted, or a lattice point without live floor. A host push that
@@ -750,7 +813,16 @@ pub fn merge(live: &[Tri3], fail_boxes: &[[f32; 4]], host: &crate::world::HostWo
         fail_boxes.iter().any(|b| b[2] >= x0 && b[0] <= x0 + CELL && b[3] >= y0 && b[1] <= y0 + CELL)
     };
     let mut m = Merge { live: live.len(), ..Default::default() };
-    let mut out: Vec<svwc::Tri> = live.iter().map(|&v| svwc::Tri { v, material: 0 }).collect();
+    let numbers = Numbers::new(host);
+    let mut out: Vec<svwc::Tri> = live
+        .iter()
+        .map(|&v| {
+            let (material, twin) = numbers.of(&v);
+            m.twins += (material != 0 && twin) as usize;
+            m.numbered += (material != 0) as usize;
+            svwc::Tri { v, material }
+        })
+        .collect();
     let mut untrusted = std::collections::BTreeSet::new();
     for (i, t) in host.tris.iter().enumerate() {
         if !host.tile.get(i).copied().unwrap_or(false) {
@@ -1260,6 +1332,26 @@ mod tests {
         let holed: Vec<Tri3> = [quad(0.0, 0.0, 32.0, 64.0, 1.0), quad(40.0, 0.0, 64.0, 64.0, 1.0)].concat();
         let (_, m) = merge(&holed, &[], &h, [64.0, 32.0], 80.0);
         assert_eq!(m.tiles_kept, 128 + 16, "{m:?}"); // cell (1, 0) + the 8 quads (16 tris) over x 32..40
+    }
+
+    #[test]
+    fn live_triangles_take_the_surface_number_of_the_tiles_they_replace() {
+        let wall: Tri3 = [[4.0, 0.0, 1.0], [4.0, 8.0, 1.0], [4.0, 0.0, 5.0]];
+        let tiles = [&quad(0.0, 0.0, 8.0, 8.0, 1.0)[..], &quad(8.0, 0.0, 16.0, 8.0, 1.0), &quad(0.0, 0.0, 8.0, 8.0, 6.0), &[wall]].concat();
+        let mut h = host(&tiles, &[]);
+        for (t, m) in h.tris.iter_mut().zip([4, 4, 18, 18, 55, 55, 13]) {
+            t.material = m;
+        }
+        // the same triangles a millimetre off and from another corner; then floor cut differently, floor with nothing
+        // near it, and a wall of its own standing on numbered floor
+        let mut live: Vec<Tri3> = tiles.iter().map(|t| [t[1], t[2], t[0]].map(|v| v.map(|c| c + 0.001))).collect();
+        live.push([[9.0, 1.0, 1.1], [12.0, 1.0, 1.1], [9.0, 4.0, 1.1]]);
+        live.push([[9.0, 1.0, 3.0], [12.0, 1.0, 3.0], [9.0, 4.0, 3.0]]);
+        live.push([[9.0, 1.0, 1.0], [12.0, 1.0, 1.0], [9.0, 1.0, 3.0]]);
+        let (out, m) = merge(&live, &[], &h, [8.0, 8.0], 80.0);
+        assert_eq!(out[..live.len()].iter().map(|t| t.material).collect::<Vec<_>>(), [4, 4, 18, 18, 55, 55, 13, 18, 0, 0]);
+        assert_eq!((m.numbered, m.twins), (8, 7));
+        assert!(out.iter().zip(&live).all(|(o, l)| o.v == *l), "only the number changes");
     }
 
     #[test]

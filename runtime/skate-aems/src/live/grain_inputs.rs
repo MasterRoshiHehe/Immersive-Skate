@@ -1,3 +1,4 @@
+//! Modified for Leonida (vise-skate-chain38), 2026-12-26: `change_wheels`.
 //! Board surface ownership and grain parameters, from the TU3 instructions.
 use std::path::Path;
 use super::{components::helpers, driver::Component, frame::SkaterImage, grains::Grains, inputs, tuning::Tuning};
@@ -27,6 +28,7 @@ pub fn prepare(c: &mut Component, s: &SkaterImage, t: &Tuning, grains: &mut Grai
     if c.image.len()<1904 || c.c32(1500)>1 {return Err("invalid board grain component".into());}
     let local=t.g8(c.c32(16).wrapping_add(72))!=0;
     inputs::begin_surfaces(values);
+    change_wheels(c,s,t,grains,cache)?;
     let mut sends=Vec::new();
     for iteration in 0..if local {2} else {1} {
         let selected=c.c32(1500) as usize;
@@ -76,6 +78,25 @@ pub fn prepare(c: &mut Component, s: &SkaterImage, t: &Tuning, grains: &mut Grai
     }
     inputs::finish_surfaces(c,s,t,values);
     Ok(sends)
+}
+
+/// Not in Skate, which picks the soft or hard recording only when the surface changes: here the wheels can be swapped
+/// while the board rolls, so a surface that is already sounding takes its other recording at once.
+fn change_wheels(c:&mut Component,s:&SkaterImage,t:&Tuning,grains:&mut Grains,cache:&Path)->Result<(),String> {
+    for pair in 0..2 {
+        let surface=c.c32(768+4*pair);
+        if surface==14 {continue;}
+        let key=surface_key(surface,s.r32(684)==1);
+        let handle=t.collection(CLASS,key);
+        if handle==0 || handle==c.c32(184+16*pair) {continue;}
+        c.set32(184+16*pair,handle);
+        if c.image[1328+pair]==0 {continue;}
+        c.set32(760,(key>>32)as u32);c.set32(764,key as u32);
+        let surface=t.grain().and_then(|g|g.surfaces.get(&key)).ok_or("missing grain surface tuning")?;
+        grains.load(cache,&surface.recording)?;
+        for voice in 0..2 {grains.start(2*pair+voice,&surface.recording,surface.players[voice])?;}
+    }
+    Ok(())
 }
 
 fn latch(c:&mut Component,s:&SkaterImage)->bool {

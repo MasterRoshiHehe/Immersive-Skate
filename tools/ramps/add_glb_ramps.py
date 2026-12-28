@@ -143,6 +143,46 @@ def look(z, body):
     return bytes(z[:16]) + bytes(r.sys) + bytes(r.gfx)
 
 
+def measures(z, body, mesh):
+    """The written drawable with what it says about its geometries set to `mesh` where shader `body` draws it. The table at
+    +0xB0 has, per geometry, how much surface one whole picture covers (square metres, one number per set of texture
+    coordinates) and its box (corner, corner, three axes). The game picks the size of the pictures it loads by them; the
+    donor is a camera of 8 cm, so with its numbers the ramp got the plywood's smallest picture, one flat grey-brown."""
+    size = struct.unpack_from('<I', z, 8)[0] & 0x7FFFFFF0
+    r = zdr.Resource(z[16:], size)
+    table = r.sp(0xB0)
+    cover, boxes_of, boxes = (r.sp(table + 16 * k) for k in (0, 3, 4))
+    shares = []
+    for t in mesh.tris:
+        (p, q, s), (a, b, c) = ([w[i] for i in t] for w in (mesh.pos, mesh.uv))
+        e, f = ([v[k] - p[k] for k in range(3)] for v in (q, s))
+        area = math.hypot(e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0])
+        flat = abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]))
+        if flat > 1e-9:
+            shares.append((area / flat, area))
+    shares.sort()
+    left = .9 * sum(a for _, a in shares)  # as the game's own models: nearly the most stretched part counts
+    for one, area in shares:
+        left -= area
+        if left <= 0:
+            break
+    lo, hi = mesh.bounds()
+    at = 0
+    for lod in zdr.Drawable(r).lods:
+        for model in lod or []:
+            for shader in model.shaders:
+                first, end = struct.unpack_from('<2H', r.sys, boxes_of + 4 * at)
+                if shader == body:
+                    if end != first + 1:
+                        raise SystemExit('the donor geometry has more than one box')
+                    struct.pack_into('<f', r.sys, cover + 16 * at, one)
+                    struct.pack_into('<20f', r.sys, boxes + 80 * first, *lo, 0, *hi, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0)
+                at += 1
+    if at * 4 != struct.unpack_from('<H', r.sys, table + 8)[0]:
+        raise SystemExit('the table at +0xB0 does not fit the geometries')
+    return bytes(z[:16]) + bytes(r.sys) + bytes(r.gfx)
+
+
 def sheet_uv(p, n, m, model, lo, hi):
     """Where a corner lies on the plywood: planks cut from sheets, their sides show the layers."""
     along, side, up = p[1] - lo[1], (p[0] - lo[0]) / (hi[0] - lo[0]), p[2] / (hi[0] - lo[0])
@@ -230,7 +270,7 @@ def convert(piece, a, donor, typ):
     written = drawable_write.vertex_buffer
     drawable_write.vertex_buffer = lambda b, slots, me, colours: written(b, slots, me, {**colours, 24: CORNER})
     z = drawable_write.transplant(dr, virt | 0xB, (len(dr) - virt) | 0x1, [[(body, mesh)]], body, [30.0, 60.0, 120.0, 9998.0])
-    z = ppp.strip_bound(look(z, body))
+    z = ppp.strip_bound(measures(look(z, body), body, mesh))
     drawable_write.vertex_buffer = written
     d = os.path.join(a.out, 'addon')
     os.makedirs(d, exist_ok=True)

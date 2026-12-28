@@ -69,7 +69,7 @@ Take out the phone and open **Skate**. It works on foot and while riding (she ro
 | **Take the board out / Put the board away** | Same as **LB** + **D-pad left**; also works while riding |
 | **On the board** | Speed boost, jump boost, aim gun, camera high / low, stance, noclip |
 | **Board** | Pick the board model (saved for next time) |
-| **Skater** | Stance, posture, style, trucks, wheels and board of the character you play. Lucia and Jason each keep their own, in `plugins\skate\skater_setup.ini` |
+| **Skater** | Stance, posture, style, trucks, wheels and board of the character you play. Lucia and Jason each keep their own (wheels 1 to 4 sound soft, 5 and up hard), in `plugins\skate\skater_setup.ini` |
 | **Teleport** | Skate park and saved spots, save where you stand, delete a saved spot |
 | **Settings** | Physics, grass and dirt, fall mode, boost strengths (speed 1 m/s, jump 5 m/s a step, up to 30 / 40), replay, difficulty, style, airtime, sounds, collision, hit reactions, hat / props, ragdoll, card position |
 | **Park editor** | See [build a skate park](#build-a-skate-park) |
@@ -105,7 +105,7 @@ Riding uses Skate 3's own controls; vise-skate passes your pad straight to Skate
 | Off the board, board in hand: **X** | Jump as in Skate 3; Leonida still vaults, climbs and grabs ledges |
 | Off the board: **LT** | Leonida's: she targets people, and while she does every button is Leonida's (**Y** robs, **X** talks, **RT** attacks). The board stays in her hand |
 | Off the board, board in hand: hold **LT**, press **X** | Throw the board ahead, when she targets no one (Leonida's closer look at things with **LT** does not count) |
-| Off the board: **RT** | Leonida's while the board is in her hand. With the board out it is Skate 3's force pull: her arm goes up and the board flies into her hand. While she holds something else (a drink, food) it is Leonida's |
+| Off the board: **RT** | Leonida's while the board is in her hand. With the board out it is Skate 3's force pull: her arm goes up, your own sound plays (`skate\sounds\force_pull.wav`), and the board flies into her hand. While she holds something else (a drink, food) it is Leonida's |
 | In the air with the board in hand: **Y** | Straight onto the board, keeping her speed |
 | Off the board, the board lies next to you: **Y** | Kick it up into her hand (further away or running: the force pull). **Y** again gets on |
 | Off the board: run at the board and jump (**X**) | She lands on it, as in Skate 3 |
@@ -178,7 +178,7 @@ Pushing hard also makes her sweat, the game's own way. ini: `skate_stamina` and 
 0.5 = half as much.
 
 Other ini keys of the board on foot: `jump_to_board=0` (no landing on it), `kick_up_ms` (when in the kick the board
-jumps up, default 420), `kick_pop` (how loud the ollie pop of the kick-up is, default 0.5, 0 = silent), `walk_lt_targets=0` (LT drops the board and pulls it back, as before), `walk_throw_lt_x=0` (**RT**
+jumps up, default 420), `kick_pop` (how loud the ollie pop of the kick-up is, default 0.5, 0 = silent), `pull_sound` (how loud `force_pull.wav` is, default 1, 0 = silent; any plain .wav works), `walk_lt_targets=0` (LT drops the board and pulls it back, as before), `walk_throw_lt_x=0` (**RT**
 alone throws).
 
 With ear plugs or headphones on, Skate's sounds are muffled too (ini `audio_muffle`, `audio_muffle_hz`).

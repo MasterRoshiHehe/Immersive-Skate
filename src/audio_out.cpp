@@ -11,6 +11,7 @@
 
 #include "audio_out.hpp"
 #include "carry_core.hpp"
+#include "cue_core.hpp"
 #include "muffle_core.hpp"
 #include "pop_core.hpp"
 #include "replay_audio.hpp"
@@ -76,6 +77,8 @@ struct Settings {
     float pan = 0.6f;          // pan depth of board / body from the camera (0 = all centred)
     float speed_width = 0.3f;  // speed bed decorrelation (0 = mono centre)
     float kick_pop = 0.5f;     // the ollie's pop on a kick-up
+    float pull_sound = 1.0f;   // the user's own sound of the force pull
+    std::wstring pull_file;
     int buffer_ms = 40;        // WASAPI buffer; XAudio2 queues 4 x 10 ms
     bool pause_bytes = true;   // use the larp pause bytes besides the natives
     bool pause_faded = true;   // silence while the screen is faded out
@@ -102,6 +105,10 @@ std::atomic<bool> g_rt_live{false};  // from the tick: the plugin's runtime is l
 std::atomic<bool> g_enabled{true}, g_run{false};
 std::atomic<uint64_t> g_tick_ms{0}, g_skate_until_ms{0};
 std::atomic<bool> g_skating{false};
+std::atomic<bool> g_pull_told{false};
+std::atomic<bool> g_pull_now{false};  // the force pull's sound has to start
+std::atomic<uint64_t> g_pull_until{0};
+std::atomic<uint32_t> g_pull_ms{0};   // how long it is, once read
 std::atomic<uint64_t> g_pop_at{0};  // when the pop's recording has to start
 std::atomic<uint32_t> g_pause_bits{0};
 struct Cam {
@@ -109,6 +116,8 @@ struct Cam {
     float x = 0, y = 0, z = 0, yaw = 0;  // yaw radians, GTA heading (looks along -sin, cos)
     bool away = false, body = true;      // off the board: the board is heard from `board`
     float board[3] = {};
+    bool hers = false;                   // the force pull is heard: from her, by the camera
+    float her[3] = {}, ear[4] = {};      // where she is; the camera and its yaw
 };
 std::mutex g_cam_lock;
 Cam g_cam;
@@ -248,6 +257,8 @@ Settings load(const std::wstring& ini, const std::wstring& bin) {
     s.muffle = ini_f(ini, L"audio_muffle", 0.6, 0.0, 1.0);
     s.muffle_hz = ini_f(ini, L"audio_muffle_hz", 900, 100, 12000);
     s.kick_pop = ini_f(ini, L"kick_pop", 0.5, 0.0, 2.0);
+    s.pull_sound = ini_f(ini, L"pull_sound", 1.0, 0.0, 4.0);
+    s.pull_file = ini.substr(0, ini.find_last_of(L"\\/") + 1) + L"skate\\sounds\\force_pull.wav";
     return s;
 }
 
@@ -383,6 +394,47 @@ void pop_mix(float* o, uint32_t k) {
     if (g_pop.at >= g_pop.now->size()) g_pop.now = nullptr;
 }
 
+// The user's own sound of the force pull, heard from her (feeder thread only).
+struct Pull {
+    std::vector<float> all;
+    size_t at = 0;
+    bool on = false;
+    float l = 0, r = 0;
+} g_pull_snd;
+
+void pull_load() {
+    if (!(g_set.pull_sound > 0)) return;
+    g_pull_snd.all = cue::wav(read_file(g_set.pull_file));
+    g_pull_ms = static_cast<uint32_t>(g_pull_snd.all.size() / (kRate / 1000));
+    qlog(g_pull_snd.all.empty(), "force pull: its sound is %s", g_pull_snd.all.empty() ? "missing or not a plain .wav (silent)" : "ready");
+}
+
+void pull_mix(float* o, uint32_t k) {
+    Pull& p = g_pull_snd;
+    const bool first = g_pull_now.exchange(false);
+    if (first) p.on = !p.all.empty(), p.at = 0;
+    if (!p.on) return;
+    Cam c;
+    {
+        std::lock_guard<std::mutex> lk(g_cam_lock);
+        c = g_cam;
+    }
+    if (c.hers) {
+        const carry::Heard h = carry::heard(c.her[0] - c.ear[0], c.her[1] - c.ear[1], c.her[2] - c.ear[2], c.ear[3]);
+        // the game's camera follows her 3 to 6 m behind: no quieter for that
+        const float near_by = std::clamp(std::hypot(c.her[0] - c.ear[0], c.her[1] - c.ear[1], c.her[2] - c.ear[2]) / 3.0f, 1.0f, 2.0f);
+        const float tl = h.left * near_by, tr = h.right * near_by, inv = 1.0f / static_cast<float>(k);
+        if (first) p.l = tl, p.r = tr;
+        const float dl = (tl - p.l) * inv, dr = (tr - p.r) * inv;
+        for (uint32_t j = 0; j < k && p.at < p.all.size(); ++j) {
+            const float m = p.all[p.at++] * g_set.pull_sound;
+            o[2 * j] += m * (p.l + dl * static_cast<float>(j)), o[2 * j + 1] += m * (p.r + dr * static_cast<float>(j));
+        }
+        p.l = tl, p.r = tr;
+    }
+    if (p.at >= p.all.size() || !c.hers) p.on = false;
+}
+
 // Appends n frames (48 kHz stereo) to the FIFO: pulls every emitter, pans, fades, limits.
 void mix48(uint32_t n) {
     const size_t base = g_mx.fifo.size();
@@ -445,6 +497,7 @@ void mix48(uint32_t n) {
         // Record only the game runtime's stereo skate bus, before user volume.
         replay_audio::deck.process(o,k,g_skating.load() && g_audible.load() && !g_mx.rt_paused);
         pop_mix(o, k);
+        pull_mix(o, k);
         if (g_set.muffle > 0) {
             g_muffle.level = g_set.muffle, g_muffle.cutoff = g_set.muffle_hz;
             g_muffle.run(o, k, g_muffled.load(std::memory_order_relaxed));
@@ -771,6 +824,7 @@ DWORD WINAPI feeder_main(void*) {
     for (int i = 0; i < kEm; ++i) g_mx.lin_gain[i] = std::pow(10.0f, g_set.gain_db[i] / 20.0f);
     g_mx.fifo.reserve(65536);
     pop_load();
+    pull_load();
     ULONGLONG retry_at = 0, idle_since = 0, next_stats = 0, next_status = 0, pause_since = 0;
     int open_failures = 0;
     bool was_pause = false, logged_give_up = false;
@@ -1064,8 +1118,13 @@ void tick(bool skating, bool rt_live, const SvOutput* out, const Away& away) {
             c.board[0] = out->board_position.x, c.board[1] = out->board_position.y, c.board[2] = out->board_position.z;
             if (away.cam) c.valid = true, c.x = away.x, c.y = away.y, c.z = away.z, c.yaw = away.yaw;
         }
+        if (away.hers) {
+            c.hers = true;
+            std::copy_n(away.her, 3, c.her), std::copy_n(away.ear, 4, c.ear);
+        }
         std::lock_guard<std::mutex> lk(g_cam_lock);
         g_cam = c;
+        if (c.hers && g_pull_told.exchange(false)) g_pull_now = true;  // it is known where she is
     }
     // Pause detection only while audio could play (3 natives + 4 guarded byte reads per tick).
     uint32_t bits = 0;
@@ -1090,6 +1149,15 @@ void pop(uint32_t in_ms) {
     g_pop_at = now + (in_ms > lead ? in_ms - lead : 1);
     g_skate_until_ms = std::max(g_skate_until_ms.load(), now + in_ms + 1500);  // the output opens and stays open for it
 }
+
+void force_pull() {
+    if (!g_started || !g_pull_ms.load()) return;
+    const uint64_t end = GetTickCount64() + g_pull_ms.load() + static_cast<uint64_t>(g_set.buffer_ms) + 200;
+    g_pull_until = end;
+    g_pull_told = true;
+    g_skate_until_ms = std::max(g_skate_until_ms.load(), end);
+}
+bool force_pull_heard() { return GetTickCount64() < g_pull_until.load(); }
 
 void VISE_CALL menu_toggle(void*, int32_t on) { g_enabled = on != 0; }
 

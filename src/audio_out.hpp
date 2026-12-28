@@ -47,11 +47,17 @@ struct Away {
     bool body = true;                    // her own sounds: false while Leonida walks her and Skate's skater only waits
     bool cam = false;                    // the listener below; false = the runtime's camera
     float x = 0, y = 0, z = 0, yaw = 0;  // yaw radians, Leonida heading
+    bool hers = false;                   // while force_pull_heard(): where she is, and the camera with its yaw
+    float her[3] = {}, ear[4] = {};
 };
 void tick(bool skating, bool rt_live, const SvOutput* out, const Away& away);
 
 // Tick only: the pop of an ollie from the board, its crack `in_ms` from now (pop_core.hpp; ini kick_pop = level, 0 = off).
 void pop(uint32_t in_ms);
+
+// Tick only: the force pull begins; plays skate\sounds\force_pull.wav from where she is (ini pull_sound = level, 0 = off).
+void force_pull();
+bool force_pull_heard();
 
 // Any thread: she wears ear plugs or headphones, so Skate's sounds are muffled as the game's own are (muffle_core.hpp;
 // ini audio_muffle = the level then, 0 = never; audio_muffle_hz = above this is cut).

@@ -15,6 +15,8 @@ void tick(bool playable, bool on_board, float speed, float dt);
 // strength=1, strength_pushes, strength_day_percent; strength_core.hpp). Parts of a workout are kept in `file`. Tick only.
 void init_strength(const std::wstring& ini, const std::wstring& file);
 void pushed(ground::Kind kind, float speed);
+// Skate's state and her height, before each tick: landings and inverts train a little too (gains_core.hpp, ini small_gains).
+void moves(uint32_t state, float z);
 // Who is played: 0 Jason, 1 Lucia, -1 neither. Tick only.
 int playing(const vise_host_api_v1* host);
 // The cardio record of whoever is played (level 0..3); false until it is found.

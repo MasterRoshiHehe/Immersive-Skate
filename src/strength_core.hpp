@@ -13,8 +13,8 @@
 namespace strength {
 
 struct Rules {
-    float pushes = 1200;    // on cobbles, for as much as one gym workout
-    float day_most = .25f;  // of a gym workout, in one in-game day
+    float pushes = 3000;    // on cobbles, for as much as one gym workout
+    float day_most = .1f;   // of a gym workout, in one in-game day
     int max_workouts = 3, top_level = 3;  // the record's own: from level 4 on only the gym counts
 };
 // How much harder than cobbles.

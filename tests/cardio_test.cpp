@@ -26,6 +26,8 @@ static vise_status_t VISE_CALL native(void*, uint64_t h, vise_native_ctx_v1* c) 
 }
 static void VISE_CALL log(void*, vise_log_level_t, vise_str_view_t m) { logs.append(m.data, m.len); logs += '\n'; }
 
+static vise_status_t VISE_CALL emit(void*, vise_str_view_t n, vise_str_view_t p, uint32_t) { logs += "EVENT " + std::string(n.data, n.len) + " " + std::string(p.data, p.len) + "\n"; return VISE_OK; }
+
 static void ride(float seconds, float speed = 5.0f, bool board = true, bool playable = true) {
     for (float t = 0; t < seconds; t += 0.05f) cardio::tick(playable, board, speed, 0.05f);
 }
@@ -79,6 +81,7 @@ int wmain(int, wchar_t** argv) {
     h.abi_major = 1;
     h.log = log;
     h.invoke_native = native;
+    h.emit_event = emit;
     cardio::init(&h, argv[1]);  // cardio_minutes=1
 
     auto same_but = [&](int sessions) {  // the whole story memory is untouched, except Lucia's workout count
@@ -131,11 +134,11 @@ int wmain(int, wchar_t** argv) {
         CK(!strength::push(p, r, Kind::sand, .1f, 1) && !strength::push(p, r, Kind::sand, NAN, 1) && !strength::push(p, r, Kind::sand, .8f, -1));
         int n = 0;
         while (strength::push(p, r, Kind::rough, 4, 1)) ++n;
-        CK(n >= 299 && n <= 301 && std::fabs(p.part - .25f) < 1e-4f);  // a quarter of a workout, then no more that day
+        CK(n >= 299 && n <= 301 && std::fabs(p.part - .1f) < 1e-4f);  // a tenth of a workout, then no more that day
         n = 0;
         while (strength::push(p, r, Kind::sand, .8f, 2)) ++n;
-        CK(n >= 149 && n <= 151 && std::fabs(p.part - .5f) < 1e-4f);
-        for (int d = 3; d < 9; ++d) while (strength::push(p, r, Kind::loose, 3, d)) {}
+        CK(n >= 149 && n <= 151 && std::fabs(p.part - .2f) < 1e-4f);
+        for (int d = 3; d < 14; ++d) while (strength::push(p, r, Kind::loose, 3, d)) {}
         CK(p.part == 1);  // never more than one workout waits
         CK(strength::due(p, r, 1, 2) && !strength::due(p, r, 1, 3) && !strength::due(p, r, 3, 0) && !strength::due(p, r, 4, 0));
     }
@@ -185,6 +188,19 @@ int wmain(int, wchar_t** argv) {
     for (day = 13; day < 17; ++day) ride(2, 0), pushes(60, ground::Kind::sand, .8f);
     ride(12, 0);
     CK(rec[1]->strength.level == 3 && rec[1]->strength.sessions == 0 && logs.find("kept until") != std::string::npos);
+    {   // the tiny gains: Jason too, one landing and one hand plant, to the gym script
+        who = tr::kCharacterHashes[0], day = 20, ride(12, 0), logs.clear();
+        cardio::moves(200, 1), ride(.5f), cardio::moves(100, 0), ride(.1f);
+        cardio::moves(600, 1), ride(.5f), cardio::moves(100, 0), ride(.1f);
+        cardio::pushed(ground::Kind::smooth, 4);
+        ride(11, 0);
+        CK(logs.find("EVENT training.small {\"source\":\"skate\",\"who\":\"jason\",\"muscles\":{\"thighs\":0.0012000,") != std::string::npos && logs.find("\"shoulders\":0.0100000") != std::string::npos);
+        CK(logs.find("today 1 pushes, 1 landings, 1 s of riding, 1 inverts") != std::string::npos);
+        logs.clear(), cardio::pushed(ground::Kind::smooth, 4), who = tr::kCharacterHashes[1], ride(2, 0);
+        CK(logs.find("\"who\":\"jason\"") != std::string::npos);  // sent before she takes over
+        logs.clear(), ride(20, 0);
+        CK(logs.find("EVENT") == std::string::npos);
+    }
     DeleteFileW(file.c_str());
     std::puts(logs.c_str());
     std::printf("failures %d\n", fails);

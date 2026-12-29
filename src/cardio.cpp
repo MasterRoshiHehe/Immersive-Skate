@@ -3,6 +3,7 @@
 #include "board.hpp"  // board::game_image()
 #include "cardio_core.hpp"
 #include "strength_core.hpp"
+#include "gains_core.hpp"
 #include "third_party/training_levels.hpp"
 
 #ifndef WIN32_LEAN_AND_MEAN
@@ -46,6 +47,13 @@ struct State {
     double next_strength = 0.0, next_save = 0.0;
     int counted = 0, day_full_told = -1;
     bool full_told = false;
+    // tiny gains per muscle, for the gym training script (gains_core.hpp)
+    bool small = false;
+    gains::Day gained[2];  // Jason, Lucia; what the script already has of today it knows itself
+    gains::Moves moves;
+    uint32_t state = 0;
+    float z = NAN;
+    double next_send = 0.0;
     tr::SkillValue slast{};
     bool sseen = false;
 };
@@ -167,14 +175,38 @@ void strength_tick(bool on_board) {
     }
 }
 
+void send_gains(int who) {
+    State& s = S();
+    if (who < 0 || who > 1) return;
+    gains::Day& d = s.gained[who];
+    if (!d.any && !d.cardio) return;
+    const std::string text = gains::event(who == kLucia ? "lucia" : "jason", d);
+    logf(VISE_LOG_INFO, "small gains, today %.0f pushes, %.0f landings, %.0f s of riding, %.0f inverts: %s", d.done[gains::push], d.done[gains::landing],
+         d.done[gains::ride], d.done[gains::invert], text.c_str());
+    vise::Host(s.host).emit_event("training.small", text, VISE_EVENT_EMIT_DEFERRED);
+}
+
+void gains_tick(bool on_board, float speed, float dt) {
+    State& s = S();
+    if (s.who < 0 || s.who > 1 || !std::isfinite(dt) || dt <= 0) return;
+    gains::Day& d = s.gained[s.who];
+    const gains::Moves::Out o = s.moves.tick(on_board, s.state, s.z, dt);
+    d.add(gains::landing, o.landings, s.day);
+    d.add(gains::invert, o.inverts, s.day);
+    if (on_board && speed >= gains::kMoving) d.rode(std::min(dt, 0.1f), s.day);
+    if (s.clock >= s.next_send) s.next_send = s.clock + 10.0, send_gains(s.who);
+}
+
 }  // namespace
+
+void moves(uint32_t state, float z) { S().state = state, S().z = z; }
 
 void init_strength(const std::wstring& ini, const std::wstring& file) {
     State& s = S();
     s.file = file;
     s.strong = GetPrivateProfileIntW(L"skate", L"strength", 1, ini.c_str()) != 0;
-    s.srules.pushes = static_cast<float>(std::clamp(static_cast<int>(GetPrivateProfileIntW(L"skate", L"strength_pushes", 1200, ini.c_str())), 50, 100000));
-    s.srules.day_most = .01f * static_cast<float>(std::clamp(static_cast<int>(GetPrivateProfileIntW(L"skate", L"strength_day_percent", 25, ini.c_str())), 0, 100));
+    s.srules.pushes = static_cast<float>(std::clamp(static_cast<int>(GetPrivateProfileIntW(L"skate", L"strength_pushes", 3000, ini.c_str())), 50, 100000));
+    s.srules.day_most = .01f * static_cast<float>(std::clamp(static_cast<int>(GetPrivateProfileIntW(L"skate", L"strength_day_percent", 10, ini.c_str())), 0, 100));
     wchar_t v[96]{};
     GetPrivateProfileStringW(L"Lucia", L"Part", L"", v, 96, file.c_str());
     strength::Progress p;
@@ -185,6 +217,7 @@ void init_strength(const std::wstring& ini, const std::wstring& file) {
 
 void pushed(ground::Kind kind, float speed) {
     State& s = S();
+    if (s.enabled && s.small && (s.who == 0 || s.who == 1) && speed >= strength::kMoving) s.gained[s.who].add(gains::push, gains::kPush[static_cast<int>(kind)], s.day);
     if (!s.enabled || !s.strong || s.who != kLucia || !s.ready) return;
     if (strength::push(s.sp, s.srules, kind, speed, s.day)) ++s.counted, s.unsaved = true;
     else if (s.sp.day == s.day && s.sp.today >= s.srules.day_most - 1e-5f && s.day_full_told != s.day && strength::kHard[static_cast<int>(kind)] > 0)
@@ -219,6 +252,7 @@ void init(const vise_host_api_v1* host, const std::wstring& ini) {
     s.host = host;
     s.enabled = GetPrivateProfileIntW(L"skate", L"cardio", 1, ini.c_str()) != 0;
     const int min = std::clamp(static_cast<int>(GetPrivateProfileIntW(L"skate", L"cardio_minutes", 10, ini.c_str())), 1, 120);
+    s.small = GetPrivateProfileIntW(L"skate", L"small_gains", 1, ini.c_str()) != 0;
     s.rules.need_s = 60.0f * static_cast<float>(min);
     if (s.enabled)
         logf(VISE_LOG_INFO, "on: %d min of moving on the board = one cardio workout for Lucia, at most one per in-game day "
@@ -236,9 +270,10 @@ void tick(bool playable, bool on_board, float speed, float dt) {
     if (s.clock >= s.next_poll) {
         s.next_poll = s.clock + 1.0;
         const int who = playing(s.host);
-        if (who != s.who) s.who = who, s.ready = s.seen = s.muscle_seen = false, s.next_record = s.clock;
-        s.day = who == kLucia ? game_day() : -1;
+        if (who != s.who) send_gains(s.who), s.moves = {}, s.who = who, s.ready = s.seen = s.muscle_seen = false, s.next_record = s.clock;
+        s.day = who >= 0 ? game_day() : -1;
     }
+    if (s.small) gains_tick(on_board, speed, dt);
     if (s.who < 0) return;
     const char* name = tr::kCharacterNames[s.who];
     if (s.clock >= s.next_record) {

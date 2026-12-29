@@ -2346,7 +2346,7 @@ bool legend_tick(const LegendIn& in) {
     else if (in.paused && (lb || flash)) why_not = "game paused / loading / faded";
     else if (in.riding && (lb || flash)) ctx = "riding";
     else if (in.board_out && lb) ctx = "board out";
-    else if (!in.board_out && lb && in.on_foot_ok) ctx = "on foot";
+    else if (!in.board_out && lb && in.on_foot_ok) why_not = "on foot: the wheel is GTA's alone";  // chain52: no slot of ours in it
     else why_not = lb ? "player not free" : "LB released";
     if (in.editor) why_not = nullptr, ctx = "park editor";  // 2026-12-09 forge: always up while the editor runs
     const LegendIn::Card& cd = in.card;
@@ -2373,11 +2373,6 @@ bool legend_tick(const LegendIn& in) {
         char t[48];
         std::snprintf(t, sizeof(t), "%.20s  %s", cd.pos_sel, postxt + (std::strncmp(postxt, "Wheel slot ", 11) == 0 ? 11 : 0));
         set_row(f, arm_go, t);
-    } else if (!why_not && mode == kModeWheel) {  // 2026-12-09 cardstyle2: on foot: the slot + the start hint only
-        f.visible = true;
-        set_row(f, arm_go, "");  // 2026-12-09 cardstyle3: the glyph alone (no text)
-        const uint16_t go_bit = in.start_left ? kXDpadLeft : kXDpadRight;
-        if (lb && (in.buttons & go_bit)) f.highlight = 0;
     } else if (!why_not && cd.on && cd.list) {  // 2026-12-09 padmenu: a list of the skate menu
         // 2026-12-11 lb-menu: no slot box / skateboard icon / bar; half the screen wide (kModeMenu)
         f.visible = true;
@@ -2413,7 +2408,6 @@ bool legend_tick(const LegendIn& in) {
         key_row(kUp, "Return to marker", !in.riding);
         key_row(kDown, flash ? (s.flash_bad ? "Marker refused?" : "Marker placed") : "Place marker", !in.riding);
         if (!in.marker_only) {
-            key_row(arm_go, "Start / stop skating", !in.skate_on);
             key_row(arm_next, "Skate menu", false);
             key_row(kTitle,in.sonyKeys?"RELEASE L1":"RELEASE LB",false);
             key_row(kReplayKey,"Replay editor",!in.replayReady);

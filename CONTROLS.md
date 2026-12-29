@@ -32,7 +32,6 @@ Settings, boards, teleports, boosts, camera and tools are in the **Skate** app o
 
 | Press | Does |
 |---|---|
-| **LB** + **D-pad left** | Take the board out / put it away (on foot; on the board it does nothing) |
 | **Y** | Get on / off the board |
 | **A** (or **X**) | Push |
 | **Right stick** flick | Ollie and flip tricks (Skate 3's flick-it) |
@@ -45,12 +44,12 @@ Settings, boards, teleports, boosts, camera and tools are in the **Skate** app o
 ## Your first ride (1 minute)
 
 1. Stand somewhere flat, on foot, out of a car.
-2. Hold **LB** and press **D-pad left**. You now stand with the board in your hand.
+2. Take the skateboard weapon, or open the phone, **Skate**, **Take the board out**.
 3. Press **Y** to step on the board.
 4. Press **A** to push. Push a few times to pick up speed. Steer with the **left stick**.
 5. Pull the **right stick** down, then flick it up: an ollie.
 6. Press **B** to slow down.
-7. To finish, press **Y** to get off, then hold **LB** and press **D-pad left**. The board is put away.
+7. To finish, press **Y** to get off. She carries the board; drop it as a weapon, or put it away in the phone app.
 
 ## LB on the board
 
@@ -66,7 +65,7 @@ Take out the phone and open **Skate**. It works on foot and while riding (she ro
 
 | Page | What it is for |
 |---|---|
-| **Take the board out / Put the board away** | Same as **LB** + **D-pad left**; also works while riding |
+| **Take the board out / Put the board away** | Without the skateboard weapon; also works while riding |
 | **On the board** | Speed boost, jump boost, aim gun, camera high / low, stance, noclip |
 | **Board** | Pick the board model (saved for next time) |
 | **Skater** | Stance, posture, style, trucks, wheels and board of the character you play. Lucia and Jason each keep their own (wheels 1 to 4 sound soft, 5 and up hard), in `plugins\skate\skater_setup.ini` |
@@ -177,7 +176,7 @@ Cobbles and brick, dirt and gravel now and then catch the wheels as litter does.
 While the board is in her inventory she carries it: under her left arm for regular, her right for goofy, also beside a drawn gun (then it is
 clamped under that arm). In a car, during a mission it was put away for, or after dying it is out of sight and comes back by itself. Holding
 it as a weapon she holds it like one. Either way a tap of **Triangle** gets her onto it; held, or while **LT** targets, Triangle is Leonida's.
-**LB + D-pad left** swaps between carrying it and holding it as a weapon.
+While she carries it, **Skateboard as weapon** in the MODS tab of Leonida's wheel (hold **LB**) puts it in her hands as a weapon; picking another weapon puts it back under her arm.
 
 With the skateboard weapon script: when she drops that weapon, it is this board that lies there. Triangle, the pull and the kick-up
 work as with any board she left. It stays where it is while she drives off or draws a gun.
@@ -397,7 +396,7 @@ Then start the game. Each section holds at most 12 pieces (64 in all). Picks tha
 
 Open VISE Menu with **F4** or **Insert**, or **RB** + **D-pad left** on the pad (VISE's default; changeable in VISE
 Menu settings). vise-skate no longer uses F4 or Insert, and while VISE Menu is open the park editor and the review
-ignore the keyboard. Keep VISE's pad combo on **RB** + **D-pad left** or **RB** + **A** (not **LB** + **D-pad left**:
+ignore the keyboard. Keep VISE's pad combo on **RB** + **D-pad left** or **RB** + **A** (not **LB** + a D-pad button:
 that starts and stops skating). D-pad moves, **A** picks, **B** goes back. vise-skate adds one small page, **Skate**, as a fallback;
 everything else is in the [Skate app](#the-skate-app):
 
@@ -415,7 +414,7 @@ Change them in the `[keys]` block of `vise-skate.ini` (a key name such as `F11`,
 
 | Key (`vise-skate.ini`) | Default | Does |
 |---|---|---|
-| `key_start_stop` | **F11** | Start / stop skating (same as **LB** + **D-pad left**) |
+| `key_start_stop` | **F11** | Start / stop skating |
 | `key_editor` | **F3** | Open the park editor |
 | `key_marker` | **PgUp** | Return to the marker while riding (same as **LB** + **D-pad up**) |
 | `key_replay` | **PgDn** | Start / end the review (same as **View**; also resumes it after photo mode) |
@@ -428,12 +427,11 @@ for camera keys). The pad chords are fixed.
 
 | Problem | Fix |
 |---|---|
-| Stuck frozen, or walking through things, after you stop skating | Start skating and stop again (**LB** + **D-pad left** twice) |
+| Stuck frozen, or walking through things, after you stop skating | Start skating and stop again (**F11** twice) |
 | The phone won't open | It is blocked while **LB** is held, and for a moment after you stop skating. Let go of LB and of **D-pad up**, wait, try again |
 | Can't find the board or teleport lists | They are in the **Skate** app on the phone |
 | No **Skate** tile on the phone, or it says the skate mod did not answer | phone-kit or the skate mod did not load: look for `[phone-kit]` and `[skate]` in `vise.log`. Until then `skate_menu_phone=0` in the ini brings the old menu back |
 | The marker lines or the on-screen tools don't show | Switch the game to borderless or windowed (exclusive fullscreen hides them) |
-| LB + D-pad left does nothing | On the board it is off: press **Y** first. On foot: get out of the car, finish the cutscene, or wait until you can move freely |
 | Gun mode: LT does nothing | Equip a gun on foot before you start skating |
 | Boost refused | Be on the board, not bailing |
 | Park editor won't open | Get out of the car / cutscene; if you were skating, it waits for skating to stop |

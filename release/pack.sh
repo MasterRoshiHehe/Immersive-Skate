@@ -10,6 +10,7 @@ mkdir -p dist/pack/scripts/phone_kit/apps dist/pack/licences
 cd dist/pack
 cp -r "$root/release/plugins" .
 cp -r "$root/phone/skate" scripts/phone_kit/apps/skate
+cp -r "$root/weapon/." .
 cp "$root"/{README,CHANGELOG,CONTROLS}.md .
 cp "$root/LICENSE" "$root/NOTICE" licences/
 cp "$root/runtime/LICENSE" licences/runtime-LICENSE

@@ -1,7 +1,15 @@
 # Immersive Skate changelog
 
 All rounds are on top of [vise-skate](https://github.com/xdyujx/vise-skate) 0.15.1 by xdyujx. Each round is one commit, newest first.
-The log file calls them `chain1` to `chain49`. All of it is vibecoded with Claude.
+The log file calls them `chain1` to `chain53`. All of it is vibecoded with Claude.
+
+## The board as a weapon, slippery roads (50-53)
+
+- **53**: Wet roads are more slippery. In a powerslide on a road that is too wet the board can slide out. Not confirmed in play yet.
+- **52**: "Skateboard as weapon" in the wheel. LB + D-pad left is gone. Not confirmed in play yet.
+- **51**: The board in her inventory is carried under her arm.
+- **50**: A dropped skateboard weapon becomes the real board. Cobbles, brick, dirt and gravel feel rougher and can catch the wheels.
+- New beside the plugin: the script and pictures that make the skateboard a melee weapon (`weapon`).
 
 ## Weather, ground and pushing (36-49)
 

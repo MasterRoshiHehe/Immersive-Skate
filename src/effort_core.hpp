@@ -12,18 +12,20 @@ namespace effort {
 
 constexpr float kFloor = 0.10f;   // of her full stamina: skating never takes her below this, so she can still run
 constexpr float kTired = 0.25f;   // below this pushes come slower
+constexpr float kWhole = 0.3f;    // s the button stays down for Skate once a push began: let go sooner, she breaks the push off (measured in its engine: .2 s is nearly enough, .3 s is)
 constexpr float kEasy = 0.012f, kHard = 0.024f;  // share of the full stamina per push, calm and hammered
 
 struct Out {
     float cost = 0;       // share of the full stamina to take now
     bool block = false;   // keep the push button from Skate this tick
     bool pushed = false;  // a push began
+    bool keep = false;    // Skate is to see the button down still, so that the push is a whole one
 };
 
 struct Pusher {
     static constexpr float kLeak = 0.55f, kCalm = 2.2f, kFull = 5.5f;  // one push every 2 s never leaves "calm"
     static constexpr float kHeldS = 0.9f, kMinGapS = 0.18f, kSlowestS = 1.7f;
-    float heat = 0, since = 9, breath = 0;
+    float heat = 0, since = 9, whole = 9;
     bool was = false, letting = false;
 
     float haste() const { return std::clamp((heat - kCalm) / (kFull - kCalm), 0.0f, 1.0f); }
@@ -35,19 +37,23 @@ struct Pusher {
         dt = std::clamp(dt, 0.0f, 0.25f);
         heat = std::max(0.0f, heat - kLeak * dt);
         since += dt;
+        if (!can) whole = 9;
+        whole += dt;
         if (!button || !can) {
             was = button, letting = false;
+            o.keep = whole < kWhole;
             return o;
         }
         const float weak = std::clamp((kTired - have) / (kTired - kFloor), 0.0f, 1.0f);
         const float gap = std::max(was ? kHeldS : kMinGapS, weak * kSlowestS);
         if ((!was || !letting || since >= kHeldS) && since >= gap) {
-            o.pushed = true, letting = true, since = 0;
+            o.pushed = true, letting = true, since = whole = 0;
             if (!calm) heat = std::min(kFull, heat + 1.0f);
             o.cost = calm ? kEasy : kEasy + (kHard - kEasy) * haste();
         }
         // out of breath: the button reaches Skate for the push itself, not for the wait after it
-        if (weak > 0 && (!letting || since > 0.3f)) o.block = true;
+        o.keep = whole < kWhole;
+        if (weak > 0 && !o.keep) o.block = true;
         was = true;
         return o;
     }

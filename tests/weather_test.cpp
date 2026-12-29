@@ -117,7 +117,7 @@ int main() {
     // The grip gives out in a powerslide: never dry, damp, slow or at once; as often as said when soaked.
     const auto falls = [](float wet, float v, float by, float s) {
         int n = 0;
-        SlideOut o{0, 12345};
+        SlideOut o{0, 1, 12345};
         for (int i = 0; i < 20000; ++i) {
             o.tick(false, wet, v, by, 1 / 60.f);
             for (float t = 0; t < s; t += 1 / 60.f)
@@ -125,11 +125,16 @@ int main() {
         }
         return n / 20000.f;
     };
-    CK(falls(0, 9, 1, 3) == 0 && falls(.35f, 9, 1, 3) == 0 && falls(1, 2.4f, 1, 3) == 0 && falls(1, 9, 0, 3) == 0 && falls(1, 9, 1, .18f) == 0);
+    CK(falls(0, 9, 1, 3) == 0 && falls(.04f, 9, 1, 3) == 0 && falls(1, 1.4f, 1, 3) == 0 && falls(1, 9, 0, 3) == 0 && falls(1, 9, 1, .18f) == 0);
     CK(!SlideOut{}.tick(true, 1, NAN, 1, .016f));
     const float short_ = falls(1, 8, 1, .4f), usual = falls(1, 8, 1, .8f), long_ = falls(1, 8, 1, 1.3f), half = falls(.65f, 8, 1, .8f);
     std::printf("soaked: %.0f %% in .4 s, %.0f %% in .8 s, %.0f %% in 1.3 s; 65 %% wet: %.0f %% in .8 s\n", short_ * 100, usual * 100, long_ * 100, half * 100);
-    CK(short_ > .05f && short_ < .11f && usual > .19f && usual < .24f && long_ > .32f && long_ < .39f && half > .07f && half < .13f);
+    CK(short_ > .15f && short_ < .21f && usual > .42f && usual < .48f && long_ > .63f && long_ < .7f && std::fabs(half - usual) < .02f);
+    // The slides of a run in a young storm, 12-29: .7 to 1.2 s at 3 to 4 m/s on a road 14 to 39 % wet
+    const auto felt = [](float road) { return (road - .05f) / .95f; };
+    const float young = falls(felt(.14f), 3.5f, 1, 1), stormy = falls(felt(.24f), 3.5f, 1, 1), later = falls(felt(.39f), 3.5f, 1, 1);
+    std::printf("1 s at 3.5 m/s: %.0f %% on a road 14 %% wet, %.0f %% at 24 %%, %.0f %% at 39 %%\n", young * 100, stormy * 100, later * 100);
+    CK(young > .06f && young < .15f && stormy > .2f && stormy < .35f && later > .4f && later < .55f);
     std::printf(bad ? "%d bad\n" : "weather ok\n", bad);
     return bad != 0;
 }

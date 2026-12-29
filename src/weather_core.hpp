@@ -96,22 +96,23 @@ struct Ride {
 // A powerslide on ground that is too wet: the grip gives out, the board shoots on and she falls over backwards. The longer, faster
 // and wetter the slide, the likelier. Measured in Skate's engine: a slide from 8.5 m/s lasts .4 to 2 s.
 struct SlideOut {
-    static constexpr float kFrom = .35f;       // the game calls a road wet from here on
+    static constexpr float kFrom = .04f, kFull = .44f;  // of what she feels: a storm of a minute already counts, the road is then 15 to 40 % wet
     static constexpr float kFree = .2f;        // s: the start of a slide always holds
-    static constexpr float kPerSecond = .4f;   // soaked and fast: 21 % for a slide of .8 s, 36 % for 1.3 s
-    static constexpr float kSlow = 2.5f, kFast = 5;  // m/s
+    static constexpr float kPerSecond = 1;     // wet and fast: 45 % for a slide of .8 s, 67 % for 1.3 s
+    static constexpr float kSlow = 1.5f, kFast = 3.5f;  // m/s
     static constexpr float kKeeps = .7f, kBack = 2.5f;  // of her speed, the board keeps all of it; rad/s, feet first
-    float slid = 0;
+    float slid = 0, holds = 1;  // holds: the chance that this slide held so far, for the log
     uint32_t seed = 1;
 
     static float chance(float wet, float v, float by) {  // per second
-        return kPerSecond * by * std::clamp((wet - kFrom) / (1 - kFrom), 0.0f, 1.0f) * std::clamp((v - kSlow) / (kFast - kSlow), 0.0f, 1.0f);
+        return kPerSecond * by * std::clamp((wet - kFrom) / (kFull - kFrom), 0.0f, 1.0f) * std::clamp((v - kSlow) / (kFast - kSlow), 0.0f, 1.0f);
     }
     bool tick(bool slides, float wet, float v, float by, float dt) {
-        if (!slides || !std::isfinite(v)) return slid = 0, false;
+        if (!slides || !std::isfinite(v)) return slid = 0, holds = 1, false;
         dt = std::clamp(dt, 0.0f, .1f), slid += dt;
         const float c = chance(wet, v, by);
         if (slid <= kFree || !(c > 0)) return false;
+        holds *= 1 - std::min(c * dt, 1.0f);
         seed ^= seed << 13, seed ^= seed >> 17, seed ^= seed << 5;
         return static_cast<float>(seed >> 8) / 16777216.0f < c * dt;
     }

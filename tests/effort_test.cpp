@@ -35,7 +35,7 @@ int main() {
     CK(spam.have < 0.3f && spam.have >= effort::kFloor - 1e-4f);
     CK(held.pushes > 25 && held.have < 0.6f);
     CK(tired.pushes >= 5 && tired.pushes <= 7 && fresh.pushes > 30 && fresh.blocked < 200);
-    CK(tired.blocked > 100);
+    CK(tired.blocked > 80);
     CK(ride(0.2f, 1.8f, 60, 1, 0.02f).have > 0.95f);  // with the game's recovery calm pushing costs nothing
     CK(std::fabs(ride(0.1f, 0.15f, 60, 1).have - effort::kFloor) < 1e-3f);
     CK(effort::trick("ID_TRICK_FLIP_KICKFLIP") > effort::trick("ID_TRICK_FLIP_OLLIE") && effort::trick("GRIND_FS_50_50") > 0);
@@ -72,6 +72,15 @@ int main() {
     effort::Pusher p;
     CK(!p.tick(true, false, 1, 0.03f).pushed);  // in the air the button is a trick
     CK(!p.tick(true, false, 0.1f, 0.03f).block);
+    for (const float have : {1.0f, 0.24f, 0.1f}) {  // a short tap still makes a whole push, tired or not; off the wheels it is let go
+        effort::Pusher w;
+        CK(w.tick(true, true, have, 1 / 30.f).pushed);
+        int kept = 0;
+        for (int i = 0; i < 60; ++i) kept += w.tick(false, true, have, 1 / 30.f).keep;
+        CK(kept >= 8 && kept <= 9);
+        for (int i = 0; i < 60; ++i) w.tick(false, true, have, 1 / 30.f);
+        CK(w.tick(true, true, have, 1 / 30.f).keep && !w.tick(false, false, have, 1 / 30.f).keep && !w.tick(false, true, have, 1 / 30.f).keep);
+    }
     CK(effort::take(0.05f, 0.1f) == 0 && effort::take(0.12f, 0.1f) < 0.021f && effort::take(1, 0.02f) == 0.02f);
     const float s1 = ride(0.2f, 1.8f, 120, 1).sweat, s2 = ride(0.1f, 0.15f, 60, 1).sweat, s3 = ride(0.2f, 1.8f, 900, 1, 0.02f).sweat;
     std::printf("sweat: calm 2 min %.2f, hammered 1 min %.2f, calm 15 min %.2f\n", s1, s2, s3);

@@ -176,7 +176,7 @@ Cobbles and brick, dirt and gravel now and then catch the wheels as litter does.
 While the board is in her inventory she carries it: under her left arm for regular, her right for goofy, also beside a drawn gun (then it is
 clamped under that arm). In a car, during a mission it was put away for, or after dying it is out of sight and comes back by itself. Holding
 it as a weapon she holds it like one. Either way a tap of **Triangle** gets her onto it; held, or while **LT** targets, Triangle is Leonida's.
-While she carries it, **Skateboard as weapon** in the MODS tab of Leonida's wheel (hold **LB**) puts it in her hands as a weapon; picking another weapon puts it back under her arm.
+While she carries it and has nothing else in her hands, **RT** (attack) puts it in her hands as a weapon, and from then on **RT** swings it. **Skateboard as weapon** in the MODS tab of Leonida's wheel (hold **LB**) does the same. Picking another weapon, or none, in the wheel puts it back under her arm. Throw it (**LT** + **X**) or drop it to be rid of it.
 
 With the skateboard weapon script: when she drops that weapon, it is this board that lies there. Triangle, the pull and the kick-up
 work as with any board she left. It stays where it is while she drives off or draws a gun.
@@ -189,8 +189,8 @@ board goes on without her; pull it back as after any fall. Puddles do not count.
 ### wet roads and wind
 
 On wet roads the wheels hold less: wider turns, longer powerslides, and the board loses a little speed while it rolls. In a
-powerslide on a road that is too wet the grip can give out: the board shoots on and she falls over backwards (on a soaked road
-about one in five for a slide of 0.8 s; longer, faster and wetter is riskier). It
+powerslide on a road that is too wet the grip can give out: the board shoots on and she falls over backwards (for a slide
+of 1 s about one in ten on a road that just got wet, one in four after a few minutes of rain, one in two on a wet one; longer and faster is riskier). It
 follows how wet the game's roads are, so it stays after the rain and goes as they dry; under a roof it is dry.
 Riding into a strong wind slows her, wind from behind helps a little. A light wind (below 5 m/s) does nothing.
 ini: `wet_ground` and `wind`, 1 = normal, 0 = off, up to 2.
@@ -209,7 +209,7 @@ tread. ini `tracks=0` = none.
 Pushing uses Leonida's stamina: a calm push costs about 1 %, hammering the button twice that, a trick about 1 % (manuals,
 powerslides and reverts are free). On the board it comes back only while she rolls: 2 seconds after her last push and 1
 after her last trick, about 5 % a second. Off the board Leonida fills it up as usual. Below a quarter of it the pushes come
-slower. It never goes below a tenth, so she can still run.
+slower, but each one is a whole one, however short the tap. It never goes below a tenth, so she can still run.
 Push in rhythm to go faster than holding the button does: tap **A** (or **X**) as her pushing foot comes down. Each tap in
 time takes her a step faster and quickens her stride as much as it does the board, so the next tap comes a little sooner; a landing without one is a step back. It
 only gives: holding is what it always was, a tap out of time leads to the next push all the same, and one in time costs a calm

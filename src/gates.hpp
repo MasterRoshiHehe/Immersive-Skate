@@ -17,6 +17,14 @@ namespace gates {
 void init(const vise_host_api_v1* host, const std::wstring& ini_path);
 // Every tick. `riding` = on the board, no bail; `board` = the board is out (logging only); `ped` = the player.
 void tick(bool riding, bool board, const vise::NativeHandle& ped);
+// Her skateboard as a weapon stays in her inventory, and in the wheel, when she puts it away. The game keeps a bat only in
+// her hands ("can't be put away": it throws it on the ground); the weapon script's copy of the bat is the one that can.
+// true = the game has taken that over (ini board_in_wheel).
+bool board_stays();
+// One of the game's own full menus is up (shop, pause, help and two more its own code asks about): its name, else nullptr.
+const char* menu_up();
+// Logs which of the game's screens came up or went away, some times a session (`on`: the board is out).
+void watch_screens(bool on);
 // Script thread: logs every condition as it is now, with what just happened (a button), some times a session.
 void note(const char* what);
 // Script thread: questions asked while one of these exists get the game's own answer.

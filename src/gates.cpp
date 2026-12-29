@@ -54,6 +54,26 @@ constexpr uint64_t kActiveRva = 0x04BCFBB0;
 constexpr uint8_t kActiveFirst[] = {0x56, 0x57, 0x48, 0x83, 0xEC, 0x38, 0x83, 0x79, 0x10, 0x00};
 constexpr int32_t kActiveFlags = 1026;
 
+// "Is this weapon only for the hands": a weapon without flag 0x81 in its info. Asked wherever the game puts weapons away,
+// throws them down or counts them (about 30 callers). desc+8 = the weapon's row: +0x20 its hash. The script's copy shares
+// the bat's info, so the flag itself would change every bat.
+constexpr uint64_t kHandsOnlyRva = 0x01138050;
+constexpr uint8_t kHandsOnlyFirst[] = {0x56, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8B, 0x01, 0x48, 0x89, 0xCE, 0x48, 0x85, 0xC0};
+constexpr uint32_t kBoardWeapon = 0x470A611A;  // weaponspec_melee_skateboard
+using HandsOnly = uint32_t (*)(void* desc);
+void* g_hands_only = nullptr;
+bool g_stays = false;
+std::atomic<uint32_t> g_stays_said{0};
+
+// The game's screens: *(image + this) = their keeper, +0x20 the list of {u32 name hash, screen*}, +0x28 u16 how many.
+// A screen's byte +0x3A: 2 = shown (the game's own test for its menus, 0x027899B0 and 0x04EC8AB0).
+constexpr uint64_t kScreensRva = 0x0999ABD8;
+struct Screen {
+    uint32_t hash;
+    const char* name;
+};
+constexpr Screen kMenus[] = {{0x4CE02008, "shop_menu"}, {0x01C46AD2, "pause_menu"}, {0xD18A333E, "help_menu"}, {0x7B28CD27, "menu 7B28CD27"}, {0x40F57733, "menu 40F57733"}};  // the ones those tests name
+
 const vise_host_api_v1* g_host = nullptr;
 bool g_on = false;
 void* g_native[kAsks] = {};
@@ -121,6 +141,38 @@ uint32_t may_use(void* ped, int32_t state, uint32_t flag) {
     if ((yes & 0xFF) || !ped || ped != g_ped.load(std::memory_order_relaxed) || (state != kPhoneState && state > 0) || !riding_now()) return yes;
     g_refused.fetch_add(1, std::memory_order_relaxed);
     return 1;
+}
+
+uint32_t hands_only(void* desc) {
+    if (desc) {
+        const auto* row = *reinterpret_cast<const uint8_t* const*>(static_cast<const uint8_t*>(desc) + 8);
+        if (row && *reinterpret_cast<const uint32_t*>(row + 0x20) == kBoardWeapon) {
+            g_stays_said.fetch_add(1, std::memory_order_relaxed);
+            return 0;
+        }
+    }
+    return reinterpret_cast<HandsOnly>(g_hands_only)(desc);
+}
+
+template <class T>
+bool peek(uint64_t at, T* to, size_t n = 1) {  // the game may take a screen away meanwhile: no pointer of its is trusted
+    SIZE_T got = 0;
+    return at > 0x10000 && ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void*>(at), to, n * sizeof(T), &got) && got == n * sizeof(T);
+}
+struct Entry {
+    uint32_t hash, pad;
+    uint64_t screen;
+};
+int screens(Entry* to, int most) {
+    static const uint64_t image = reinterpret_cast<uint64_t>(GetModuleHandleW(nullptr));
+    uint64_t keeper = 0, list = 0;
+    uint16_t n = 0;
+    if (!peek(image + kScreensRva, &keeper) || !peek(keeper + 0x20, &list) || !peek(keeper + 0x28, &n) || !n || n > most || !peek(list, to, n)) return 0;
+    return n;
+}
+bool shown(const Entry& e) {
+    uint8_t state = 0;
+    return peek(e.screen + 0x3A, &state) && state == 2;
 }
 
 bool hook(const char* name, uint64_t rva, void* detour, void** original, const uint8_t* first, uint32_t n) {
@@ -212,6 +264,10 @@ void note(const char* what) {
 
 void init(const vise_host_api_v1* host, const std::wstring& ini_path) {
     g_host = host;
+    if (GetPrivateProfileIntW(L"skate", L"board_in_wheel", 1, ini_path.c_str()) != 0 && vise::Host(host).has_hooks()) {
+        g_stays = hook("the hands-only weapon check", kHandsOnlyRva, reinterpret_cast<void*>(&hands_only), &g_hands_only, kHandsOnlyFirst, sizeof(kHandsOnlyFirst));
+        logf(g_stays ? VISE_LOG_INFO : VISE_LOG_WARN, "her skateboard %s", g_stays ? "stays in the weapon wheel when she puts it away" : "can't stay in the weapon wheel: the game drops it as before");
+    }
     if (GetPrivateProfileIntW(L"skate", L"board_checks", 1, ini_path.c_str()) == 0) return logf(VISE_LOG_INFO, "off (ini board_checks=0)");
     if (!vise::Host(host).has_hooks()) return logf(VISE_LOG_WARN, "this VISE has no hooks: the phone may close by itself on the board");
     int n = 0;
@@ -225,7 +281,44 @@ void init(const vise_host_api_v1* host, const std::wstring& ini_path) {
          n, kAsks, phone ? "yes" : "no", cam ? "yes" : "no", active ? "yes" : "no");
 }
 
+bool board_stays() { return g_stays; }
+
+const char* menu_up() {
+    static Entry e[256];
+    const int n = screens(e, static_cast<int>(std::size(e)));
+    for (int i = 0; i < n; ++i)
+        for (const Screen& m : kMenus)
+            if (e[i].hash == m.hash && shown(e[i])) return m.name;
+    return nullptr;
+}
+
+void watch_screens(bool on) {
+    static ULONGLONG next = 0;
+    static int left = 60;
+    static uint32_t was[64] = {};
+    static int was_n = -1;
+    const ULONGLONG now = GetTickCount64();
+    if (!on || left <= 0 || now < next) return;
+    next = now + 500;
+    static Entry e[256];
+    const int n = screens(e, static_cast<int>(std::size(e)));
+    if (!n && was_n <= 0) return;
+    uint32_t is[64];
+    int k = 0;
+    for (int i = 0; i < n && k < 64; ++i)
+        if (shown(e[i])) is[k++] = e[i].hash;
+    if (k == was_n && !std::memcmp(is, was, k * sizeof(is[0]))) return;
+    char b[400] = "";
+    int at = 0;
+    for (int i = 0; i < k && at < 380; ++i) at += std::snprintf(b + at, sizeof(b) - at, " %08X", is[i]);
+    logf(VISE_LOG_INFO, "the game's screens up now, %d of %d:%s", k, n, b);
+    std::memcpy(was, is, k * sizeof(is[0]));
+    was_n = k;
+    --left;
+}
+
 void tick(bool riding, bool board, const vise::NativeHandle& ped) {
+    if (static uint32_t told = 0; g_stays && !told && (told = g_stays_said.load()) != 0) logf(VISE_LOG_INFO, "the game asked about her skateboard and was told that it can be put away");
     if (!g_on) return;
     g_player = ped;
     {  // twice a second; one line when an answer changes, on foot only for the first few (what they are when it does work)

@@ -176,7 +176,9 @@ Cobbles and brick, dirt and gravel now and then catch the wheels as litter does.
 While the board is in her inventory she carries it: under her left arm for regular, her right for goofy, also beside a drawn gun (then it is
 clamped under that arm). In a car, during a mission it was put away for, or after dying it is out of sight and comes back by itself. Holding
 it as a weapon she holds it like one. Either way a tap of **Triangle** gets her onto it; held, or while **LT** targets, Triangle is Leonida's.
-While she carries it and has nothing else in her hands, **RT** (attack) puts it in her hands as a weapon, and from then on **RT** swings it. **Skateboard as weapon** in the MODS tab of Leonida's wheel (hold **LB**) does the same. Picking another weapon, or none, in the wheel puts it back under her arm. Throw it (**LT** + **X**) or drop it to be rid of it.
+While she carries it and has nothing else in her hands, **RT** (attack) puts it in her hands as a weapon, and from then on **RT** swings it. **Skateboard as weapon** in the MODS tab of Leonida's wheel (hold **LB**) does the same. Picking another weapon, or none, in the wheel puts it back under her arm. Throw it (**LT** + **X**) or drop it to be rid of it. The board stays in the melee slot of Leonida's wheel while she carries it: pick it there and it is the weapon again. While she rides, or while it lies somewhere, the wheel can't draw it.
+
+None of the skate keys work while a shop, a tattoo or hair page, a wardrobe, a mirror, a menu or (off the board) her phone is open.
 
 With the skateboard weapon script: when she drops that weapon, it is this board that lies there. Triangle, the pull and the kick-up
 work as with any board she left. It stays where it is while she drives off or draws a gun.

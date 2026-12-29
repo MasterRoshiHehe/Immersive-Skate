@@ -1,5 +1,5 @@
 --!strict
--- skateboard_melee_test.luau  (build 13, 2026-12-29)
+-- skateboard_melee_test.luau  (build 14, 2026-12-29)
 -- In-game TEST for "the skateboard as a melee weapon". Not the real feature.
 --
 -- What it checks, all written to vise.log with the prefix "skateboard_test:":
@@ -19,6 +19,8 @@
 --   8. The weapon picture at the top left of the screen: the wheel's icon (scripts\skateboard\icon.png).
 --   9. A dropped copy becomes the skate mod's own board (vise-skate chain50 or newer): it rolls and can be
 --      ridden. "Skateboard as weapon" in the MODS tab of the wheel (the skate mod's row) puts it in her hands to fight.
+--  10. With vise-skate chain58 or newer the copy stays in her inventory, and in the wheel, while the skate mod has the
+--      board: pick it in the melee slot and the board in her hand becomes the weapon. No key works in a menu or a shop.
 --
 -- Key: NUMPAD 7 gives and draws the copy; NUMPAD 7 again takes it away (out of the inventory).
 -- The copy is also taken away when this script unloads. It talks to the skate mod only
@@ -149,6 +151,7 @@ end
 local want = "none" -- "give", "equip", "remove", "none"
 local want_s = 0.0
 local guid: buffer? = nil
+local lost_at_once = false -- it just left her inventory
 local had = false -- she had the copy at the last look (a loss we did not cause = dropped)
 
 local function give(ped: string)
@@ -706,6 +709,7 @@ local function ground_tick(ped: string, dt: number, held: boolean)
         dropped_s = 0.0
         guid = nil
         log("6. the copy left her inventory: looking for it on the ground")
+        lost_at_once = true
     elseif has then
         dropped_s = -1.0
     end
@@ -769,6 +773,8 @@ end
 -- the skate mod empties them (run of 2026-12-29). When the skate mod puts its board away the copy is back.
 -- The skate mod's row "Skateboard as weapon" in the wheel says so with weapon = true: then it is drawn as well.
 -- Without that skate mod nothing answers, and the board model on the game's pickup stays as it is.
+-- From chain58 on the skate mod sees to it that the game lets her put the copy away (stays = true in its events): then the
+-- copy is in her inventory all the time the board is hers, and only what follows "keeps" below is different.
 local ANSWER_S = 2.0
 local WEAPON_SLOTS = 0x5FF915FB -- SLOTID_WEAPON_CONTAINER (VendreArmes, measured in game)
 local skate_says: { any } = {} -- what the skate mod sent, handled in the tick (no natives in a listener)
@@ -787,6 +793,32 @@ local take_after = false -- it rolled off again before the copy was back
 local taking_s = -1.0 -- taking the copy away because the board lies loose
 local clear_h: string? = nil -- the pickup being removed
 local clear_s = 0.0
+local keeps = false -- a copy put away stays in her inventory (the skate mod says so)
+local lent = false -- the copy came with the skate mod's board: it goes when that board is put away for good
+local bare_s = 0.0 -- she carries the board and has no copy of it
+local quiet_s = 99.0 -- since a copy was given that must not be drawn
+local quiet_tries = 0
+local cover_s = 0.0 -- our board stays hidden: the skate mod's is still on its way into that hand
+local back_in_bag_s = 99.0 -- since one was put back because she can't draw it now
+local stowed_s, stowed_told = 0.0, false
+
+-- a shop, a mirror, a menu: no key counts
+local skate_screen = false
+vise.events.on("skate.screen", function(p: any)
+    skate_screen = type(p) == "table" and p.open == true
+end)
+local function screen_open(): boolean
+    if skate_screen then
+        return true
+    end
+    local okc, own = call("CAMERA::IS_GAMEPLAY_CAM_RENDERING", "->b")
+    local oki, idle = call("CAMERA::IS_CINEMATIC_CAM_RENDERING", "->b")
+    if okc and own == false and oki and idle == false and skate_state ~= "riding" then
+        return true
+    end
+    local oks, scene = call("ANIMSCENE::_IS_CUTSCENE_PLAYING", "->b")
+    return oks and scene == true
+end
 
 vise.events.on("skate.board_dropped", function(p: any)
     if type(p) == "table" then
@@ -801,7 +833,10 @@ vise.events.on("skate.board", function(p: any)
         elseif type(p.x) == "number" and type(p.y) == "number" and type(p.z) == "number" then
             skate_at = { p.x, p.y, p.z }
         end
-        table.insert(skate_says, { state = p.state, weapon = p.state == "away" and p.weapon == true })
+        if p.state ~= "loose" then
+            keeps = p.stays == true
+        end
+        table.insert(skate_says, { state = p.state, weapon = p.state == "away" and p.weapon == true, over = p.over == true })
     end
 end)
 
@@ -932,8 +967,24 @@ local function real_tick(ped: string, dt: number, held: boolean)
             log("9. skate mod's board: " .. skate_state)
             draw = s.weapon == true
             owed = draw or (skate_state == "away" and linked == ped)
+            if cover_s > 0 then
+                cover_s = if skate_state == "away" and s.over then 0.56 else 0.0
+            end
+            if skate_state == "away" and lent then
+                lent = false
+                if not draw and not held then
+                    owed = false
+                    if has_it(ped) then
+                        taking_s = 0.0
+                    end
+                end
+            end
             if skate_state == "away" then
                 linked = nil
+            elseif keeps then
+                if has_it(ped) then
+                    linked = ped
+                end
             elseif linked ~= nil then
                 take_after = back_s >= 0
                 if has_it(ped) and not held then
@@ -957,6 +1008,30 @@ local function real_tick(ped: string, dt: number, held: boolean)
                 log("9. from weapon to skating: the copy on the ground is taken away")
             end
         end
+    end
+
+    if lost_at_once then
+        lost_at_once = false
+        if keeps and quiet_s < 5.0 then
+            quiet_tries = 99
+            log("10. FAILED: the game throws the copy away all the same; the wheel stays without it")
+        end
+    end
+    -- she carries the board: its copy belongs in her inventory, so that the wheel has it, but not in her hands
+    quiet_s += dt
+    local bare = keeps and skate_state == "hand" and not held and want == "none" and take_s < 0 and back_s < 0 and taking_s < 0
+        and clear_h == nil and dropped_s < 0 and asked_for == nil and quiet_tries < 3 and not has_it(ped)
+    bare_s = if bare then bare_s + dt else 0.0
+    if bare_s > 0.8 and quiet_s > 10 and not screen_open() then
+        bare_s, quiet_s, given_s = 0.0, 0.0, 0.0
+        quiet_tries += 1
+        lent = linked ~= ped
+        linked = ped
+        local ok, r = call("VISE::_GIVE_ITEM_TO_PED", "h,u32,i32->i32", ped, reg.item_hash or reg.spec_hash, 1)
+        log("10. the board she carries goes into her weapons too -> " .. tostring(if ok then r else "call failed"))
+    elseif skate_state == "hand" and quiet_s > 3 and quiet_s < 90 and has_it(ped) then
+        quiet_s, quiet_tries = 99.0, 0
+        log("10. the wheel has the board while she carries it")
     end
 
     if take_s >= 0 then
@@ -1056,7 +1131,7 @@ local function real_tick(ped: string, dt: number, held: boolean)
 end
 
 ---------------------------------------------------------------------------------------------------
--- minimap and map marker with the user's own picture, one per board that lies loose
+-- minimap and map marker with our own picture, one per board that lies loose
 local MARKER_PICTURE = "skateboard/marker.png" -- in the scripts folder
 local MARKER_SIZE = 1.3 -- the picture is wide and low, so a bit over a normal marker
 local STYLE_SAFEHOUSE = 0xFA79D23F -- the style VISE's own marker styles start from
@@ -1292,6 +1367,38 @@ local function hud_unload()
     end
 end
 
+-- a copy that is put away may hang on her body as a bat: hidden, the board is the one she carries
+local function stowed_tick(ped: string, dt: number, held: boolean)
+    stowed_s += dt
+    if held or not keeps or stowed_s < 0.2 or not has_it(ped) then
+        return
+    end
+    stowed_s = 0.0
+    local list: { string } = {}
+    if last_bat ~= nil then
+        table.insert(list, last_bat)
+    end
+    local ok, x, y, z = call("ENTITY::GET_ENTITY_COORDS", "h,b->v3", ped, true)
+    if ok and bat_model ~= nil and type(x) == "number" then
+        local okc, h = call("OBJECT::GET_CLOSEST_OBJECT_OF_TYPE", "v3,f32,u64,u64,b->h", x, y, z, 1.5, bat_model, 0, false)
+        if okc and valid(h) then
+            table.insert(list, h)
+        end
+    end
+    for _, h in list do
+        if exists(h) and attached(h) and not known(h) and weapon_type(h) == weapon_hash() then
+            local okv, v = call("ENTITY::IS_ENTITY_VISIBLE", "h->b", h)
+            if okv and v == true then
+                call("ENTITY::SET_ENTITY_VISIBLE", "h,b->", h, false)
+            end
+            if not stowed_told then
+                stowed_told = true
+                log("10. put away, the bat hangs on her body: hidden, it was visible " .. tostring(v))
+            end
+        end
+    end
+end
+
 local function board_tick(ped: string, dt: number, held: boolean)
     local obj = if held then weapon_object(ped) else nil
     if obj == nil then
@@ -1325,6 +1432,13 @@ local function board_tick(ped: string, dt: number, held: boolean)
         return
     end
     grip_tick(ped, obj, dt)
+    if cover_s > 0 then
+        local okv, v = call("ENTITY::IS_ENTITY_VISIBLE", "h->b", board)
+        if okv and v == true then
+            call("ENTITY::SET_ENTITY_VISIBLE", "h,b->", board, false)
+        end
+        return
+    end
     keep_visible(board)
     if not looked then
         looked = true
@@ -1424,6 +1538,27 @@ local function empty_hands(ped: string, w: number): boolean
 end
 local wheel_s = 9.0 -- since the weapon wheel's button was last down (L1, or Tab)
 
+-- in her hands though it should not be: a copy only given to have it in the wheel, or picked while the board is under her
+-- feet or lies somewhere. Back into her inventory with it.
+local function back_in_bag(ped: string, dt: number): boolean
+    back_in_bag_s += dt
+    local quiet = quiet_s < 2.0 and wheel_s > 1.0
+    if not keeps or held_was or want ~= "none" or not (quiet or skate_state == "riding" or skate_state == "loose") then
+        return false
+    end
+    if back_in_bag_s > 0.25 then
+        back_in_bag_s = 0.0
+        local ok, bare = call("WEAPON::_GET_DEFAULT_UNARMED_WEAPON_HASH", "h->u32", ped)
+        call("WEAPON::SET_CURRENT_PED_WEAPON", "h,u32,b,i32,b,b,i32->", ped, if ok and type(bare) == "number" and bare ~= 0 then bare else 0x5595784F, true, 0, false, false, 0)
+        log(if quiet then "10. the game drew it by itself: put away" else "10. picked in the wheel, but her board is " .. skate_state .. ": put away")
+    end
+    local obj = weapon_object(ped)
+    if obj ~= nil then
+        call("ENTITY::SET_ENTITY_VISIBLE", "h,b->", obj, false)
+    end
+    return true
+end
+
 vise.on_tick(function(dt: number)
     local step = if dt > 0 and dt < 0.25 then dt else 1 / 60
     local ped = player()
@@ -1444,7 +1579,7 @@ vise.on_tick(function(dt: number)
         return
     end
 
-    if vise.input.just_pressed(KEY) and want == "none" then
+    if vise.input.just_pressed(KEY) and want == "none" and not screen_open() then
         if has_it(ped) then
             want = "remove"
             remove(ped, step, true)
@@ -1463,11 +1598,16 @@ vise.on_tick(function(dt: number)
         return vise.input.pad_is_down("LB") or vise.input.is_key_down(0x09)
     end)
     wheel_s = if okw and wheel == true then 0.0 else wheel_s + step
+    cover_s = math.max(0.0, cover_s - step)
+    if held and back_in_bag(ped, step) then
+        held = false
+    end
     if held ~= held_was then
         held_was = held
         log(if held then "in her hands" else "not in her hands")
         pcall(vise.events.emit, "skate.weapon", { held = held }) -- Triangle is the skate mod's while she holds it
         if held and skate_state == "hand" then -- one board: the skate mod's goes away, ours is in her hand
+            cover_s = 0.5
             pcall(vise.events.emit, "skate.board_stow", {})
             log("9. asked the skate mod to put its board away")
         elseif not held and skate_state == "away" and want == "none" and (wheel_s < 1.0 or not empty_hands(ped, now)) then
@@ -1483,6 +1623,7 @@ vise.on_tick(function(dt: number)
         end
     end
     board_tick(ped, step, held)
+    stowed_tick(ped, step, held)
     marks_tick(ped, step)
     hud_tick(ped, held)
     hits_tick(ped, step, held)

@@ -1,7 +1,17 @@
 # Immersive Skate changelog
 
 All rounds are on top of [vise-skate](https://github.com/xdyujx/vise-skate) 0.15.1 by xdyujx. Each round is one commit, newest first.
-The log file calls them `chain1` to `chain53`. All of it is vibecoded with Claude.
+The log file calls them `chain1` to `chain58`. All of it is vibecoded with Claude.
+
+## In the wheel, inside buildings (54-58)
+
+All of these have run in the game without errors, but have not been judged in play yet.
+
+- **58**: The board stays in the weapon wheel's melee slot while she carries it (`board_in_wheel=0` turns that off). No skate button works while a shop, mirror, wardrobe, menu or the phone is open on foot.
+- **57**: She passes the board from one hand to the other when it becomes the weapon.
+- **56**: With Immersive Gym Training, skating trains her muscles a tiny bit (`small_gains=0` turns that off). Less strength from rough ground.
+- **55**: Floors and walls inside buildings. Opening drawbridges and tree trunks can be solid, but the shapes for that come from the game's own files and are not included.
+- **54**: RT makes the carried board the weapon. Every push is a whole one, also when she is tired. The board slides out sooner on a wet road.
 
 ## The board as a weapon, slippery roads (50-53)
 

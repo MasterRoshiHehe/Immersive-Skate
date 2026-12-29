@@ -1,7 +1,7 @@
 # Immersive Skate
 
 Skate 3 skateboarding in the story mode of **Leonida**. Immersive Skate is a changed version of
-[xdyujx/vise-skate](https://github.com/xdyujx/vise-skate) 0.15.1, with 53 rounds of additions on top.
+[xdyujx/vise-skate](https://github.com/xdyujx/vise-skate) 0.15.1, with 58 rounds of additions on top.
 
 > **This is vibecoded.** Every change here was written by Claude (Anthropic's AI). MasterRoshiHehe decided what to build,
 > played it and said what was wrong. No human has reviewed the code line by line. Back up your files and your save.
@@ -15,6 +15,7 @@ Skate 3 skateboarding in the story mode of **Leonida**. Immersive Skate is a cha
 **The board is a weapon too**
 - The skateboard is a melee weapon with its own picture in the weapon wheel. She swings it like a bat.
 - Drop it and it is the real board: it rolls, and you can ride it. While it is hers and not in her hands, she carries it under her arm.
+- Carrying it with empty hands, **RT** makes it the weapon: she passes it from one hand to the other. It also stays in the wheel's melee slot.
 - A marker on the map shows where you left it.
 
 **On foot**
@@ -27,12 +28,13 @@ Skate 3 skateboarding in the story mode of **Leonida**. Immersive Skate is a cha
   Hold **R3** to look behind.
 - The settings are an app on the phone instead of a menu on the screen.
 - Pushing costs stamina and makes her sweat. Push in rhythm to go faster. Riding trains cardio, rough ground a little strength.
+  With Immersive Gym Training it also trains her muscles a tiny bit.
 
 **The world**
 - Grass, dirt, cobbles and sand slow the board, each with its own sound. Rough ground can catch the wheels. Wind and snow matter. Water ends the ride.
-- Wet roads are slippery. In a powerslide on a soaked road the board can shoot out from under her.
+- Wet roads are slippery. In a powerslide on a wet road the board can shoot out from under her.
 - Litter is knocked away. Raised road reflectors no longer stop you.
-- Tighter collision with cars and people.
+- Tighter collision with cars and people. Floors and walls inside buildings.
 
 **Falls**
 - Falls are the game's own ragdoll and keep your speed. The board stays where it lands, and slows down on its own.
@@ -44,13 +46,14 @@ What changed in each round: [CHANGELOG.md](CHANGELOG.md). Every button and setti
 | What | Version |
 |---|---|
 | Leonida, Xbox Series version, running on PC through a runtime | **1.0.2.1** |
-| [VISE](https://github.com/letilav0/VISE) in that runtime | played on **1.0.0** and **1.2.0** |
+| [VISE](https://github.com/letilav0/VISE) in that runtime | played on **1.0.0**, **1.2.0** and **1.2.1** |
 | [vise-skate](https://github.com/xdyujx/vise-skate/releases/tag/v0.15.1), installed with its own setup | **0.15.1** |
 | Skate 3 for Xbox 360, as an ISO of your own disc | for that setup |
 | [phone-kit](https://github.com/dazacode/phone-kit) | **0.3.0**, for the Skate app |
 | A controller | Xbox or PlayStation layout |
 
-Optional: Native First Person (riding in first person), Mod Wheel 0.2.2 or newer (not published yet: marker buttons and **Skateboard as weapon** in the wheel),
+Optional: Native First Person (riding in first person), [Immersive Mod Wheel](https://github.com/MasterRoshiHehe/Immersive-Mod-Wheel) (marker buttons and
+**Skateboard as weapon** in the wheel), [Immersive Gym Training](https://github.com/MasterRoshiHehe/Immersive-Gym-Training) **0.5.0** (muscles from skating),
 [Dynamic Weather & Seasons](https://github.com/kGierek/dynamic-weather-seasons) (snow).
 
 ## Install
@@ -80,8 +83,8 @@ Everything else is in the phone's **Skate** app.
 
 ## State
 
-Most of this has been played, but not every round was checked on its own. **Not confirmed in play yet:** the way back from carrying to weapon
-(52), more slippery wet roads and the slide out (53).
+Most of this has been played, but not every round was checked on its own. **Not confirmed in play yet:** everything new in rounds 52 to 58. It has
+run in the game without errors.
 
 Known gaps:
 
@@ -89,6 +92,7 @@ Known gaps:
 - Board tracks in snow do not look right. They also need a changed build of Dynamic Weather & Seasons that is not here.
 - Grind lines that follow a car's body need extra data made from your own game files. The tool for that is not in here yet,
   so cars keep the simple lines of the original.
+- Drawbridges and tree trunks need shapes made from the game's own files, which are not here. Without them the board goes through some of them.
 - phone-kit 0.3.0 can leave buttons dead when a car knocks the phone out of her hand. The fix for its
   `phone_kit_runtime.luau` is [phone/phone-kit-0.3.0-dead-buttons.patch](phone/phone-kit-0.3.0-dead-buttons.patch) (Apache-2.0,
   as phone-kit).
@@ -99,6 +103,27 @@ Known gaps:
 As the original: [docs/building.md](docs/building.md) and [docs/setup.md](docs/setup.md). `install.ps1` does not copy the phone
 app: put `phone\skate` in `scripts\phone_kit\apps\skate` yourself, and the
 contents of `weapon` in your VISE folder.
+
+## Works together with
+
+- **[Immersive Mod Wheel](https://github.com/MasterRoshiHehe/Immersive-Mod-Wheel)**: The marker buttons and **Skateboard as weapon** are in the MODS tab. Optional.
+- **[Immersive Gym Training](https://github.com/MasterRoshiHehe/Immersive-Gym-Training)**: Skating trains her muscles a tiny bit, within the same daily limit as climbing and fighting. Optional.
+- **[Immersive Needs](https://github.com/MasterRoshiHehe/Immersive-Needs)**: She does not stop for a hungry or tired pose while she is on the board. Optional.
+
+## My other Leonida mods
+
+- [Immersive Bodies](https://github.com/MasterRoshiHehe/Immersive-Bodies): CBBE bodies with physics, soft breasts, muscles that grow and body presets
+- [Immersive Clothing](https://github.com/MasterRoshiHehe/Immersive-Clothing): keeps clothes out of her body and out of each other
+- [Open RaceMenu Port](https://github.com/MasterRoshiHehe/Open-RaceMenu-Port): a character editor and outfit menu
+- [More Outfit Slots](https://github.com/MasterRoshiHehe/More-Outfit-Slots): more places to save outfits, on the phone
+- [Immersive Keep Outfit](https://github.com/MasterRoshiHehe/Immersive-Keep-Outfit): she keeps her outfit after loading and after missions
+- [Immersive Hair Growth](https://github.com/MasterRoshiHehe/Immersive-Hair-Growth): hair that grows with time
+- [Immersive Gym Training](https://github.com/MasterRoshiHehe/Immersive-Gym-Training): each exercise trains its own muscles
+- [Immersive Needs](https://github.com/MasterRoshiHehe/Immersive-Needs): hunger and thirst
+- [Immersive Showers](https://github.com/MasterRoshiHehe/Immersive-Showers): a free camera in the shower, and a towel afterwards
+- [Immersive Shop Hours](https://github.com/MasterRoshiHehe/Immersive-Shop-Hours): shops close at night
+- [Immersive Mod Wheel](https://github.com/MasterRoshiHehe/Immersive-Mod-Wheel): a MODS tab in the game's own wheel
+- [Immersive OStim](https://github.com/MasterRoshiHehe/Immersive-OStimLeonida): OStimGTA with the game's own look and controls (adults only)
 
 ## Credits
 

@@ -79,9 +79,12 @@ int main() {
     }
     In rain;
     rain.vx = 8, rain.wet = 1;
-    CK(std::fabs(after(rain).grip - .55f) < 1e-4f && std::fabs(after(rain).pull + .25f) < 1e-4f);
+    CK(std::fabs(after(rain).grip - .45f) < 1e-4f && std::fabs(after(rain).pull + .25f) < 1e-4f);
     CK(after(rain, 3, 0).grip == 1 && after(rain, 3, 0).pull == 0 && after(rain, 3, 9).grip == .2f);
-    CK(after(rain, .5f).grip > .7f);  // eased in
+    CK(after(rain, .5f).grip > .6f);  // eased in
+    rain.wet = .525f;
+    CK(std::fabs(after(rain).grip - .661f) < .01f);  // half wet is felt
+    rain.wet = 1;
     // Out of the rain, into a garage: dry again, exactly.
     Ride r = after(rain);
     rain.roof = true;
@@ -111,6 +114,22 @@ int main() {
     CK(std::fabs(after(white).grip - .35f) < 1e-4f);
     white.roof = true;
     CK(after(white).grip == 1 && after(white).pull == 0);
+    // The grip gives out in a powerslide: never dry, damp, slow or at once; as often as said when soaked.
+    const auto falls = [](float wet, float v, float by, float s) {
+        int n = 0;
+        SlideOut o{0, 12345};
+        for (int i = 0; i < 20000; ++i) {
+            o.tick(false, wet, v, by, 1 / 60.f);
+            for (float t = 0; t < s; t += 1 / 60.f)
+                if (o.tick(true, wet, v, by, 1 / 60.f)) { ++n; break; }
+        }
+        return n / 20000.f;
+    };
+    CK(falls(0, 9, 1, 3) == 0 && falls(.35f, 9, 1, 3) == 0 && falls(1, 2.4f, 1, 3) == 0 && falls(1, 9, 0, 3) == 0 && falls(1, 9, 1, .18f) == 0);
+    CK(!SlideOut{}.tick(true, 1, NAN, 1, .016f));
+    const float short_ = falls(1, 8, 1, .4f), usual = falls(1, 8, 1, .8f), long_ = falls(1, 8, 1, 1.3f), half = falls(.65f, 8, 1, .8f);
+    std::printf("soaked: %.0f %% in .4 s, %.0f %% in .8 s, %.0f %% in 1.3 s; 65 %% wet: %.0f %% in .8 s\n", short_ * 100, usual * 100, long_ * 100, half * 100);
+    CK(short_ > .05f && short_ < .11f && usual > .19f && usual < .24f && long_ > .32f && long_ < .39f && half > .07f && half < .13f);
     std::printf(bad ? "%d bad\n" : "weather ok\n", bad);
     return bad != 0;
 }

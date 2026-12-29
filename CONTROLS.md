@@ -188,7 +188,9 @@ board goes on without her; pull it back as after any fall. Puddles do not count.
 
 ### wet roads and wind
 
-On wet roads the wheels hold less: wider turns, longer powerslides, and the board loses a little speed while it rolls. It
+On wet roads the wheels hold less: wider turns, longer powerslides, and the board loses a little speed while it rolls. In a
+powerslide on a road that is too wet the grip can give out: the board shoots on and she falls over backwards (on a soaked road
+about one in five for a slide of 0.8 s; longer, faster and wetter is riskier). It
 follows how wet the game's roads are, so it stays after the rain and goes as they dry; under a roof it is dry.
 Riding into a strong wind slows her, wind from behind helps a little. A light wind (below 5 m/s) does nothing.
 ini: `wet_ground` and `wind`, 1 = normal, 0 = off, up to 2.

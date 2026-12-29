@@ -56,7 +56,7 @@ inline float length(const Air& a) { return std::sqrt(a.x * a.x + a.y * a.y + a.z
 inline bool agrees(const Air& a, float speed) { return std::isfinite(speed) && std::fabs(length(a) - speed) <= 0.5f + 0.1f * speed; }
 
 constexpr float kCalm = 5;          // m/s of wind that is not felt: the game's fair weather has 2 to 4
-constexpr float kSoakedGrip = .45f; // taken off the wheels' hold on soaked ground
+constexpr float kSoakedGrip = .55f; // taken off the wheels' hold on soaked ground; two thirds of it are felt at half wet already
 constexpr float kSoakedDrag = .25f; // m/s2
 constexpr float kSnowGrip = .65f;   // the same for snow: far less hold than on the wettest road
 constexpr float kSnowDrag = .3f;
@@ -88,8 +88,32 @@ struct Ride {
         wet += std::clamp(want - wet, -step, step);
         snow += std::clamp((in.snow && !in.roof ? 1.0f : 0.0f) - snow, -step, step);
         open += std::clamp((in.roof ? 0.0f : 1.0f) - open, -step, step);
-        grip = std::clamp(1 - std::max(kSoakedGrip * wet * wet_by, kSnowGrip * snow * snow_by), .2f, 1.0f);
+        grip = std::clamp(1 - std::max(kSoakedGrip * std::pow(wet, .7f) * wet_by, kSnowGrip * snow * snow_by), .2f, 1.0f);
         pull = std::clamp(push(in.air, in.vx, in.vy) * open * wind_by - std::max(kSoakedDrag * wet * wet_by, kSnowDrag * snow * snow_by), -3.0f, .8f);
+    }
+};
+
+// A powerslide on ground that is too wet: the grip gives out, the board shoots on and she falls over backwards. The longer, faster
+// and wetter the slide, the likelier. Measured in Skate's engine: a slide from 8.5 m/s lasts .4 to 2 s.
+struct SlideOut {
+    static constexpr float kFrom = .35f;       // the game calls a road wet from here on
+    static constexpr float kFree = .2f;        // s: the start of a slide always holds
+    static constexpr float kPerSecond = .4f;   // soaked and fast: 21 % for a slide of .8 s, 36 % for 1.3 s
+    static constexpr float kSlow = 2.5f, kFast = 5;  // m/s
+    static constexpr float kKeeps = .7f, kBack = 2.5f;  // of her speed, the board keeps all of it; rad/s, feet first
+    float slid = 0;
+    uint32_t seed = 1;
+
+    static float chance(float wet, float v, float by) {  // per second
+        return kPerSecond * by * std::clamp((wet - kFrom) / (1 - kFrom), 0.0f, 1.0f) * std::clamp((v - kSlow) / (kFast - kSlow), 0.0f, 1.0f);
+    }
+    bool tick(bool slides, float wet, float v, float by, float dt) {
+        if (!slides || !std::isfinite(v)) return slid = 0, false;
+        dt = std::clamp(dt, 0.0f, .1f), slid += dt;
+        const float c = chance(wet, v, by);
+        if (slid <= kFree || !(c > 0)) return false;
+        seed ^= seed << 13, seed ^= seed >> 17, seed ^= seed << 5;
+        return static_cast<float>(seed >> 8) / 16777216.0f < c * dt;
     }
 };
 }  // namespace weather

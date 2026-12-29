@@ -108,6 +108,7 @@ Riding uses Skate 3's own controls; vise-skate passes your pad straight to Skate
 | Off the board: **RT** | Leonida's while the board is in her hand. With the board out it is Skate 3's force pull: her arm goes up, your own sound plays (`skate\sounds\force_pull.wav`), and the board flies into her hand. While she holds something else (a drink, food) it is Leonida's |
 | In the air with the board in hand: **Y** | Straight onto the board, keeping her speed |
 | Off the board, the board lies next to you: **Y** | Kick it up into her hand (further away or running: the force pull). **Y** again gets on |
+| Off the board, the board lies next to you: tap **LB** | Pick it up as a weapon, or swap the melee weapon in her hand for it (needs the skateboard weapon script; the prompt shows the button). Held, **LB** is the wheel |
 | Off the board: run at the board and jump (**X**) | She lands on it, as in Skate 3 |
 | Off the board, board in hand: **Y** | Tap: on the board. Hold: the board goes away and Y is for the car, door or whatever you stand at |
 

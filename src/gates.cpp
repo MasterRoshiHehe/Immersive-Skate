@@ -55,8 +55,8 @@ constexpr uint8_t kActiveFirst[] = {0x56, 0x57, 0x48, 0x83, 0xEC, 0x38, 0x83, 0x
 constexpr int32_t kActiveFlags = 1026;
 
 // "Is this weapon only for the hands": a weapon without flag 0x81 in its info. Asked wherever the game puts weapons away,
-// throws them down or counts them (about 30 callers). desc+8 = the weapon's row: +0x20 its hash. The script's copy shares
-// the bat's info, so the flag itself would change every bat.
+// throws them down or counts them (about 30 callers). Three kinds of desc, told apart as the game's 0x050E13C0 does:
+// +8 a weapon object (+0x28 its row), else +0x10 an inventory item (+0x78 its row), else +0x18 the row. Row +0x20 = hash.
 constexpr uint64_t kHandsOnlyRva = 0x01138050;
 constexpr uint8_t kHandsOnlyFirst[] = {0x56, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8B, 0x01, 0x48, 0x89, 0xCE, 0x48, 0x85, 0xC0};
 constexpr uint32_t kBoardWeapon = 0x470A611A;  // weaponspec_melee_skateboard
@@ -145,7 +145,9 @@ uint32_t may_use(void* ped, int32_t state, uint32_t flag) {
 
 uint32_t hands_only(void* desc) {
     if (desc) {
-        const auto* row = *reinterpret_cast<const uint8_t* const*>(static_cast<const uint8_t*>(desc) + 8);
+        auto at = [](const void* p, size_t n) { return *reinterpret_cast<const uint8_t* const*>(static_cast<const uint8_t*>(p) + n); };
+        const uint8_t *object = at(desc, 8), *item = at(desc, 0x10);
+        const uint8_t* row = object ? at(object, 0x28) : item ? at(item, 0x78) : at(desc, 0x18);
         if (row && *reinterpret_cast<const uint32_t*>(row + 0x20) == kBoardWeapon) {
             g_stays_said.fetch_add(1, std::memory_order_relaxed);
             return 0;
@@ -284,7 +286,7 @@ void init(const vise_host_api_v1* host, const std::wstring& ini_path) {
 bool board_stays() { return g_stays; }
 
 const char* menu_up() {
-    static Entry e[256];
+    static Entry e[1024];
     const int n = screens(e, static_cast<int>(std::size(e)));
     for (int i = 0; i < n; ++i)
         for (const Screen& m : kMenus)
@@ -300,7 +302,7 @@ void watch_screens(bool on) {
     const ULONGLONG now = GetTickCount64();
     if (!on || left <= 0 || now < next) return;
     next = now + 500;
-    static Entry e[256];
+    static Entry e[1024];
     const int n = screens(e, static_cast<int>(std::size(e)));
     if (!n && was_n <= 0) return;
     uint32_t is[64];

@@ -1,15 +1,10 @@
 For Leonida 1.0.2.1 and VISE 1.0.0 to 1.2.1 with phone-kit 0.3.0. Install [vise-skate 0.15.1](https://github.com/xdyujx/vise-skate/releases/tag/v0.15.1) by xdyujx first, then follow the README.
 
-**New since round 53**
-- Carrying the board with empty hands, **RT** makes it the weapon. She passes it from one hand to the other for that.
-- While she carries it, the board stays in the melee slot of the weapon wheel. Pick it there and it is the weapon again.
-- No skate button works while a shop, tattoo page, wardrobe, mirror, menu or the phone is open on foot.
-- Floors and walls inside buildings: she should no longer fall through the floor with the board.
-- Every push is a whole one, also when she is tired or rides against the wind.
-- The board slides out sooner on a wet road.
-- With [Immersive Gym Training](https://github.com/MasterRoshiHehe/Immersive-Gym-Training) 0.5.0, skating trains her muscles a tiny bit. Rough ground gives less strength than before.
+**New since round 58**
+- Stand next to the board on the ground and tap **L1** (the prompt shows the button): she picks it up as a weapon, or swaps the melee weapon in her hand for it. **Triangle** still kicks it up to ride. L1 held is the weapon wheel, as always.
+- The board now really counts as a weapon the game can put away, so it can stay in the wheel's melee slot while she carries it. Round 58 tried that and it did not work.
 
-All of this has run in the game without errors, but none of it has been judged in play yet.
+By the log both work in the game. They have not been judged in play yet.
 
 **Not in the download:** the shapes that make drawbridges and tree trunks solid. They are made from the game's own files.
 

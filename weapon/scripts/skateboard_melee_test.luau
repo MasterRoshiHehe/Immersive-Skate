@@ -21,6 +21,8 @@
 --      ridden. "Skateboard as weapon" in the MODS tab of the wheel (the skate mod's row) puts it in her hands to fight.
 --  10. With vise-skate chain58 or newer the copy stays in her inventory, and in the wheel, while the skate mod has the
 --      board: pick it in the melee slot and the board in her hand becomes the weapon. No key works in a menu or a shop.
+--  11. The board lies on the ground (vise-skate chain59 or newer): the game's pickup button (L1; a tap, held is still the
+--      wheel) picks it up as the weapon, with a prompt of its own. Triangle stays the skate mod's kick-up.
 --
 -- Key: NUMPAD 7 gives and draws the copy; NUMPAD 7 again takes it away (out of the inventory).
 -- The copy is also taken away when this script unloads. It talks to the skate mod only
@@ -1559,6 +1561,129 @@ local function back_in_bag(ped: string, dt: number): boolean
     return true
 end
 
+---------------------------------------------------------------------------------------------------
+-- 11. the board lies at her feet: the game's pickup prompt, by its own action, so it draws the player's own button
+local PICKUP = 0xE6360A8E -- INPUT_PICKUP: what the game's weapon pickups use
+local PROMPT_LABEL = 0x534B4201 -- and the one after it, by turns: a label's text is read once
+local PICK_NEAR, TAP_S = 1.8, 0.3
+local pick_prompt: { id: number, text: string }? = nil
+local pick_n, pick_fail, pick_wait = 0, false, 0.0
+local pick_down = -1.0 -- how long the button has been down (-1: up, -2: it was down before she got here)
+local rest_at: V? = nil
+local rest_s = 0.0
+local bat_group: number? = nil
+
+local function pick_hide()
+    local p = pick_prompt
+    if p ~= nil then
+        pick_prompt = nil
+        call("HUD::_UI_PROMPT_DELETE", "i32->", p.id)
+    end
+    pick_down = -2.0
+end
+
+local function pick_show(text: string)
+    local p = pick_prompt
+    if p ~= nil then
+        local okv, there = call("HUD::_UI_PROMPT_IS_VALID", "i32->b", p.id)
+        if p.text == text and not (okv and there == false) then
+            return
+        end
+        pick_prompt = nil
+        call("HUD::_UI_PROMPT_DELETE", "i32->", p.id)
+    end
+    if pick_fail then
+        return
+    end
+    pick_n = 1 - pick_n
+    local label = PROMPT_LABEL + pick_n
+    local okt, set = pcall(function()
+        return (vise :: any).gameui.text_set(label, text)
+    end)
+    local oki, id = false, nil :: any
+    if okt and set ~= false then
+        oki, id = call("HUD::_UI_PROMPT_REGISTER_BEGIN", "->i32")
+    end
+    if not oki or type(id) ~= "number" or id == 0 then
+        pick_fail = true
+        log("11. the game made no prompt; the button works without")
+        return
+    end
+    for _, t in { 7, 17, 18 } do
+        call("HUD::_UI_PROMPT_SET_TYPE", "i32,i32->", id, t)
+    end
+    call("HUD::_UI_PROMPT_SET_CONTROL_ACTION", "i32,u32->i32", id, PICKUP)
+    call("HUD::_UI_PROMPT_SET_STANDARD_MODE", "i32,i32->", id, 0)
+    call("HUD::UI_PROMPT_SET_TEXT", "i32,u32->", id, label)
+    for _, a in { 14, 17, 18 } do
+        call("HUD::_UI_PROMPT_SET_ATTRIBUTE", "i32,i32,b->", id, a, true)
+    end
+    call("HUD::_UI_PROMPT_SET_VISIBLE", "i32,b->", id, true)
+    call("HUD::_UI_PROMPT_SET_ENABLED", "i32,b->", id, true)
+    call("HUD::_UI_PROMPT_END_REGISTRATION", "i32->", id)
+    pick_prompt = { id = id, text = text }
+    log("11. prompt: " .. text)
+end
+
+local function weapon_group(w: number): number
+    local ok, g = call("WEAPON::GET_WEAPONTYPE_GROUP", "u32->i32", w)
+    return if ok and type(g) == "number" then g else 0
+end
+
+local function pick_tick(ped: string, dt: number, now: number)
+    pick_wait = math.max(0.0, pick_wait - dt)
+    local at = if skate_state == "loose" then skate_at else nil
+    if at == nil then
+        rest_at = nil
+        if pick_prompt ~= nil then
+            pick_hide()
+        end
+        return
+    end
+    if rest_at == nil or len(sub(at, rest_at)) > 0.3 then
+        rest_at, rest_s = at, 0.0
+    end
+    rest_s += dt
+    local near = false
+    local ok, x, y, z = call("ENTITY::GET_ENTITY_COORDS", "h,b->v3", ped, true)
+    if ok and type(x) == "number" and rest_s > 0.7 and pick_wait <= 0 and want == "none" and take_s < 0 and back_s < 0 and taking_s < 0 and asked_for == nil then
+        near = math.sqrt((x - at[1]) ^ 2 + (y - at[2]) ^ 2) < PICK_NEAR and math.abs(z - at[3]) < 1.6
+    end
+    if near then
+        local okv, inside = call("PED::IS_PED_IN_ANY_VEHICLE", "h,b->b", ped, false)
+        local okr, down = call("PED::IS_PED_RAGDOLL", "h->b", ped)
+        near = not (okv and inside == true) and not (okr and down == true) and not screen_open()
+    end
+    if not near then
+        if pick_prompt ~= nil or pick_down ~= -2.0 then
+            pick_hide()
+        end
+        return
+    end
+    if bat_group == nil then
+        bat_group = weapon_group(vise.joaat(TEMPLATE))
+    end
+    local swap = not empty_hands(ped, now) and bat_group ~= 0 and weapon_group(now) == bat_group
+    pick_show(if swap then "Swap for skateboard" else "Pick up skateboard")
+    local okp, pressed = call("PAD::IS_CONTROL_PRESSED", "i32,u32->b", 0, PICKUP)
+    if okp and pressed == true then
+        if pick_down >= 0 then
+            pick_down += dt
+        elseif pick_down == -1.0 then
+            pick_down = 0.0
+        end
+        return
+    end
+    local tap = pick_down >= 0 and pick_down <= TAP_S
+    pick_down = -1.0
+    if tap then
+        pick_hide()
+        pick_wait = 2.5
+        pcall(vise.events.emit, "skate.board_pick", {})
+        log("11. " .. (if swap then "swapped for" else "picks up") .. " the board as a weapon, she had " .. hex(now))
+    end
+end
+
 vise.on_tick(function(dt: number)
     local step = if dt > 0 and dt < 0.25 then dt else 1 / 60
     local ped = player()
@@ -1624,6 +1749,7 @@ vise.on_tick(function(dt: number)
     end
     board_tick(ped, step, held)
     stowed_tick(ped, step, held)
+    pick_tick(ped, step, now)
     marks_tick(ped, step)
     hud_tick(ped, held)
     hits_tick(ped, step, held)
@@ -1633,6 +1759,7 @@ vise.on_unload(function(reason: string)
     if held_was then
         pcall(vise.events.emit, "skate.weapon", { held = false })
     end
+    pick_hide()
     marks_unload()
     hud_unload()
     delete_board()

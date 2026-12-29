@@ -1,7 +1,7 @@
 # Immersive Skate
 
 Skate 3 skateboarding in the story mode of **Leonida**. Immersive Skate is a changed version of
-[xdyujx/vise-skate](https://github.com/xdyujx/vise-skate) 0.15.1, with 58 rounds of additions on top.
+[xdyujx/vise-skate](https://github.com/xdyujx/vise-skate) 0.15.1, with 59 rounds of additions on top.
 
 > **This is vibecoded.** Every change here was written by Claude (Anthropic's AI). MasterRoshiHehe decided what to build,
 > played it and said what was wrong. No human has reviewed the code line by line. Back up your files and your save.
@@ -16,6 +16,7 @@ Skate 3 skateboarding in the story mode of **Leonida**. Immersive Skate is a cha
 - The skateboard is a melee weapon with its own picture in the weapon wheel. She swings it like a bat.
 - Drop it and it is the real board: it rolls, and you can ride it. While it is hers and not in her hands, she carries it under her arm.
 - Carrying it with empty hands, **RT** makes it the weapon: she passes it from one hand to the other. It also stays in the wheel's melee slot.
+- Next to the board on the ground, a tap of **L1** picks it up as a weapon, or swaps it for the melee weapon in her hand.
 - A marker on the map shows where you left it.
 
 **On foot**
@@ -83,7 +84,7 @@ Everything else is in the phone's **Skate** app.
 
 ## State
 
-Most of this has been played, but not every round was checked on its own. **Not confirmed in play yet:** everything new in rounds 52 to 58. It has
+Most of this has been played, but not every round was checked on its own. **Not confirmed in play yet:** everything new in rounds 52 to 59. It has
 run in the game without errors.
 
 Known gaps:
@@ -131,7 +132,7 @@ The version is the one it is played with. Others may work too. Close the game be
 - [Immersive Hair Growth](https://github.com/MasterRoshiHehe/Immersive-Hair-Growth): hair that grows with time
 - [Immersive Gym Training](https://github.com/MasterRoshiHehe/Immersive-Gym-Training): each exercise trains its own muscles
 - [Immersive Needs](https://github.com/MasterRoshiHehe/Immersive-Needs): hunger and thirst
-- [Immersive Showers](https://github.com/MasterRoshiHehe/Immersive-Showers): a free camera in the shower, and a towel afterwards
+- [Immersive Showers](https://github.com/MasterRoshiHehe/Immersive-Showers): a free camera in the shower, her own spoken lines, and a towel afterwards
 - [Immersive Shop Hours](https://github.com/MasterRoshiHehe/Immersive-Shop-Hours): shops close at night
 - [Immersive Mod Wheel](https://github.com/MasterRoshiHehe/Immersive-Mod-Wheel): a MODS tab in the game's own wheel
 - [Immersive OStim](https://github.com/MasterRoshiHehe/Immersive-OStimLeonida): OStimGTA with the game's own look and controls (adults only)

@@ -104,6 +104,17 @@ As the original: [docs/building.md](docs/building.md) and [docs/setup.md](docs/s
 app: put `phone\skate` in `scripts\phone_kit\apps\skate` yourself, and the
 contents of `weapon` in your VISE folder.
 
+## Settings for mods by others
+
+The version is the one it is played with. Others may work too. Close the game before you change an `.ini`.
+
+| Mod | What happens | Settings |
+|---|---|---|
+| [phone-kit](https://github.com/dazacode/phone-kit) (0.3.0) | It puts the Skate app on the phone. | At most 8 apps fit. Remove one if Skate does not show |
+| [Native First Person](https://github.com/0xAuro/NativeFirstPerson) (0.7.0) | You ride through her eyes while it is in first person. | Nothing to change. `skate_first_person_fov` in `vise-skate.ini` sets another view angle than its `fov_on_foot` |
+| [Dynamic Weather & Seasons](https://github.com/kGierek/dynamic-weather-seasons) (0.9.2) | Snow is very slippery. Rain and wind count too, with or without it. | In `vise-skate.ini`: `snow`, `wet_ground` and `wind`, each from 0 (off) to 2. 1 is normal, also when the line is missing |
+| [OStimGTA](https://github.com/charleskleinman/OStimGTA) (5.8.0.1) | Its cloth fix works at a place in the game that this mod uses too. | In `OStimGTA.ini`: `hairClothFix=0` |
+
 ## Works together with
 
 - **[Immersive Mod Wheel](https://github.com/MasterRoshiHehe/Immersive-Mod-Wheel)**: The marker buttons and **Skateboard as weapon** are in the MODS tab. Optional.

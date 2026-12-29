@@ -174,6 +174,11 @@ Cobbles and brick, dirt and gravel now and then catch the wheels as litter does.
 
 ### the skateboard as a weapon
 
+While the board is in her inventory she carries it: under her left arm for regular, her right for goofy, also beside a drawn gun (then it is
+clamped under that arm). In a car, during a mission it was put away for, or after dying it is out of sight and comes back by itself. Holding
+it as a weapon she holds it like one. Either way a tap of **Triangle** gets her onto it; held, or while **LT** targets, Triangle is Leonida's.
+**LB + D-pad left** swaps between carrying it and holding it as a weapon.
+
 With the skateboard weapon script: when she drops that weapon, it is this board that lies there. Triangle, the pull and the kick-up
 work as with any board she left. It stays where it is while she drives off or draws a gun.
 
@@ -235,8 +240,8 @@ the ini (`wipeouts`).
 
 Aiming while standing with the board in hand drops the board.
 
-Getting on the board puts a gun in her hand away. Outside gun mode, drawing a weapon from Leonida's wheel (hold **LB**) puts the board away. A mission that starts does the
-same; you can take the board out again during the mission. Being wanted never does. ini: `stow_on_weapon`, `stow_on_mission`.
+Getting on the board puts a gun in her hand away. Outside gun mode, drawing a weapon from Leonida's wheel (hold **LB**) while riding gets her off it, and she carries it beside the weapon. A mission that starts puts it away
+until it is over; you can take the board out again during the mission. Being wanted never does. ini: `stow_on_weapon`, `stow_on_mission`.
 
 ### go faster or jump higher
 

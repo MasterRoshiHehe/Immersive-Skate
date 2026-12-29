@@ -232,6 +232,16 @@ inline bool spot_of(std::string_view json, double out[4]) {
     return true;
 }
 
+// {"held":true} -> true
+inline bool says_held(std::string_view json) {
+    const size_t at = json.find("\"held\"");
+    if (at == json.npos) return false;
+    size_t i = json.find_first_not_of(" \t\r\n", at + 6);
+    if (i == json.npos || json[i] != ':') return false;
+    i = json.find_first_not_of(" \t\r\n", i + 1);
+    return i != json.npos && json.substr(i, 4) == "true";
+}
+
 // How loud the board is on each side when she is not on it. d = board - camera, yaw = the camera's heading (radians).
 struct Heard {
     float left = 0, right = 0;

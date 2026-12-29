@@ -219,6 +219,7 @@ int main() {
     double q[4];
     CK(spot_of("{\"x\":-935.5,\"y\": 1.25,\"z\" :2.0,\"heading\":90,\"vx\":0.5,\"vy\":0}", q) && q[0] == -935.5 && q[1] == 1.25 && q[2] == 2 && q[3] == 90);
     CK(spot_of("{\"vz\":9,\"vx\":8,\"heading\":1e1,\"z\":3,\"y\":2,\"x\":1}", q) && q[0] == 1 && q[2] == 3 && q[3] == 10);
+    CK(says_held("{\"held\":true}") && says_held("{ \"held\" : true }") && !says_held("{\"held\":false}") && !says_held("") && !says_held("{\"held\"") && !says_held("{\"held\":"));
     CK(!spot_of("", q) && !spot_of("{\"x\":1,\"y\":2,\"z\":3}", q) && !spot_of("{\"x\":\"a\",\"y\":2,\"z\":3,\"heading\":1}", q) && !spot_of("{\"x\":1,\"y\":2,\"z\":3,\"heading\":", q));
     std::printf("failures %d\n", fails);
     return fails;

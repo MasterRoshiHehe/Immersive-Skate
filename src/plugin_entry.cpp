@@ -156,7 +156,7 @@
 
 namespace {
 
-constexpr const char* kVersion = "0.15.1-chain56";  // 0.15.1 (2026-12-19): board deck collision on by default while skating (deck_coll_skating=1; toggle stays in the ini and controls). // 0.15.0 (2026-12-19): instant replay, free-flight park editing, ride tuning (PR #3, geneticd), keybind conflict fixes, Skate 3 park pieces generated at setup from your own Skate 3 copy (8 pieces). // 0.14.0 (2026-12-14): X jump boost without a grab, 30 s air-time backstop (no 5 s reset), boosts in the air and on rails (60 m/s cap), Speed / Jump boost rows in Settings, fall guard ignores falls with ground below, bridge sites (drawbridges always world collision, remembered pose), long bridge leaves keep the rider; needs bridges.tsv from the setup's world data. // 0.13.1 (2026-12-14): skate menu drawn only while LB is held and remembers its page, bowl coping edge fix, audio survives a pause. // 0.13.0 (2026-12-11): hybrid collision default (live map + world-cache tiles), props cover, forgiving falls, jump boost 25, new LB key list, bridge fixes. // 0.12.1 (2026-12-11): board deck collision off by default while skating. // 0.12.0 (2026-12-11): wipeout modes (normal / forgiving / off), floor pushes at once + 3 s throttle, phone blocked on LB, movers, VISE 0.4.0 hot-reload paths. // 0.11.0 (2026-12-10): gun mode, NPC body-part contact + rumble, collision rows, prop shape decoder fix. // 0.10.1 (2026-12-10): body collision auto, LB card latch, board back on the rack archetype, first stable release. // 0.10.0 (2026-12-09 overnight): vehicle-only ragdoll, hold-LB quick menu + boosts, anim-review bone-count fix + placement modes, rail editor (object rails), ramps, edges pass 2 (off), gameplay-cam sync (PORT.md sections 37-43). // 0.9.1 (2026-12-09): board-in-hand lifecycle start / put-away, bail remount fix, transition costs (PORT.md section 35). // 0.9.0 (2026-12-09): hit reactions (reactions.cpp) + bail handoff to Leonida ragdoll (PORT.md section 32). // 0.8.8 (2026-12-09): garment re-anchoring per limb, cloth diag, prop hide (PORT.md section 29). // 2026-12-09: phone blocked while skating + 2 s after (d-pad up). // 0.8.7 (2026-12-09): lip rails not carved under (bowl lip bumps; PORT.md 28b). // 0.8.6 (2026-12-08): hide park rails (rails editor; PORT.md section 28). // 0.8.5 (2026-12-08): bake cleanup, collision view rework + layer toggles (PORT.md section 27).  // 0.8.4 (2026-12-08): bake\prebake\ cells from the decoded .zbn collision (PORT.md section 26). // 0.8.2 (2026-12-08): rail clearance, radio bake rows, custom rails (PORT.md section 24)
+constexpr const char* kVersion = "0.15.1-chain57";  // 0.15.1 (2026-12-19): board deck collision on by default while skating (deck_coll_skating=1; toggle stays in the ini and controls). // 0.15.0 (2026-12-19): instant replay, free-flight park editing, ride tuning (PR #3, geneticd), keybind conflict fixes, Skate 3 park pieces generated at setup from your own Skate 3 copy (8 pieces). // 0.14.0 (2026-12-14): X jump boost without a grab, 30 s air-time backstop (no 5 s reset), boosts in the air and on rails (60 m/s cap), Speed / Jump boost rows in Settings, fall guard ignores falls with ground below, bridge sites (drawbridges always world collision, remembered pose), long bridge leaves keep the rider; needs bridges.tsv from the setup's world data. // 0.13.1 (2026-12-14): skate menu drawn only while LB is held and remembers its page, bowl coping edge fix, audio survives a pause. // 0.13.0 (2026-12-11): hybrid collision default (live map + world-cache tiles), props cover, forgiving falls, jump boost 25, new LB key list, bridge fixes. // 0.12.1 (2026-12-11): board deck collision off by default while skating. // 0.12.0 (2026-12-11): wipeout modes (normal / forgiving / off), floor pushes at once + 3 s throttle, phone blocked on LB, movers, VISE 0.4.0 hot-reload paths. // 0.11.0 (2026-12-10): gun mode, NPC body-part contact + rumble, collision rows, prop shape decoder fix. // 0.10.1 (2026-12-10): body collision auto, LB card latch, board back on the rack archetype, first stable release. // 0.10.0 (2026-12-09 overnight): vehicle-only ragdoll, hold-LB quick menu + boosts, anim-review bone-count fix + placement modes, rail editor (object rails), ramps, edges pass 2 (off), gameplay-cam sync (PORT.md sections 37-43). // 0.9.1 (2026-12-09): board-in-hand lifecycle start / put-away, bail remount fix, transition costs (PORT.md section 35). // 0.9.0 (2026-12-09): hit reactions (reactions.cpp) + bail handoff to Leonida ragdoll (PORT.md section 32). // 0.8.8 (2026-12-09): garment re-anchoring per limb, cloth diag, prop hide (PORT.md section 29). // 2026-12-09: phone blocked while skating + 2 s after (d-pad up). // 0.8.7 (2026-12-09): lip rails not carved under (bowl lip bumps; PORT.md 28b). // 0.8.6 (2026-12-08): hide park rails (rails editor; PORT.md section 28). // 0.8.5 (2026-12-08): bake cleanup, collision view rework + layer toggles (PORT.md section 27).  // 0.8.4 (2026-12-08): bake\prebake\ cells from the decoded .zbn collision (PORT.md section 26). // 0.8.2 (2026-12-08): rail clearance, radio bake rows, custom rails (PORT.md section 24)
 constexpr float kPi = 3.14159265358979f;
 constexpr float kDegToRad = kPi / 180.0f;
 constexpr float kRadToDeg = 180.0f / kPi;
@@ -6259,6 +6259,11 @@ constexpr Clip kPutDown[2] = {{"gameplay@interaction_prop@pickup@med_duffle@defa
 // arm is swung by hold_core.hpp.
 // Kicking someone who lies on the ground: she stamps on the board's tail with it (the user's idea).
 constexpr Clip kKick{"gameplay@melee@unarmed@noncombat", "att_ground_d2_kick_stomp_v1", false, 420};
+// Leonida's own duffle bag from the left hand into the right one. By the clip's tags the bag changes hands at 0.47 s and the
+// move may be cut from 1.0 s on: the board, which needs a moment to get there, leaves the left hand a little earlier.
+constexpr Clip kToRight{"gameplay@interaction_prop@carry@med_duffle@default@lh", "trans_to_def_rh", true, 400};
+constexpr ULONGLONG kAskWeaponMs = 100;                     // Leonida takes about half a second to have the weapon in her hand
+constexpr ULONGLONG kSwapMs = 650, kSwapLatestMs = 1600;    // the weapon's board takes over from this one
 constexpr Clip kThrow{"gameplay@sports@flyingdisc@proto@shots@quick_shots@med", "shot_fwd_0", true, 150};
 
 struct In {
@@ -6343,6 +6348,9 @@ struct St {
     bool armed = false;          // a gun or the like is in her hands
     bool script = false;         // the weapon's script is there: it has said something
     bool rt_was = false, rt_draws = false;  // RT is down; it was the press that made the board the weapon
+    ULONGLONG over_at = 0;       // the board goes over into her right hand, to be the weapon there, since then
+    bool over_asked = false, over_right = false;  // the weapon's script was told; the board is in the right hand
+    ULONGLONG over_held = 0;     // the weapon is in her hand since then
     bool y_gta = false;          // this Triangle, held, is the game's until it is let go
 };
 St& S() {
@@ -6415,7 +6423,7 @@ void want_clips(ULONGLONG now) {
     St& s = S();
     if (now < s.next_dicts) return;
     s.next_dicts = now + 1000;
-    for (const Clip* c : {&kPutDown[0], &kPutDown[1], &kThrow, &kKick})
+    for (const Clip* c : {&kPutDown[0], &kPutDown[1], &kThrow, &kKick, &kToRight})
         if (!loaded(*c) && dict(*c, 0xF280EAF2AC80BB34ull, "DOES_ANIM_DICT_EXIST", true)) dict(*c, 0xCDE06B4B579D5D52ull, "REQUEST_ANIM_DICT", false);
 }
 void clip_stop() {
@@ -6530,6 +6538,8 @@ void to_hand(const char* why, fetch::Way fly, bool keep_gun = false) {
     if (fly != fetch::Way::pull) s.caught_at = 0;
     s.side = board_side();
     s.tucked = false;  // board::carry puts it in the hand
+    s.over_at = 0;
+    if (s.clip == &kToRight) clip_stop();
     ghost_stop(why);
     if (s.where == Where::off || s.where == Where::ride) s.keys.reset();
     s.where = Where::hand;
@@ -6547,7 +6557,8 @@ void put_away(const char* why, bool kept = false) {
     s.kept = kept, s.kept_mission = kept && g_stowed_mission, s.free_since = 0;
     s.y_gta = s.armed = false, g_stowed = g_stowed_mission = false;
     ghost_stop(why);
-    clip_stop();
+    if (!s.over_asked || s.clip != &kToRight) clip_stop();  // that one runs on: her arm still comes down with the weapon
+    s.over_at = 0;
     board::on_put_away(why);
     s.laid = false;
     s.where = Where::off;
@@ -6558,6 +6569,51 @@ void put_away(const char* why, bool kept = false) {
 void to_hand(const char* why, bool fly) { to_hand(why, fly ? fetch::Way::glide : fetch::Way::none); }
 
 bool ride_from_air(float feet, float ground, ULONGLONG now);
+
+// From the left hand into the right one, as Leonida hands over a duffle bag, and there it becomes the weapon. false = without
+// it: goofy has it on the right already, or she is busy with something else.
+bool over_begin(ULONGLONG now) {
+    St& s = S();
+    const vise::NativeHandle ped = player_ped();
+    if (s.side != hold::left || s.tucked || s.clip || s.swing_at || s.item || s.armed || s.jump.flying() || react::is_ragdoll(ped) || react::getting_up(ped) ||
+        ent_bool(0xB74019DCAC1734B0ull, ped, "IS_PED_CLIMBING") || ent_bool(0x0A8CF4A1EE838F2Eull, ped, "IS_PED_VAULTING") ||
+        ent_bool(0x0E3B205C046D5EFDull, ped, "IS_PED_FALLING") || ent_bool(0xED6A4B3D621CD89Cull, ped, "IS_PED_SWIMMING"))
+        return false;
+    if (!clip_play(kToRight, now)) return false;
+    s.over_at = now, s.over_asked = s.over_right = false, s.over_held = 0;
+    LOGI("walk: the board goes over into her right hand");
+    return true;
+}
+// true = still at it: no other button of the board counts meanwhile.
+bool over_tick(ULONGLONG now) {
+    St& s = S();
+    if (!s.over_at) return false;
+    const ULONGLONG t = now - s.over_at;
+    if (s.where != Where::hand || s.want != Do::nothing || bail::active() || react::is_ragdoll(s.ped)) {
+        const bool asked = s.over_asked;
+        if (s.clip == &kToRight) clip_stop();
+        s.over_at = 0;
+        LOGI("walk: the board's way into her right hand ends early");
+        if (asked && s.where == Where::hand) return put_away("she takes it as a weapon"), true;
+        if (s.where == Where::hand && !bail::active()) to_hand("not a weapon after all", false);
+        return false;
+    }
+    if (!s.over_right && t >= kToRight.let_go_ms) {
+        s.over_right = true, s.side = hold::right;
+        board::carry(s.side, fetch::Way::glide);
+    }
+    if (s.over_asked && s.wields && !s.over_held) s.over_held = now;
+    if (s.over_right && s.over_asked && ((s.over_held && now - s.over_held >= 100 && t >= kSwapMs) || t >= kSwapLatestMs)) {
+        LOGI("walk: %llu ms after the button; the weapon was in her hand %lld ms after it", t,
+             s.over_held ? static_cast<long long>(s.over_held - s.over_at) : -1ll);
+        s.keys.reset();
+        put_away("she takes it as a weapon");
+        s.over_asked = false;
+        return true;
+    }
+    controls::disable(kBlocked, std::size(kBlocked)), controls::disable(kMelee, std::size(kMelee)), controls::disable(&kEnter, 1);
+    return true;
+}
 
 // Where the board is, how it rolls and whether she could land on it.
 bool lying(vise::Vec3& at, float& up_z) {
@@ -6734,17 +6790,17 @@ void hold_arm(ULONGLONG now) {
                           ent_bool(0xED6A4B3D621CD89Cull, ped, "IS_PED_SWIMMING");
         h.side = s.side;
         h.fingers = held ? 1.0f : 0.0f;
-        h.arm = busy || s.clip || (s.tucked && s.armed && s.side == hold::right) ? 0.0f : swinging ? 1.0f : 0.85f;
+        h.arm = busy || s.clip || s.over_at || (s.tucked && s.armed && s.side == hold::right) ? 0.0f : swinging ? 1.0f : 0.85f;
         h.swing_deg = swinging ? hold::throw_swing(now - s.swing_at) : 0.0f;
         if (s.pull_at && !busy) {
             h.arm = 1.0f, h.aim = true;
             h.fingers = s.caught_at ? 1.0f : 0.0f;
             std::memcpy(h.to, s.aim, sizeof(h.to));
         }
-        if (s.where == Where::hand && s.want == Do::nothing && !busy && !s.pull_at && s.side != board_side()) to_hand("the other hand", true);
+        if (s.where == Where::hand && s.want == Do::nothing && !busy && !s.pull_at && !s.over_at && s.side != board_side()) to_hand("the other hand", true);
         static const bool tucks = ini_num(g->ini_path, "carry_tuck", 1) != 0;
         bool up = false;
-        if (tucks && s.where == Where::hand && s.want == Do::nothing && !busy && !s.clip && !swinging && !s.pull_at && !s.jump.flying()) {
+        if (tucks && s.where == Where::hand && s.want == Do::nothing && !busy && !s.clip && !s.over_at && !swinging && !s.pull_at && !s.jump.flying()) {
             const bool phone = on_phone(ped), item = !phone && carries(ped);
             const bool door = !phone && !item && ent_bool(0xFEFB9B03C69ACE9Aull, ped, "IS_PED_OPENING_DOOR");
             const float low = pose::hands_low(), mps = react::speed(ped);
@@ -7373,7 +7429,9 @@ void tick(const In& in, uint32_t& r, SvPad& run_pad, ULONGLONG now) {
         if (s.where == Where::off) to_hand("start / stop", false);
         if (in.on_board_now) s.want = Do::ride, s.asked = now, s.resampled = false;
     }
+    if (s.clip == &kToRight && s.where == Where::off && (now >= s.clip_end || (in.pad.right_trigger > 100 && !s.rt_draws))) clip_stop();  // or she swings it
     if (s.where == Where::off) return s.kept ? carry_again(in, ped, now) : s.wields ? wield_tick(in, ped, now) : void();
+    if (s.over_at && (bail::active() || react::is_ragdoll(ped)) && over_tick(now)) return;
     if (bail::active()) return;  // she lies on the ground
     const char* why = blocked(ped);
     if (!why && !same(ped, s.ped)) why = "another character";
@@ -7382,8 +7440,9 @@ void tick(const In& in, uint32_t& r, SvPad& run_pad, ULONGLONG now) {
     if (stays() && blocked(ped)) return;  // in a car, dead: it waits
     if (why) {
         const bool hers = blocked(ped) || !same(ped, s.ped) || g_stowed || !(r & kRStop);  // the player's own stop is the end of it
-        return r &= ~kRStop, put_away(why, hers);
+        return r &= ~kRStop, put_away(why, hers && !(s.over_at && s.over_asked));  // the weapon's script has it then
     }
+    if (over_tick(now)) return;
     if (stays() && s.want == Do::nothing && !s.pull_at && !s.kick_at) {  // far from it every button is the game's
         vise::Vec3 b{};
         const vise::Vec3 p = coords(ped);
@@ -7615,9 +7674,12 @@ void events_tick(bool busy, ULONGLONG now) {
         LOGI("walk: she %s the board as a weapon%s", s.wields ? "holds" : "no longer holds", s.wields ? ": Triangle gets her onto it" : "");
     }
     if (stow && s.where == Where::hand && g->skate == SkateState::off) put_away("she draws it as a weapon");
-    const bool to_weapon = g_weapon_pick.exchange(false) && s.script && in_hand();
+    const bool picked = g_weapon_pick.exchange(false) && s.script && in_hand() && !s.over_at;
     static ULONGLONG picked_at = 0;
-    if (to_weapon) picked_at = now, put_away("she takes it as a weapon");
+    if (picked) picked_at = now;
+    bool to_weapon = picked && !over_begin(now);
+    if (to_weapon) put_away("she takes it as a weapon");
+    if (s.over_at && !s.over_asked && now - s.over_at >= kAskWeaponMs && s.where == Where::hand) to_weapon = s.over_asked = true;
     if (drop) {
         const char* why = good ? lay({static_cast<float>(at[0]), static_cast<float>(at[1]), static_cast<float>(at[2])},
                                      static_cast<float>(at[3]) / kRadToDeg, busy, now) : "x, y, z and heading are needed";
@@ -7637,7 +7699,7 @@ void events_tick(bool busy, ULONGLONG now) {
     static vise::Vec3 told_at{};
     static ULONGLONG next = 0;
     const bool out = s.where == Where::loose || s.where == Where::left;
-    const char* is = g->skate != SkateState::off || s.where == Where::ride ? "riding" : s.where == Where::hand ? "hand" : out ? "loose" : s.kept ? "kept" : "away";
+    const char* is = g->skate != SkateState::off || s.where == Where::ride ? "riding" : s.where == Where::hand ? s.over_at && s.over_asked ? "away" : "hand" : out ? "loose" : s.kept ? "kept" : "away";
     vise::Vec3 p = s.spot;
     const bool seen = out && board::where(p);
     const bool rolled = seen && now >= next && std::hypot(p.x - told_at.x, p.y - told_at.y, p.z - told_at.z) > 1.0f;

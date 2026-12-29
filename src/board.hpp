@@ -41,6 +41,8 @@ void rest(const char* why);  // on_stop, but the board stays as it lies now (on 
 // on_put_away: the lifecycle put-away (LB + d-pad right): out of the hand and hidden, the entity kept for the next start
 // (no ground drop, no create task next time). prewarm: while not skating, the engine checks once and the selected model
 // requested every 2 s while no board entity exists.
+void lay(const vise::Vec3& at, float heading);  // on the ground there, wherever it was; heading in radians
+
 void on_put_away(const char* why);
 void prewarm();
 // Leonida's own walking with the board in her hand (carry_core.hpp). carry: into the hand now, or flying there from where it is.

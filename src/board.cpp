@@ -2391,6 +2391,26 @@ void rest(const char* why) {
     if (s.want == Mode::idle) s.lies = true;
 }
 
+void lay(const vise::Vec3& at, float heading) {
+    State& s = S();
+    if (!s.cfg.enabled) return;
+    if (s.st == St::failed) s.st = St::none;
+    if (s.st == St::live) hand_detach("laid down");
+    s.carry = State::Carry::none;
+    s.action = nullptr;
+    s.far_stay = s.tucked = s.lies = s.grounded = false;
+    s.glide_t0 = 0, s.next_ground = 0;
+    set_offset(0, 0, 0);
+    s.idle_x = at.x, s.idle_y = at.y, s.idle_zref = at.z, s.idle_yaw = heading;
+    if (s.st == St::live && s.hidden) {
+        set_visible(s.ent, true);
+        s.hidden = false;
+    }
+    begin(Mode::idle);
+    BLOGI("laid down at (%.2f, %.2f, %.2f) yaw %.1f deg", at.x, at.y, at.z, heading * 180.0f / kPi);
+    set_label("Board: idle");
+}
+
 // ---- 2026-12-09 lifecycle (PORT.md section 35) ----
 // Put-away (lifecycle mode): the board leaves the hand and is hidden, not dropped; the entity is kept so the next
 // start shows it again without a create task. A board still spawning is cancelled as on_stop does.

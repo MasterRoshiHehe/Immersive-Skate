@@ -3,8 +3,11 @@
 // tests/carry_test.cpp.
 #pragma once
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <cstdint>
+#include <string_view>
+#include <system_error>
 
 namespace carry {
 
@@ -201,6 +204,33 @@ struct Ease {
         for (int k = 0; k < 3; ++k) o[k] = d[k] * w;
     }
 };
+
+// Where Skate's skater has to stand for the board to come to lie at a spot when she puts it down (measured in the real engine: 0.70 m
+// beside her, on the side of the hand that has it, its tail to the front).
+struct Beside {
+    float x = 0, y = 0, heading = 0;  // from the spot; radians
+};
+inline Beside beside(float nose, bool goofy) {
+    constexpr float kPi = 3.14159265f, kAside = 0.70f, kTurned = 4.0f * kPi / 180.0f;
+    const float h = std::remainder(nose - kPi + (goofy ? -kTurned : kTurned), 2 * kPi), a = goofy ? -kAside : kAside;
+    return {std::cos(h) * a, std::sin(h) * a, h};
+}
+
+// {"x":1,"y":2,"z":3,"heading":90,...} -> x, y, z, heading. False: one is missing or no number.
+inline bool spot_of(std::string_view json, double out[4]) {
+    constexpr std::string_view kNames[4] = {"\"x\"", "\"y\"", "\"z\"", "\"heading\""};
+    for (int k = 0; k < 4; ++k) {
+        const size_t at = json.find(kNames[k]);
+        if (at == json.npos) return false;
+        size_t i = json.find_first_not_of(" \t\r\n", at + kNames[k].size());
+        if (i == json.npos || json[i] != ':') return false;
+        i = json.find_first_not_of(" \t\r\n", i + 1);
+        if (i == json.npos) return false;
+        const auto r = std::from_chars(json.data() + i, json.data() + json.size(), out[k]);
+        if (r.ec != std::errc() || !std::isfinite(out[k])) return false;
+    }
+    return true;
+}
 
 // How loud the board is on each side when she is not on it. d = board - camera, yaw = the camera's heading (radians).
 struct Heard {

@@ -196,6 +196,19 @@ int main() {
     CHECK(falls > 60 && falls < 145);
     road.clear();
 
+    std::puts("ground that catches the wheels");
+    litter::set_ground(0.01f, "gravel");
+    falls = 0;
+    for (int i = 0; i < 5000; ++i) falls += ride(0, 10, 7, 0) > 0;
+    std::printf("  caught on %d of 5000 stretches of 10 m, once in %.0f m\n", falls, falls ? 50000.0 / falls : 0.0);
+    CHECK(falls > 25 && falls < 80);
+    CHECK(ride(0, 200, 0.5f, 0) == 0);  // too slow for it
+    chance(L"0");
+    for (int i = 0; i < 1000; ++i) CHECK(ride(0, 10, 7, 0) == 0);
+    chance(L"2");
+    litter::set_ground(0, "");
+    for (int i = 0; i < 1000; ++i) CHECK(ride(0, 10, 7, 0) == 0);
+
     std::puts("a game that does not take the speed");
     chance(L"0");
     deaf = true;

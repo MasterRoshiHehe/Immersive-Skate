@@ -160,7 +160,7 @@ The board rolls as the ground under it lets it. The ground is what the game's ow
 | Ground | Rolls |
 |---|---|
 | Roads, concrete, plain wood and metal | As before |
-| Rough: brick, cobbles, rock, piers and decks, gratings | Slows down to 5 m/s (a full push gives 8 to 9), no faster by pushing |
+| Rough: brick, cobbles, rock, piers and decks, gratings | Slows down to 5 m/s (a full push gives 8 to 9), no faster by pushing. Strong: 4 m/s |
 | Loose: dirt, gravel, dead leaves, short golf grass | Slows down to 3.5 m/s |
 | Sand | Brakes hard, then under walking pace however much she pushes |
 | Grass and mud | Stops within about 5 m from pushing speed |
@@ -168,6 +168,14 @@ The board rolls as the ground under it lets it. The ground is what the game's ow
 It also has Skate's own sound for each of them. Placed ramps, cars and rails roll as before, wherever they stand.
 Skate app > **Settings** > **Grass and dirt**: no effect, Light, Normal, Strong. ini, each 1 = normal, 0 = off: `ground_rough`,
 `ground_loose`, `ground_grass`, `ground_sand`, `ground_shake` (the view trembles by a pixel or two); `ground_surfaces=0` = one sound for everything, as before.
+
+Cobbles and brick, dirt and gravel now and then catch the wheels as litter does. Per 100 m at Normal: about 6 % on cobbles and brick,
+10 % on dirt and gravel; half of that at Light, 1.6 times at Strong. `litter_stop_chance` (2) turns it up or down with the litter's; 0 = never.
+
+### the skateboard as a weapon
+
+With the skateboard weapon script: when she drops that weapon, it is this board that lies there. Triangle, the pull and the kick-up
+work as with any board she left. It stays where it is while she drives off or draws a gun.
 
 ### water
 

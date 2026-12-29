@@ -210,6 +210,16 @@ int main() {
         CK(b.tick(k, Where::loose, now += 16) == Do::fetch);
     }
     CK(fade_out(0, 250) == 1.0f && fade_out(250, 250) == 0.0f && fade_out(0, 0) == 0.0f && std::fabs(fade_out(125, 250) - 0.5f) < 1e-4f);
+    for (bool goofy : {false, true}) for (float nose : {0.0f, 1.5708f, -2.5f}) {  // as measured: skater at 0, board 0.70 m to the left, nose 176 deg
+        const Beside b = beside(nose, goofy);
+        const float a = goofy ? 0.70f : -0.70f, t = (goofy ? -176.0f : 176.0f) / 57.29578f;
+        CK(std::fabs(b.x + std::cos(b.heading) * a) < 1e-3f && std::fabs(b.y + std::sin(b.heading) * a) < 1e-3f);
+        CK(std::fabs(std::remainder(b.heading + t - nose, 6.2831853f)) < 1e-3f);
+    }
+    double q[4];
+    CK(spot_of("{\"x\":-935.5,\"y\": 1.25,\"z\" :2.0,\"heading\":90,\"vx\":0.5,\"vy\":0}", q) && q[0] == -935.5 && q[1] == 1.25 && q[2] == 2 && q[3] == 90);
+    CK(spot_of("{\"vz\":9,\"vx\":8,\"heading\":1e1,\"z\":3,\"y\":2,\"x\":1}", q) && q[0] == 1 && q[2] == 3 && q[3] == 10);
+    CK(!spot_of("", q) && !spot_of("{\"x\":1,\"y\":2,\"z\":3}", q) && !spot_of("{\"x\":\"a\",\"y\":2,\"z\":3,\"heading\":1}", q) && !spot_of("{\"x\":1,\"y\":2,\"z\":3,\"heading\":", q));
     std::printf("failures %d\n", fails);
     return fails;
 }

@@ -112,6 +112,11 @@ inline constexpr Feel kGrassFeel{2.0f, .85f, .7f};
 // and pushes as ever.
 struct Hold { float top, brake; };  // m/s, m/s2; brake 0 = none
 inline constexpr Hold kHold[kKinds] = {{0, 0}, {5, 1}, {3.5f, 2}, {0, 0}, {.8f, 7}};
+// The settings Light, Normal and Strong: everything above times this, but Strong holds the rough grounds less (it was 1.6 there, too).
+inline constexpr float kLevels[] = {0, .5f, 1, 1.6f};
+inline float hold_level(int level, Kind k) { return level == 3 && k == Kind::rough ? 1.25f : kLevels[level]; }
+// How often the ground catches the wheels, per 10 m rolled on it at Normal: cobbles and brick, dirt and gravel.
+inline float bite(uint8_t id) { return id == kCobble || id == kBrick ? .006f : id == kLoose ? .010f : 0; }
 inline constexpr float kShake[kKinds] = {0, .5f, 1, .8f, 1};
 inline constexpr float kMost = 8;       // m/s2: far from "stopped dead" (fall_core.hpp: over half her speed in 0.14 s)
 inline constexpr float kCatch = 14;     // m/s2: most of all, when she got much speed at once; still far from "stopped dead"
@@ -130,6 +135,7 @@ struct In {
 
 struct Slow {
     float strength[kKinds] = {1, 1, 1, 1, 1};  // per kind; 0 = no effect
+    float hold[kKinds] = {1, 1, 1, 1, 1};      // the same for kHold
     Feel now{0, 0, 1};
     float shakes = 0;
     Kind kind = Kind::smooth;
@@ -153,9 +159,9 @@ struct Slow {
             const float slope = -kGravity * in.vz / v * dt;
             by += std::clamp(v - was - std::max(slope, 0.0f), 0.0f, 1.5f) * (1 - now.push);
         }
-        if (const Hold h = kHold[k]; h.brake > 0 && s > 0) {
+        if (const Hold h = kHold[k]; h.brake > 0 && hold[k] > 0) {
             held = holds ? std::min(held, v + kSlack) : v;
-            held = std::max(h.top / s, held - std::min(h.brake * s, kMost) * dt);
+            held = std::max(h.top / hold[k], held - std::min(h.brake * hold[k], kMost) * dt);
             holds = true;
             by = std::max(by, std::min(v - held, kCatch * dt));
         } else {

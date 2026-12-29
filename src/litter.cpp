@@ -2,7 +2,9 @@
 
 #include <cstdarg>
 #include <cstdio>
+#include <cmath>
 #include <cstring>
+#include <utility>
 
 #include "entity_bounds.hpp"
 #include "litter_core.hpp"
@@ -51,6 +53,9 @@ struct State {
     const vise_host_api_v1* host = nullptr;
     bool on = true;
     float chance = 0.02f;
+    float ground = 0;          // set_ground
+    const char* ground_name = "";
+    ULONGLONG ground_at = 0;
     SvVec3 pos{}, vel{};
     bool riding = false;
     uint32_t seed = 0;
@@ -127,7 +132,7 @@ Known& remember(uint64_t model, uint8_t bone, const V3& at, ULONGLONG now) {
 }
 
 // What catches the wheels as a small solid box, no thinner than they notice.
-void catch_board(const char* what, float reach, const V3& at, ULONGLONG now) {
+void catch_board(const char* what, float reach, const V3& at, ULONGLONG now, float ground = NAN) {
     State& s = S();
     Stop st;
     SvDynamicBody& b = st.body;
@@ -135,7 +140,7 @@ void catch_board(const char* what, float reach, const V3& at, ULONGLONG now) {
     b.position = {at.x, at.y, at.z};
     b.right = {1, 0, 0}, b.forward = {0, 1, 0}, b.up = {0, 0, 1};
     b.fallback.tag = kTag;
-    b.fallback.center = {at.x, at.y, s.pos.z + 0.02f};
+    b.fallback.center = {at.x, at.y, (std::isfinite(ground) ? ground : s.pos.z) + 0.02f};
     b.fallback.rotation = {0, 0, 0, 1};
     const float r = std::clamp(reach, 0.06f, 0.12f);
     b.fallback.half_extents = {r, r, 0.08f};
@@ -267,6 +272,15 @@ void studs(float speed, ULONGLONG now) {
     }
 }
 
+void ground_bites(float speed, ULONGLONG now) {
+    State& s = S();
+    const ULONGLONG since = now - std::exchange(s.ground_at, now);
+    if (!(s.ground > 0) || since > 200 || now < s.stop_rest) return;
+    if (roll(s.seed) >= s.ground * s.chance / 0.02f * speed * static_cast<float>(since) * 0.0001f) return;
+    const float ahead = (kHalfLength + speed * kBreakLead) / speed;
+    catch_board(s.ground_name, 0.1f, {s.pos.x + s.vel.x * ahead, s.pos.y + s.vel.y * ahead, s.pos.z + s.vel.z * ahead}, now, s.pos.z + s.vel.z * ahead);
+}
+
 }  // namespace
 
 void init(const vise_host_api_v1* host, const std::wstring& ini) {
@@ -281,6 +295,8 @@ void init(const vise_host_api_v1* host, const std::wstring& ini) {
 }
 
 bool is(uint64_t model) { return S().on && find(model) && !ebounds::marked(model); }
+
+void set_ground(float per_10m, const char* what) { S().ground = per_10m, S().ground_name = what; }
 
 void set_board(const SvVec3& position, const SvVec3& velocity, bool riding) {
     State& s = S();
@@ -301,7 +317,7 @@ void tick(ULONGLONG now, std::vector<SvDynamicBody>& out) {
     }
     const float speed = std::hypot(s.vel.x, s.vel.y);
     const bool rolls = s.riding && std::isfinite(speed + s.pos.x + s.pos.y + s.pos.z) && speed >= kMinSpeed;
-    if (rolls) studs(speed, now);
+    if (rolls) studs(speed, now), ground_bites(speed, now);
     if (s.on && rolls && now >= s.next_scan) {
         std::vector<ebounds::Obj> objs;
         // a pile's origin is up to 2 m from its pieces

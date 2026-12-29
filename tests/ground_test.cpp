@@ -9,9 +9,10 @@ static int bad = 0;
 struct Ride { float metres, seconds, end, worst; };
 // Coasting (or pushing: Skate adds 2.2 m/s over 0.3 s, every 0.9 s, up to 8.5 m/s) on `k`, from v0. `keeps`: Skate gives back what is
 // taken, up to that many m/s2 (its speed_model.rs; the user's log of chain36 shows 1.5 to 2, more while she pushes).
-static Ride roll(Kind k, float v0, bool push, float for_s, float fps, float strength = 1, float keeps = 0) {
+static Ride roll(Kind k, float v0, bool push, float for_s, float fps, float strength = 1, float keeps = 0, float hold = 0) {
     Slow s;
     for (float& x : s.strength) x = strength;
+    for (float& x : s.hold) x = hold > 0 ? hold : strength;
     float v = v0, m = 0, t = 0, worst = 0, target = v0;
     constexpr float kBound = .2f;
     float hist[64] = {};
@@ -110,6 +111,14 @@ int main() {
         CK(v > 8 * .6f && v < 7);
         for (float t = 0; t < 2; t += 1 / fps) in.vx = v, v += s.tick(in, 1 / fps);
         CK(v < 1);
+    }
+    {  // cobbles on Strong: a little less slow than they were (1.6)
+        const Ride was = roll(Kind::rough, 8.5f, false, 8, 60, 1.6f, 2), is = roll(Kind::rough, 8.5f, false, 8, 60, 1.6f, 2, hold_level(3, Kind::rough));
+        std::printf("cobbles on Strong: %.2f m/s (was %.2f)\n", is.end, was.end);
+        CK(std::fabs(was.end - 3.125f) < .2f && std::fabs(is.end - 4) < .2f);
+        for (int l = 0; l < 4; ++l) for (int k = 0; k < kKinds; ++k) CK(hold_level(l, static_cast<Kind>(k)) == kLevels[l] || (l == 3 && k == int(Kind::rough)));
+        CK(bite(id_of("ROAD_COBBLESTONE")) > 0 && bite(id_of("PATH_GRAVEL")) > bite(id_of("PATH_BRICK")) && bite(id_of("TERRAIN_DIRT_COMPACT")) > 0);
+        CK(!bite(id_of("ROAD_TARMAC")) && !bite(id_of("WOOD_PIER")) && !bite(id_of("TERRAIN_GRASS_LUSH")) && !bite(id_of("TERRAIN_SAND_LOOSE")) && !bite(kUnknown));
     }
     {  // rolling down a grass hill is not a push
         Slow a, b;

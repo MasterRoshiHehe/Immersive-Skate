@@ -38,7 +38,7 @@ int main() {
         CHECK(veg_refused(n, 0x82010, true));
         CHECK(veg_refused(n, 0x2010, true));
     }
-    CHECK(veg_refused("veg_tree_palm_royal_med_02", 0x82010, false));  // trees off (default)
+    CHECK(veg_refused("veg_tree_palm_royal_med_02", 0x82010, false));  // trees off (bnd_trees=0)
     CHECK(!veg_refused("veg_tree_palm_royal_med_02", 0x82010, true));
     CHECK(veg_refused("", 0x82010, true));                              // unnamed foliage
     CHECK(!veg_refused("", 0, true));                                   // unnamed, flags not read yet: asked later

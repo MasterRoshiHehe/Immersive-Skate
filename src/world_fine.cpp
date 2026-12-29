@@ -99,6 +99,8 @@ struct State {
     Cfg cfg;
     std::atomic<bool> toggle{true};
     bool was_enabled = true;
+    bool indoor = false, again = false;                                // set_indoor
+    float up() const { return indoor ? std::min(cfg.up, 1.4f) : cfg.up; }  // under a ceiling
     int R = 24, N = 49;
     std::vector<std::pair<int, int>> order;  // ring order offsets
     std::unordered_map<uint64_t, Sample> cache;
@@ -655,7 +657,7 @@ bool tick(const vise::NativeHandle& ped, bool active, bool freeze) {
             auto ref_now = [&]() {
                 float g = NAN, cz = NAN;
                 const bool ok = ground_probe(o.x, o.y, o.z + 0.5f, g) && g >= o.z - 3.0f;
-                const bool cok = s.coarse && s.coarse(o.x, o.y, cz) && std::isfinite(cz);
+                const bool cok = !s.indoor && s.coarse && s.coarse(o.x, o.y, cz) && std::isfinite(cz);
                 if (ok && cok && g < cz - 1.0f) return ref_src = "coarse heightfield: the ped is under it", cz;
                 if (ok) return ref_src = "ped ground probe", g;
                 if (cok) return ref_src = "coarse heightfield (ped probe failed)", cz;
@@ -678,6 +680,8 @@ bool tick(const vise::NativeHandle& ped, bool active, bool freeze) {
                 begin_pass(static_cast<int>(std::lround(s.force_x / st)), static_cast<int>(std::lround(s.force_y / st)),
                            s.force_ground, ref_src);
                 FLOGI("forced pass at (%.1f, %.1f), reference ground z %.2f", s.force_x, s.force_y, s.force_ground);
+            } else if (s.again && !freeze) {
+                if (start_pass(cix, ciy, ref_now())) s.again = false;
             } else if (s.phase == Phase::idle && !freeze) {
                 const float ref_x = static_cast<float>(s.have ? s.pix : cix) * st;
                 const float ref_y = static_cast<float>(s.have ? s.piy : ciy) * st;
@@ -701,7 +705,7 @@ bool tick(const vise::NativeHandle& ped, bool active, bool freeze) {
                 while (s.next < s.order.size() && budget > 0) {
                     const auto [dx, dy] = s.order[s.next++];
                     const size_t ii = idx(dx, dy);
-                    float st0 = s.feet + s.cfg.up;
+                    float st0 = s.feet + s.up();
                     if (dx || dy) {
                         const int ix = dx - sgn(dx), iy = dy - sgn(dy);
                         const size_t in = idx(ix, iy);
@@ -713,7 +717,7 @@ bool tick(const vise::NativeHandle& ped, bool active, bool freeze) {
                                 const float zin2 = s.z[idx(ix - sgn(ix), iy - sgn(iy))];
                                 if (std::isfinite(zin2)) rise = std::clamp(zin - zin2, 0.0f, 4.0f);
                             }
-                            st0 = zin + rise + s.cfg.up;
+                            st0 = zin + rise + s.up();
                         } else {
                             st0 = s.start[in];
                         }
@@ -734,8 +738,8 @@ bool tick(const vise::NativeHandle& ped, bool active, bool freeze) {
                     if (!ground_probe(px, py, st0, z)) z = NAN;
                     // 0.7.1: the coarse heightfield's ground here = a second opinion on the start height
                     float cz = NAN;
-                    const bool cok = s.coarse && s.coarse(px, py, cz) && std::isfinite(cz);
-                    const float alt = cok ? cz + s.cfg.up : NAN;
+                    const bool cok = !s.indoor && s.coarse && s.coarse(px, py, cz) && std::isfinite(cz);
+                    const float alt = cok ? cz + s.up() : NAN;
                     if (!std::isfinite(z) && std::isfinite(alt) && std::fabs(alt - st0) > 0.25f) {
                         // failed: retry from the coarse sampler's start (ground there + fine_probe_up)
                         --budget;
@@ -897,9 +901,14 @@ void force_pass(float x, float y, float ground) {
     s.force_ground = ground;
 }
 
+void set_indoor(bool in) {
+    State& s = S();
+    if (s.indoor != in) s.indoor = in, s.again = true;
+}
+
 bool busy() {
     const State& s = S();
-    return s.force || s.phase != Phase::idle;
+    return s.force || s.again || s.phase != Phase::idle;
 }
 
 void append(std::vector<SvHostTri>& out) {

@@ -56,6 +56,9 @@ bool tick(const vise::NativeHandle& ped, bool active, bool freeze);
 // next tick, whatever the phase and the freeze flag.
 void force_pass(float x, float y, float ground);
 
+// In a building: probes start below its ceiling and the coarse ground (its roof) does not count. A change starts a pass.
+void set_indoor(bool in);
+
 // 0.7.1: true while a pass is running or forced and not built yet.
 bool busy();
 

@@ -85,6 +85,7 @@ BOX_ENVELOPE = 0.5      # a box child with more volume than this share of the ot
 MAX_CELL = 0.12        # clustering never moves a vertex more than about this (keeps roofs and tops in place)
 MIN_PIECE = 0.06        # pieces smaller than this in every axis are dropped (hinges, lamp markers)
 T_WHEEL = 8
+PED_ONLY = False  # chain55: trees and drawbridges
 T_HEX8 = 13  # 8-corner convex box (zbn.ROUND lists it for find_root; walk reads its corners)
 DECODER = 'decoder 2026-12-10'  # in index.tsv's header; an index without it is rebuilt (same string as bounds.rs)
 
@@ -286,7 +287,7 @@ def ring_points(p0, p1, r, seg=8):
 def walk(b, o, mat, out, counts):
     t = b[o + 0x10]
     if t == zbn.T_COMPOSITE:
-        arr, mats = zbn._ptr(b, o + 0x70), zbn._ptr(b, o + 0x78)
+        arr, mats, fl = zbn._ptr(b, o + 0x70), zbn._ptr(b, o + 0x78), zbn._ptr(b, o + 0x88)
         for i in range(zbn._u16(b, o + 0x9A)):
             c = zbn._ptr(b, arr + 8 * i)
             if c is None:
@@ -295,6 +296,11 @@ def walk(b, o, mat, out, counts):
             if mats is not None:
                 v = struct.unpack_from('<16f', b, mats + 0x40 * i)
                 m = [v[0:3], v[4:7], v[8:11], v[12:15]]
+            if PED_ONLY and fl is not None:  # the game's own flags: only what stops a person (no fronds, no bullet copies)
+                tf, inc = struct.unpack_from('<QQ', b, fl + 16 * i)
+                if (tf or inc) and (not inc >> 9 & 1 or tf >> 19 & 1 or tf >> 30 & 1):
+                    counts['off'] = counts.get('off', 0) + 1
+                    continue
             walk(b, c, zbn._mul(mat, m), out, counts)
         return
     mn, mx = zbn._vec(b, o + 0x30), zbn._vec(b, o + 0x20)
@@ -585,7 +591,7 @@ def material_for(name, cls):
         return 84  # plastic
     if 'concrete' in n or 'jersey' in n or 'cement' in n:
         return 1   # smooth mineral
-    if 'wood' in n or 'sawhorse' in n:
+    if 'wood' in n or 'sawhorse' in n or 'veg_tree' in n:
         return 53  # wood
     if n.startswith('prefab_am_bridge_'):  # a drawbridge leaf is road, not metal (one material per model)
         return 4   # smooth asphalt
@@ -722,6 +728,8 @@ def main():
                 continue
             pieces, counts = [], {}
             walk(b, root, None, pieces, counts)
+            if 'veg_tree' in name:  # nothing of a tree above her reach
+                pieces = [q for q in pieces if q.bbox()[0][2] < 3.5]
             kept, before, after, cell, env, small, contained = make_template(pieces, a.budget, log)
             tris = triangles_of(kept)
             if not tris:
@@ -730,8 +738,8 @@ def main():
                 continue
             lo = [min(v[k] for t in tris for v in t) for k in range(3)]
             hi = [max(v[k] for t in tris for v in t) for k in range(3)]
-            rails = find_rails(kept, lo[2], hi[2], a.rail_min, log)
-            if cls == 'prop':
+            rails = find_rails(kept, lo[2], hi[2], a.rail_min, log) if 'veg_tree' not in name or '_log_' in name else []
+            if cls == 'prop' and 'veg_tree' not in name:
                 rr = ridge_rail(tris, lo[2], hi[2], a.rail_min)
                 if rr:
                     # the top's own edges (a few cm either side of the ridge) would make parallel twin rails
@@ -749,7 +757,7 @@ def main():
                 for r in rails:
                     f.write('%.4f %.4f %.4f %.4f %.4f %.4f\n' % (*r[0], *r[1]))
             ms = (time.perf_counter() - t0) * 1000.0
-            types = ','.join('%d:%d' % kv for kv in sorted(counts.items()))
+            types = ','.join('%s:%d' % kv for kv in sorted(counts.items(), key=str))
             log('%016X %-24s %-7s %4d pieces (types %s; kept %d, %d envelope, %d tiny, %d inside others) | %5d -> %4d '
                 'tris (cluster %.3f m) | %2d rails | bbox (%.2f %.2f %.2f) (%.2f %.2f %.2f) | mat %d | %.0f ms'
                 % (key, name, cls, len(pieces), types, len(kept), env, small, contained, before, n, cell, len(rails),

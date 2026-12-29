@@ -117,6 +117,8 @@ struct State {
     Cfg cfg;
     std::atomic<bool> toggle{true};
     bool was_enabled = true;
+    bool indoor = false;
+    float link() const { return indoor ? std::min(cfg.link, 0.75f) : cfg.link; }
     std::unordered_map<uint64_t, Column> cols;
     std::vector<uint64_t> probe_queue;
     uint32_t cursor = 0, sweep = 0;
@@ -433,7 +435,7 @@ void rebuild(bool keep_baked = false) {
         cs.push_back(e);
     }
     // Spatial hash on link-sized cells.
-    const float hc = std::max(s.cfg.link, 0.5f);
+    const float hc = std::max(s.link(), 0.5f);
     auto hk = [&](int32_t ix, int32_t iy) {
         return (static_cast<uint64_t>(static_cast<uint32_t>(ix)) << 32) | static_cast<uint32_t>(iy);
     };
@@ -457,7 +459,7 @@ void rebuild(bool keep_baked = false) {
                     const float vx = b.x - a.x, vy = b.y - a.y;
                     if (std::fabs(a.nx * vx + a.ny * vy) > 0.3f) continue;  // on a's plane
                     const float along = a.rx * vx + a.ry * vy;
-                    if (along <= 0.05f || along > s.cfg.link) continue;
+                    if (along <= 0.05f || along > s.link()) continue;
                     if (along < best) best = along, a.right = j;
                 }
             }
@@ -487,7 +489,7 @@ void rebuild(bool keep_baked = false) {
         s.kinds.push_back(1);
         ++s.tops;
     };
-    const float half = s.cfg.cell * 0.5f;
+    const float half = s.indoor ? 0.1f : s.cfg.cell * 0.5f;
     for (const C& a : cs) {
         if (a.right >= 0) {
             const C& b = cs[a.right];
@@ -733,6 +735,11 @@ bool tick(const vise::NativeHandle& ped, bool active) {
         return true;
     }
     return false;
+}
+
+void set_indoor(bool in) {
+    State& s = S();
+    if (s.indoor != in) s.indoor = in, s.built_dirty = true;
 }
 
 void append(std::vector<SvHostTri>& out, std::vector<uint8_t>* kinds) {

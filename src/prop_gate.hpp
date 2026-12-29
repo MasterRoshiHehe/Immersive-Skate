@@ -25,9 +25,9 @@ inline bool in_gate(float dx, float dy, float dz, float vx, float vy, float vz, 
 // logged `veg_*` model (trees, palms, bushes, hedges, pots, fronds) carries 0x82010, beach garbage / buoys 0x2010
 // (combined test 2026-12-11). The model name does: only `veg_tree_*` may collide (when `trees`); any other `veg_*`
 // never; unnamed foliage (flag 0x80000, name unknown) never. `name` lowercase ("" = unknown), `flags` 0 = not read.
+inline bool is_tree(const std::string& name) { return name.rfind("veg_tree_", 0) == 0; }
 inline bool veg_refused(const std::string& name, uint32_t flags, bool trees) {
-    const bool tree = name.rfind("veg_tree_", 0) == 0;
-    if (tree) return !trees;
+    if (is_tree(name)) return !trees;
     return name.rfind("veg_", 0) == 0 || (flags & 0x80000u) != 0;
 }
 

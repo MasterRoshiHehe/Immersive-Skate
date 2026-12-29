@@ -45,6 +45,8 @@ bool tick(const vise::NativeHandle& ped, bool active);
 // Appends the current wall triangles (none while disabled). Rebuilds the quads if the cache changed.
 // 0.8.0: `kinds` (optional) gets one byte per triangle: 0 wall quad, 1 top strip. Columns in baked cells are left out.
 void append(std::vector<SvHostTri>& out, std::vector<uint8_t>* kinds = nullptr);
+// In a building: walls are not joined over a doorway.
+void set_indoor(bool in);
 
 // ---- 0.8.0 (2026-12-08, PORT.md section 21) ----
 void set_rays(bool on);  // A/B: pause the live rays (cached walls stay); menu (atomic)

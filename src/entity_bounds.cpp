@@ -14,6 +14,7 @@
 // before the first body is sent; world_dynamic sends model 0 (box) for a model whose file was not in place.
 
 #include "entity_bounds.hpp"
+#include "prop_gate.hpp"
 #include "car_shape_core.hpp"
 #include "mover_core.hpp"  // 2026-12-10 (user): mover / fixed tiers by model name
 
@@ -392,9 +393,10 @@ void init(const vise_host_api_v1* host, const std::wstring& ini) {
         c.props_all = pa == "all" || pa == "1" ? 1 : pa == "cover" || pa == "2" ? 2 : 0;
         c.props_all_near = std::clamp(static_cast<float>(ini_num(ini, "bnd_props_all_near", 5)), 1.0f, 25.0f);
         c.props_all_ahead_s = std::clamp(static_cast<float>(ini_num(ini, "bnd_props_all_ahead_s", 1.5)), 0.0f, 5.0f);
-        // 2026-12-11: off by default: tree shapes reach past the trunk (palm hit 2.5 m from its origin at ground level,
+        // bnd_trees (12-29, was bnd_props_all_trees, off): only the trunk collides, from its file; with the whole
+        // shape: tree shapes reach past the trunk (palm hit 2.5 m from its origin at ground level,
         // 374 N s; oak / pigeonplum contacts at 7-9 m) [log, combined test]
-        c.props_all_trees = ini_num(ini, "bnd_props_all_trees", 0) != 0;
+        c.props_all_trees = ini_num(ini, "bnd_trees", 1) != 0;
         // bnd_props_all_skip: comma / space separated; 16 hex digits (0x optional) = a model key, else a name part
         std::string tok;
         for (const char ch : ini_str(ini, "bnd_props_all_skip", "") + ",") {
@@ -739,6 +741,7 @@ unsigned char tier(uint64_t key) {
     State& s = S();
     auto [it, fresh] = s.tiers.try_emplace(key, mover::kProp);
     if (fresh) it->second = mover::classify(name_of(key), s.mover_pats, s.fixed_pats);
+    if (fresh && propgate::is_tree(name_of(key))) it->second = mover::kFixed;
     return it->second;
 }
 

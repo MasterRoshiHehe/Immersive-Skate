@@ -31,6 +31,23 @@ int main() {
     CK(gaps::fill(world, ground) == 0);  // nothing left to fill
     V steep{{{0, 0, 0}, {0.5f, 0, 2}, {0, 0.5f, 0}, 0}}, none;
     CK(gaps::fill(none, steep) == 0 && gaps::fill(none, V{}) == 0);
+    {   // a shop: its floor .3 above the map's ground, a street outside level with the map but for a kerb of .15
+        V map, gta, w;
+        quad(map, -10, -10, 10, 10, 2.0f);
+        for (int i = -16; i < 16; ++i) for (int j = -16; j < 16; ++j) quad(gta, i * .5f, j * .5f, i * .5f + .5f, j * .5f + .5f, i < 0 ? 2.3f : 2.15f);
+        const auto in = [](float x, float, float) { return x < 0; };
+        V a = map, b = map;
+        CK(gaps::fill(a, gta) == 0);  // what the mod did before: within a metre is the same floor
+        CK(gaps::fill(b, gta, -1, in) == 16 * 32 * 2 && floor_at(b, -3, 1, 2.3f));
+        for (size_t i = 2; i < b.size(); ++i) if (b[i].a.x > 0) { CK(!"the street too"); break; }
+        // a wall of the shop facing the room (x -6, normal +x), one facing the street, a counter top
+        std::vector<uint8_t> k, wk{0, 0, 1};
+        w.push_back({{-6, 0, 2}, {-6, 1, 2}, {-6, 1, 7}, 0});
+        w.push_back({{.1f, 1, 2}, {.1f, 2, 2}, {.1f, 2, 7}, 0});
+        w.push_back({{-3, 0, 3}, {-2, 0, 3}, {-2, .3f, 3}, 0});
+        V c;
+        CK(gaps::walls_inside(c, k, w, wk, 3.3f, in) == 2 && k.size() == 2 && k[1] == 1 && c[0].a.x == -6);
+    }
     V many;  // the size of the real world
     for (int i = 0; i < 288; ++i) for (int j = 0; j < 288; ++j) quad(many, X - 72 + i * .5f, Y - 72 + j * .5f, X - 71.5f + i * .5f, Y - 71.5f + j * .5f, -1.7f);
     const auto t = std::chrono::steady_clock::now();

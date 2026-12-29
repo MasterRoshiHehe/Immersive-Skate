@@ -76,7 +76,7 @@ struct Cfg {
     int props_all = 0;            // 2026-12-11 bnd_props_all: 0 off, 1 all, 2 cover (archetype flag filter)
     float props_all_near = 5.0f;  // bnd_props_all_near: load ring (m)
     float props_all_ahead_s = 1.5f;  // bnd_props_all_ahead_s: cone reach = near + speed x this (max 30 m)
-    bool props_all_trees = false;    // bnd_props_all_trees: veg_tree_* models collide (default off)
+    bool props_all_trees = true;     // bnd_trees: the trunks of veg_tree_* models collide
     std::unordered_set<uint64_t> props_all_skip_keys;  // bnd_props_all_skip: model keys never loaded
     std::vector<std::string> props_all_skip_names;     // bnd_props_all_skip: lowercase name parts never loaded
     bool wanted = true;           // bnd_wanted

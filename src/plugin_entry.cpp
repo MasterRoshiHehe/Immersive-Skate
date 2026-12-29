@@ -156,7 +156,7 @@
 
 namespace {
 
-constexpr const char* kVersion = "0.15.1-chain54";  // 0.15.1 (2026-12-19): board deck collision on by default while skating (deck_coll_skating=1; toggle stays in the ini and controls). // 0.15.0 (2026-12-19): instant replay, free-flight park editing, ride tuning (PR #3, geneticd), keybind conflict fixes, Skate 3 park pieces generated at setup from your own Skate 3 copy (8 pieces). // 0.14.0 (2026-12-14): X jump boost without a grab, 30 s air-time backstop (no 5 s reset), boosts in the air and on rails (60 m/s cap), Speed / Jump boost rows in Settings, fall guard ignores falls with ground below, bridge sites (drawbridges always world collision, remembered pose), long bridge leaves keep the rider; needs bridges.tsv from the setup's world data. // 0.13.1 (2026-12-14): skate menu drawn only while LB is held and remembers its page, bowl coping edge fix, audio survives a pause. // 0.13.0 (2026-12-11): hybrid collision default (live map + world-cache tiles), props cover, forgiving falls, jump boost 25, new LB key list, bridge fixes. // 0.12.1 (2026-12-11): board deck collision off by default while skating. // 0.12.0 (2026-12-11): wipeout modes (normal / forgiving / off), floor pushes at once + 3 s throttle, phone blocked on LB, movers, VISE 0.4.0 hot-reload paths. // 0.11.0 (2026-12-10): gun mode, NPC body-part contact + rumble, collision rows, prop shape decoder fix. // 0.10.1 (2026-12-10): body collision auto, LB card latch, board back on the rack archetype, first stable release. // 0.10.0 (2026-12-09 overnight): vehicle-only ragdoll, hold-LB quick menu + boosts, anim-review bone-count fix + placement modes, rail editor (object rails), ramps, edges pass 2 (off), gameplay-cam sync (PORT.md sections 37-43). // 0.9.1 (2026-12-09): board-in-hand lifecycle start / put-away, bail remount fix, transition costs (PORT.md section 35). // 0.9.0 (2026-12-09): hit reactions (reactions.cpp) + bail handoff to Leonida ragdoll (PORT.md section 32). // 0.8.8 (2026-12-09): garment re-anchoring per limb, cloth diag, prop hide (PORT.md section 29). // 2026-12-09: phone blocked while skating + 2 s after (d-pad up). // 0.8.7 (2026-12-09): lip rails not carved under (bowl lip bumps; PORT.md 28b). // 0.8.6 (2026-12-08): hide park rails (rails editor; PORT.md section 28). // 0.8.5 (2026-12-08): bake cleanup, collision view rework + layer toggles (PORT.md section 27).  // 0.8.4 (2026-12-08): bake\prebake\ cells from the decoded .zbn collision (PORT.md section 26). // 0.8.2 (2026-12-08): rail clearance, radio bake rows, custom rails (PORT.md section 24)
+constexpr const char* kVersion = "0.15.1-chain55";  // 0.15.1 (2026-12-19): board deck collision on by default while skating (deck_coll_skating=1; toggle stays in the ini and controls). // 0.15.0 (2026-12-19): instant replay, free-flight park editing, ride tuning (PR #3, geneticd), keybind conflict fixes, Skate 3 park pieces generated at setup from your own Skate 3 copy (8 pieces). // 0.14.0 (2026-12-14): X jump boost without a grab, 30 s air-time backstop (no 5 s reset), boosts in the air and on rails (60 m/s cap), Speed / Jump boost rows in Settings, fall guard ignores falls with ground below, bridge sites (drawbridges always world collision, remembered pose), long bridge leaves keep the rider; needs bridges.tsv from the setup's world data. // 0.13.1 (2026-12-14): skate menu drawn only while LB is held and remembers its page, bowl coping edge fix, audio survives a pause. // 0.13.0 (2026-12-11): hybrid collision default (live map + world-cache tiles), props cover, forgiving falls, jump boost 25, new LB key list, bridge fixes. // 0.12.1 (2026-12-11): board deck collision off by default while skating. // 0.12.0 (2026-12-11): wipeout modes (normal / forgiving / off), floor pushes at once + 3 s throttle, phone blocked on LB, movers, VISE 0.4.0 hot-reload paths. // 0.11.0 (2026-12-10): gun mode, NPC body-part contact + rumble, collision rows, prop shape decoder fix. // 0.10.1 (2026-12-10): body collision auto, LB card latch, board back on the rack archetype, first stable release. // 0.10.0 (2026-12-09 overnight): vehicle-only ragdoll, hold-LB quick menu + boosts, anim-review bone-count fix + placement modes, rail editor (object rails), ramps, edges pass 2 (off), gameplay-cam sync (PORT.md sections 37-43). // 0.9.1 (2026-12-09): board-in-hand lifecycle start / put-away, bail remount fix, transition costs (PORT.md section 35). // 0.9.0 (2026-12-09): hit reactions (reactions.cpp) + bail handoff to Leonida ragdoll (PORT.md section 32). // 0.8.8 (2026-12-09): garment re-anchoring per limb, cloth diag, prop hide (PORT.md section 29). // 2026-12-09: phone blocked while skating + 2 s after (d-pad up). // 0.8.7 (2026-12-09): lip rails not carved under (bowl lip bumps; PORT.md 28b). // 0.8.6 (2026-12-08): hide park rails (rails editor; PORT.md section 28). // 0.8.5 (2026-12-08): bake cleanup, collision view rework + layer toggles (PORT.md section 27).  // 0.8.4 (2026-12-08): bake\prebake\ cells from the decoded .zbn collision (PORT.md section 26). // 0.8.2 (2026-12-08): rail clearance, radio bake rows, custom rails (PORT.md section 24)
 constexpr float kPi = 3.14159265358979f;
 constexpr float kDegToRad = kPi / 180.0f;
 constexpr float kRadToDeg = 180.0f / kPi;
@@ -1548,6 +1548,7 @@ uint64_t hash_tris(const std::vector<SvHostTri>& v) {
 // its job thread (rails_clear_async) the set is out (rails::clear_submit) and push_finish() runs on a later tick
 // (push_poll). What the push's log line needs from the compose part travels in g_pctx.
 std::vector<SvHostTri> g_push_all;
+constexpr uint8_t kGtaFloorKind = 23;    // Leonida's own floor where Skate's map has none (rebuilt at once, as a mover)
 constexpr uint8_t kStaticMoverKind = 22;  // 2026-12-11 bridge-static: push kind of still movers (collision view: static)
 std::vector<uint8_t> g_push_kinds;
 struct PushCtx {
@@ -1561,6 +1562,56 @@ struct PushCtx {
     const char* under = "";
     ULONGLONG now_ms = 0;
 } g_pctx;
+// Inside a building. Skate's map has none of the game's interiors: there Leonida's own floor and walls go to Skate.
+namespace indoors {
+constexpr uint64_t kOfEntity = 0xA89B909E4BE89767ull, kAt = 0xA3B96F8F322C9361ull;  // GET_INTERIOR_FROM_ENTITY / _AT_COORDS
+int room = 0;             // her interior, 0 outside
+ULONGLONG until = 0;      // a few seconds past the door it still counts
+bool by_place = true;     // the game tells it for a place too (else: all of the fine square, while she is in one)
+std::unordered_map<uint64_t, bool> seen;  // by metre
+ULONGLONG seen_until = 0;
+
+int at(float x, float y, float z) {
+    vise::NativeCall c;
+    c.push_vec3({x, y, z});
+    return nat(kAt, c, "GET_INTERIOR_AT_COORDS") ? c.return_i32(0) : 0;
+}
+bool on() { return room != 0 || GetTickCount64() < until; }
+bool inside(float x, float y, float z) {
+    if (room && !by_place) return true;
+    const auto m = [](float v) { return static_cast<uint64_t>(static_cast<int64_t>(std::floor(v)) & 0x1FFFFF); };
+    const auto [it, fresh] = seen.try_emplace(m(x) << 42 | m(y) << 21 | m(z + 0.5f), false);
+    if (fresh) it->second = at(std::floor(x) + 0.5f, std::floor(y) + 0.5f, z + 0.5f) != 0;
+    return it->second;
+}
+// True when she went in or out.
+bool tick(ULONGLONG now) {
+    static ULONGLONG next = 0;
+    if (now < next) return false;
+    next = now + 200;
+    if (now >= seen_until) seen.clear(), seen_until = now + 5000;
+    const vise::NativeHandle ped = player_ped();
+    const vise::Vec3 p = coords(ped);
+    if (!std::isfinite(p.x + p.y + p.z)) return false;
+    vise::NativeCall c;
+    c.push_handle(ped);
+    int r = nat(kOfEntity, c, "GET_INTERIOR_FROM_ENTITY") ? c.return_i32(0) : 0;
+    const int here = at(p.x, p.y, p.z);
+    if (r) by_place = here != 0;
+    else r = here;
+    if (r) until = now + 3000;
+    const bool was = room != 0;
+    if (r != room) {
+        LOGI("indoors: interior %d -> %d at (%.1f, %.1f, %.1f)%s", room, r, p.x, p.y, p.z, r && !by_place ? " (the game has none for the place itself)" : "");
+        seen.clear();
+    }
+    room = r;
+    fine::set_indoor(on());
+    walls::set_indoor(on());
+    return was != (r != 0);
+}
+}  // namespace indoors
+
 const char* g_push_after = nullptr;  // an urgent push asked for while the set was out: run once it is back
 uint64_t g_push_waited = 0, g_push_stale = 0;  // requests while out / results dropped (rails changed meanwhile)
 
@@ -1626,18 +1677,25 @@ void push_host_world(const char* why) {
         const vise::Vec3 at = coords(player_ped());
         qx = at.x, qy = at.y, qz = at.z - g->cfg.ped_z_offset;
     }
-    // A drawbridge without a collision file: Leonida's own ground there, or she drops through it.
-    if (!auto_coll && std::isfinite(qx + qy) && dynamic::bridge_without_floor(qx, qy)) {
+    // Leonida's own ground where Skate's map has none, or she drops through: in a building, on a drawbridge without a
+    // collision file, and anywhere else she stands well above the map's floor (kept until she is away from there).
+    if (!auto_coll && std::isfinite(qx + qy + qz)) {
+        static vise::Vec3 hole{NAN, NAN, NAN};
+        float mz = NAN, gz = NAN;
+        const bool floor = tri_under(all, 0, all.size(), qx, qy, &mz, qz + 1.5f);
+        if ((!floor || mz < qz - 1.0f) && ground_probe(qx, qy, qz + 1.0f, gz, nullptr) && gz > qz - 3.0f && (!floor || gz > mz + 1.0f)) hole = {qx, qy, gz};
+        const bool lost = std::hypot(hole.x - qx, hole.y - qy) < 12.0f, bridge = dynamic::bridge_without_floor(qx, qy);
         static std::vector<SvHostTri> ground;
         ground.clear();
         fine::append(ground);
-        const uint32_t n = gaps::fill(all, ground);
-        kinds.resize(all.size(), 1);
+        const uint32_t n = gaps::fill(all, ground, lost || bridge ? gaps::kNear : -1.0f, indoors::inside);
+        kinds.resize(all.size(), kGtaFloorKind);
         fine_tris += n;
         static ULONGLONG next_log = 0;
         if (n && now_ms >= next_log) {
             next_log = now_ms + 5000;
-            LOGI("bridge: no collision file for it: %u triangles of GTA's ground fill Skate's map around (%.1f, %.1f)", n, qx, qy);
+            LOGI("floor: %u triangles of GTA's ground fill Skate's map around (%.1f, %.1f, %.1f): %s", n, qx, qy, qz,
+                 indoors::on() ? "indoors" : bridge ? "a bridge without a collision file" : lost ? "the map has none under her" : "a building near her");
         }
     }
     const char* under = "n/a (no position)";
@@ -1675,7 +1733,7 @@ void push_host_world(const char* why) {
                     const SvVec3 a{qx - h, qy - h, gz}, b{qx + h, qy - h, gz}, c{qx + h, qy + h, gz}, d{qx - h, qy + h, gz};
                     all.push_back({a, b, c, 0});  // CCW from above: up-facing
                     all.push_back({a, c, d, 0});
-                    kinds.resize(all.size(), 1);
+                    kinds.resize(all.size(), auto_coll ? 1 : kGtaFloorKind);
                     patch_tris = 2;
                     under_z = gz;
                     under = "EMPTY: 1.5 m patch added at the probed ground";
@@ -1696,6 +1754,13 @@ void push_host_world(const char* why) {
     static std::vector<uint8_t> wk;
     wk.clear();
     if (auto_coll) walls::append(all, &wk);  // 2026-12-09 auto collision switch
+    else if (indoors::on() && std::isfinite(qz)) {
+        static std::vector<SvHostTri> w;
+        static std::vector<uint8_t> k;
+        w.clear(), k.clear();
+        walls::append(w, &k);
+        gaps::walls_inside(all, wk, w, k, qz + 1.0f, indoors::inside);
+    }
     for (uint8_t k : wk) kinds.push_back(static_cast<uint8_t>(2 + k));
     kinds.resize(all.size(), 2);
     const uint32_t wall_tris = static_cast<uint32_t>(all.size() - before_walls);
@@ -1758,7 +1823,7 @@ void push_finish(const PushCtx& c, uint32_t clear_hits) {
     if (kinds.size() == all.size())
         for (size_t i = 0; i < all.size(); ++i)
             if (kinds[i] == 21 && g_live_bounds_on) all[i].material |= 0x80000000u;  // 2026-12-11: tiles the runtime may replace (see above)
-            else if (kinds[i] == kStaticMoverKind) all[i].material |= 0x40000000u;  // 2026-12-11 bridge-static: rebuilt at once
+            else if (kinds[i] == kStaticMoverKind || kinds[i] == kGtaFloorKind) all[i].material |= 0x40000000u;  // 2026-12-11 bridge-static: rebuilt at once
     // 0.8.0: same set as the last push -> nothing to send (urgent pushes always go: the fall guard counts them)
     const uint64_t h = hash_tris(all);
     if (h == g_push_hash) dynamic::static_sent(c.static_sig, g->push_count);  // the runtime already has this set
@@ -6863,7 +6928,7 @@ bool ground_ready(ULONGLONG now) {
             s.no_ready_up = true;
         }
     }
-    if (!r.ground_at || !map || feet - gz > 0.5f || now - s.asked > 2500) return true;
+    if (!r.ground_at || !map || feet - gz > 0.5f || (now - s.asked > 2500 && !indoors::on())) return true;  // indoors: never without a floor
     SvGround gr{};
     gr.size = sizeof(gr);
     const SvVec3 q{at.x, at.y, gz + 0.5f};
@@ -8591,6 +8656,7 @@ void tick_body() {
         cam_type_tick();    // 2026-12-10 (user): camera Low / High
         stance_tick();      // 2026-12-10 (user): regular / goofy
         push_poll();  // 2026-12-09 clearfast: a push whose clearance ran on the job thread
+        if (world_on && indoors::tick(GetTickCount64())) push_host_world("fine");
         if (r & kRBake) bake::request_bake();
         if (r & kRBakeClear) bake::request_clear();
         if (r & kRWorldStats) bake::log_stats("menu");

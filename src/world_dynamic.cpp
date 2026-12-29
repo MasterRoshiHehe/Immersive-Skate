@@ -1335,11 +1335,18 @@ std::string game_class(uintptr_t e) {
 
 const char* tier_name(uint8_t t) { return t == mover::kMover ? "pattern mover" : t == mover::kFixed ? "fixed" : "prop"; }
 
+// The shape from the file is the right one: a tree's is its trunk (the one in memory has the fronds she walks through),
+// a drawbridge leaf's is what people stand on (memory also has the pieces only cars or shots meet).
+bool file_shape(uint64_t model) {
+    const std::string n = ebounds::name_of(model);
+    return (propgate::is_tree(n) || n.rfind("prefab_am_bridge_", 0) == 0) && ebounds::status(model) != ebounds::kNone;
+}
+
 // One object per unsettled model (at most notes_left per scan): its entity goes to the runtime, which reads the
 // model's bound from memory (shadow: compare and log; on: use it).
 void note_prop(void* rt, const ebounds::Obj& o) {
     State& s = S();
-    if (!s.note_prop || s.props_off || !rt || s.notes_left <= 0) return;
+    if (!s.note_prop || s.props_off || !rt || s.notes_left <= 0 || file_shape(o.model)) return;
     if (const auto it = s.mem.find(o.model); it != s.mem.end() && it->second != 0) return;
     const uintptr_t fn = resolve_fn();
     if (!fn) {
@@ -1973,7 +1980,7 @@ const char* static_refusal(const Track& t, void* rt) {
     if (t.fallen || t.knocked || own_shape(t)) return kNoDamaged;
     if (!t.axes_ok || !t.have_body) return kNoPose;
     if (!s.installed_gen) return "runtime has no sv_installed_host_generation";  // else both channels for good
-    if (!s.note_prop || s.props_off) return nullptr;  // live prop shapes off: the runtime uses the file template
+    if (!s.note_prop || s.props_off || file_shape(t.model)) return nullptr;  // live prop shapes off: the runtime uses the file template
     const auto it = s.mem.find(t.model);
     if (it == s.mem.end() || it->second == 0) return "memory shape not settled yet";
     if (it->second < 0) return nullptr;  // settled without a memory shape: the file template is used
